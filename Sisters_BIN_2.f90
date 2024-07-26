@@ -8,6 +8,13 @@
 
 IMPLICIT NONE
 
+!Eruption
+DOUBLE PRECISION::MIN_ERUPT_VOLUME
+INTEGER::FREQUENCY_ERUPT_CHECK
+INTEGER::EFF_EXP
+INTEGER::EXTRACT_FREQUENCY
+DOUBLE PRECISION::EXTRACT_LIMIT
+DOUBLE PRECISION::HT_MOHO_ERUPT
 !OXIDES
 
 DOUBLE PRECISION,DIMENSION(10,20)::SOLID_DENSITY_TABLE_1,SOLID_DENSITY_TABLE_2,SOLID_DENSITY_TABLE_3
@@ -62,6 +69,9 @@ DOUBLE PRECISION,DIMENSION(10,20)::OXIDE5_6,OXIDE6_6,OXIDE7_6,OXIDE8_6
 DOUBLE PRECISION,DIMENSION(10,20)::OXIDE9_6,OXIDE10_6,OXIDE11_6,OXIDE12_6
 DOUBLE PRECISION,DIMENSION(10,20)::OXIDE13_6,OXIDE14_6,OXIDE15_6,OXIDE16_6
 
+!Melt STATS
+INTEGER::TotalCount,DepthVar,JAVG
+Double Precision:: RATIO_MELT,HIGH_BIN,LOW_BIN,DEPTHAVG
 
 INTEGER::XVAL,XVAL1,PVAL
 
@@ -145,7 +155,7 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: rho
 REAL:: tempproxy
 REAL :: s0 = 500, Rd0 = 5000, U = 10, c1, c2, Dif, XH2O, T, fxtl, Zrmelt,V,WW, Rd, ss, MajOx(5)!, param_col(nt,8)
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::Zrsat,ZrsatDif,TOTAL_MELT
-DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::MELT_TIO2_2D,MELT_SIO2_2D,MELT_AL2O3_2D,MELT_CAO_2D,MELT_NA2O_2D,MELT_K2O_2D,MELT_H2O_2D,MELT_TEMP_2D,MELT_FRAC_2D,DENSITY_2D,PRESSURE_2D,VOLUMECHANGE_2D,MELT_ZR_2D,ZrsatDif_2D,MU_2D,PRESSURECHANGE_2D
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::MELT_TIO2_2D,MELT_SIO2_2D,MELT_AL2O3_2D,MELT_CAO_2D,MELT_NA2O_2D,MELT_K2O_2D,MELT_H2O_2D,MELT_TEMP_2D,MELT_FRAC_2D,DENSITY_2D,PRESSURE_2D,VOLUMECHANGE_2D,MELT_ZR_2D,ZrsatDif_2D,MU_2D,PRESSURECHANGE_2D,COMP_2D,TEMP_2D
 REAL::MajOxAt(5),Mmass(5),ncat(5)
 REAL::MM
 INTEGER::CC
@@ -162,6 +172,19 @@ DOUBLE PRECISION::START_WIDTHZ,INTRUSION_WIDTHZ,INTRUSION_TEMPERATURE
 !HEIGHT OF DOMAIN, HEIGHT (IN METERS)
 !FREQUENCY OF MAGMA INPUT (INTEGER)
 !DT (YEARS)
+
+!Eruption
+OPEN(999870, FILE='ERUPTION_TIME_CHECK')
+OPEN(999871, FILE='ERUPTION_VOL_CHECK')
+OPEN(999970, FILE='ERUPTION_TIME')
+OPEN(999971, FILE='ERUPTION_VOLUME')
+OPEN(899970, FILE='EXTRACT_TIME')
+OPEN(899971, FILE='EXTRACT_VOLUME')
+
+
+!MELT STATS
+OPEN(919999,FILE='MELT_STATS')
+
 OPEN(4234777,FILE='PROFILE_1D')
 OPEN(4234778,FILE='PROFILE_1D_FRAC')
 
@@ -925,6 +948,26 @@ READ(1000,200) FLAG_RANDOM_RUN   !Set to 1 for random_run (1 for fully random)
 READ(1000,400) DUMMY_CHAR
 READ(1000,200) FLAG_RANDOM_TIME
 
+!Frequency to consider eruption
+READ(1000,400) DUMMY_CHAR
+READ(1000,200) FREQUENCY_ERUPT_CHECK
+
+!Minimum volume to erupt
+READ(1000,400) DUMMY_CHAR
+READ(1000,300) MIN_ERUPT_VOLUME
+
+!Effusive (1) or Explosive (2)?
+READ(1000,400) DUMMY_CHAR
+READ(1000,200) EFF_EXP
+
+!How Freqeuent to check for extration in the lower crust?
+READ(1000,400) DUMMY_CHAR
+READ(1000,200) EXTRACT_FREQUENCY
+
+!Height above Moho for eruption possibility
+READ(1000,400) DUMMY_CHAR
+READ(1000,300) HT_MOHO_ERUPT
+
 
 DeltaTime=DeltaTime*86400.0*365.0
 STEPCOUNT=0
@@ -1062,6 +1105,8 @@ ALLOCATE(MELT_H2O_2D(BASE_X,BASE_Y))
 ALLOCATE(MELT_TEMP_2D(BASE_X,BASE_Y))
 ALLOCATE(MELT_FRAC_2D(BASE_X,BASE_Y))
 ALLOCATE(DENSITY_2D(BASE_X,BASE_Y))
+ALLOCATE(TEMP_2D(BASE_X,BASE_Y))
+ALLOCATE(COMP_2D(BASE_X,BASE_Y))
 ALLOCATE(PRESSURE_2D(BASE_X,BASE_Y))
 ALLOCATE(VOLUMECHANGE_2D(BASE_X,BASE_Y))
 ALLOCATE(PRESSURECHANGE_2D(BASE_X,BASE_Y))
@@ -1183,6 +1228,9 @@ OPEN(70006100,FILE='MELT_FRAC_2D_F',form='unformatted')
 
 OPEN(70007,FILE='DENSITY_2D',form='unformatted')
 OPEN(70007100,FILE='DENSITY_2D_F',form='unformatted')
+
+OPEN(90007,FILE='COMP_2D',form='unformatted')
+OPEN(100007,FILE='TEMP_2D',form='unformatted')
 
 
 OPEN(70008,FILE='PRESSURE',form='unformatted')
@@ -1370,6 +1418,13 @@ FreezeDike=650.
 MeltDike=1167.
 DikeTemp=1300. !MeltDike
 
+IF (TEMPERATURE_TABLE_2(3,20)>800.) MeltDike=TEMPERATURE_TABLE_2(3,20)
+IF (TEMPERATURE_TABLE_2(3,1)>500.) FreezeDike=TEMPERATURE_TABLE_2(3,1)
+IF (TEMPERATURE_TABLE_2(3,20)>800.) MeltDikeC=TEMPERATURE_TABLE_2(3,20)
+IF (TEMPERATURE_TABLE_2(3,1)>500.) FreezeDikeC=TEMPERATURE_TABLE_2(3,1)
+
+
+
 !! basalt 5.6% water
 !FreezeDikeC=623.0
 !MeltDikeC=1393.
@@ -1381,36 +1436,78 @@ DikeTemp=1300. !MeltDike
 ! Lower Crust- Amphibolite layer
 FreezeCrock1=820.0 !2000. !820.0!825.0
 MeltCrock1=1220. !1100. !4000. !1220.0
+
+IF (TEMPERATURE_TABLE_1(3,20)>800.) MeltCrock1=TEMPERATURE_TABLE_1(3,20)
+IF (TEMPERATURE_TABLE_1(3,1)>500.) FreezeCrock1=TEMPERATURE_TABLE_1(3,1)
+
 FSLOPECROCKER1=1.0/(MeltCrock1-FreezeCrock1)
+
+write(1000011,*) 'MeltCrock1',MeltCrock1
+write(1000011,*) 'FreezeCrock1',FreezeCrock1
+
+
 !FSLOPEDIKER=1.00/(1275.0-1075.0)
 
 !Material Switch 3
 MeltCrock3=1280. !1010.0
 FreezeCrock3=1080. !920.0    
+
+IF (TEMPERATURE_TABLE_3(3,20)>800.) MeltCrock3=TEMPERATURE_TABLE_3(3,20)
+IF (TEMPERATURE_TABLE_3(3,1)>500.) FreezeCrock3=TEMPERATURE_TABLE_3(3,1)
+
+write(1000011,*) 'MeltCrock3',MeltCrock3
+write(1000011,*) 'FreezeCrock3',FreezeCrock3
+
 FSLOPECROCKER3=1./(MeltCrock3-FreezeCrock3)
 
 
 !Material Switch 4
 MeltCrock4=1245. !1010.0
-FreezeCrock4=1136. !920.0    
+FreezeCrock4=1136. !920.0
+
+IF (TEMPERATURE_TABLE_4(3,20)>800.) MeltCrock4=TEMPERATURE_TABLE_4(3,20)
+IF (TEMPERATURE_TABLE_4(3,1)>500.) FreezeCrock4=TEMPERATURE_TABLE_4(3,1)
+    
+write(1000011,*) 'MeltCrock4',MeltCrock4
+write(1000011,*) 'FreezeCrock4',FreezeCrock4
+
 FSLOPECROCKER4=1./(MeltCrock4-FreezeCrock4)
 
 
 !Material Switch 5
 MeltCrock5=1280. !1010.0
-FreezeCrock5=1080. !920.0    
+FreezeCrock5=1080. !920.0 
+
+IF (TEMPERATURE_TABLE_5(3,20)>800.) MeltCrock5=TEMPERATURE_TABLE_5(3,20)
+IF (TEMPERATURE_TABLE_5(3,1)>500.) FreezeCrock5=TEMPERATURE_TABLE_5(3,1)
+   
+write(1000011,*) 'MeltCrock5',MeltCrock5
+write(1000011,*) 'FreezeCrock5',FreezeCrock5
+
 FSLOPECROCKER5=1./(MeltCrock5-FreezeCrock5)
 
 !Material Switch 6
 MeltCrock6=1175. !1280. !1010.0
-FreezeCrock6=950. !1080. !920.0    
+FreezeCrock6=950. !1080. !920.0
+
+IF (TEMPERATURE_TABLE_6(3,20)>800.) MeltCrock6=TEMPERATURE_TABLE_6(3,20)
+IF (TEMPERATURE_TABLE_6(3,1)>500.) FreezeCrock6=TEMPERATURE_TABLE_6(3,1)
+    
+write(1000011,*) 'MeltCrock6',MeltCrock6
+write(1000011,*) 'FreezeCrock6',FreezeCrock6
+
 FSLOPECROCKER6=1./(MeltCrock6-FreezeCrock6)
 
 !Material Switch 11
-MeltCrock11=TEMPERATURE_TABLE_11(1,20)   !1152. !1280. !1010.0
+MeltCrock11=1152.
+FreezeCrock11=760.
+
+IF (TEMPERATURE_TABLE_11(3,20)>800.) MeltCrock11=TEMPERATURE_TABLE_11(3,20)
+IF (TEMPERATURE_TABLE_11(3,1)>500.) FreezeCrock11=TEMPERATURE_TABLE_11(3,1)
+
+
 write(1000011,*) 'MeltCrock11',MeltCrock11
 
-FreezeCrock11=TEMPERATURE_TABLE_11(1,1) !760. !1080. !920.0    
 write(1000011,*) 'FreezeCrock11',FreezeCrock11
 FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
 
@@ -2040,22 +2137,6 @@ END DO
 !------------ZZ is time step counter
 
 
-!DO I=40,60
-! DO J=40,60
-!  DO K=40,60
-!    MaterialSwitch_B(I,J,K)=11
-!    MaterialSwitch(I,J,K)=11
-!    newA(I,J,K)=MeltCrock11
-!    Temp(I,J,K)=MeltCrock11
-!    oldA(I,J,K)=MeltCrock11
-!    MeltFracDikeN1(I,J,K)=0.0
-!    MeltFracCrockN1(I,J,K)=1.0 
-!   END DO
-! END DO
-!END DO
-
-
-
 DO ZZ=1,TIMESTEPS
 
 WRITE(10000,*) ZZ
@@ -2067,7 +2148,7 @@ CALL RANDOM_NUMBER(R2)
 END IF
 
 IF (RANDOM_RUN==.FALSE.) THEN
-IF (FLAG_RANDOM_TIME>ZZ) THEN
+IF (FLAG_RANDOM_TIME<ZZ) THEN
 
 CALL RANDOM_SEED
 CALL RANDOM_NUMBER(R2)
@@ -2248,50 +2329,6 @@ IF (ZZ==1) THEN
  IF (FLAG_MUSH==1) THEN
 
 
-!Risco-Bayo first, RB1-0.0,RB2-200KY-,RB3-400KY,RB4600KY,HUE650 KY
-!200 m resolution for now. K is N-S, I E-W, Depth ~5 km
-!500 year resolution for now
-
-!Only need two loop section below if tectonically accomodating
-!DO II=1,BASE_X
-!    DO JJ=1,BASE_Y
-!      DO KK=1,BASE_Z
-!     MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
-!     MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
-!     oldAC(II,JJ,KK)=oldA(II,JJ,KK)
-!     newAC(II,JJ,KK)=newA(II,JJ,KK)
-!     TempC(II,JJ,KK)=Temp(II,JJ,KK)
-!     MeltFracDikeN1C(II,JJ,KK)=MeltFracDikeN1(II,JJ,KK)
-!     MeltFracCrockN1C(II,JJ,KK)=MeltFracCrockN1(II,JJ,KK)
-!     MeltFracDikeN2C(II,JJ,KK)=MeltFracDikeN2(II,JJ,KK)
-!     MeltFracCrockN2C(II,JJ,KK)=MeltFracCrockN2(II,JJ,KK)
-!     MeltFracDikeN3C(II,JJ,KK)=MeltFracDikeN3(II,JJ,KK)
-!     MeltFracCrockN3C(II,JJ,KK)=MeltFracCrockN3(II,JJ,KK)
-!     !COMPTC(II,JJ,KK)=COMPT(II,JJ,KK)
-!   END DO
-!END DO
-!END DO
-
-!DO II=(BASE_X/2)+7,(BASE_X/2)+15
-!DO KK=(BASE_Z/2)+16,(BASE_Z/2)+31
-!DO JJ=BASE_Y-32,BASE_Y-8
-!     MaterialSwitch(II,JJ+7,KK)=MaterialSwitchC(II,JJ,KK)
-!     MaterialSwitch_B(II,JJ+7,KK)=MaterialSwitchC_B(II,JJ,KK)
-!     oldA(II,JJ+7,KK)=oldAC(II,JJ,KK)
-!     newA(II,JJ+7,KK)=newAC(II,JJ,KK)
-!     Temp(II,JJ+7,KK)=TempC(II,JJ,KK)
-!     MeltFracDikeN1(II,JJ+7,KK)=MeltFracDikeN1C(II,JJ,KK)
-!     MeltFracCrockN1(II,JJ+7,KK)=MeltFracCrockN1C(II,JJ,KK)
-!     MeltFracDikeN2(II,JJ+7,KK)=MeltFracDikeN2C(II,JJ,KK)
-!     MeltFracCrockN2(II,JJ+7,KK)=MeltFracCrockN2C(II,JJ,KK)
-!     MeltFracDikeN3(II,JJ+7,KK)=MeltFracDikeN3C(II,JJ,KK)
-!     MeltFracCrockN3(II,JJ+7,KK)=MeltFracCrockN3C(II,JJ,KK)
-!     !COMPT(II,JJ+7,KK)=COMPTC(II,JJ,KK)
-!END DO
-!END DO
-!END DO
-
-
 write(124323,*) 'I',int((START_WIDTH)/(WIDTH/BASE_X)),int((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/BASE_X))
 write(124323,*) 'J',int((HEIGHT-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((HEIGHT-START_DEPTH)/(HEIGHT/BASE_Y))
 write(124323,*) 'K',int((START_WIDTHZ)/(WIDTHZ/BASE_Z)),int((START_WIDTHZ+INTRUSION_WIDTHZ)/(WIDTHZ/BASE_Z))
@@ -2321,66 +2358,15 @@ END DO
 END DO
 END DO
 
-END IF
+END IF !Flag_TempCont
 
-END IF
-END IF
+END IF !FLAG_MUSH
+END IF !ZZ=1
 
-
-
-
-
-
-
-
-!FREQUENCYADJUST=10
-
-!IF (ZZ==1) THEN
-
-!Initial Temperature anomaly
-!DO I=(BASE_X/2)-20,(BASE_X/2)+20
-!DO J=BASE_Y-30,BASE_Y-16
-!DO K=(BASE_Z/2)-20,(BASE_Z/2)+20
-!   oldA(I,J,K)=MeltCrock11
-!   Temp(I,J,K)=MeltCrock11
-!   newA(I,J,K)=MeltCrock11
-!MaterialSwitch(I,J,K)=11
-!   MaterialSwitch_B(I,J,K)=11
-!   MeltFracCrockN1(I,J,K)=1.0
-!  MeltFracCrockN2(I,J,K)=1.0
-!  MeltFracCrockN3(I,J,K)=1.0
-!END DO
-!END DO
-!END DO
-
-!END IF
-
-
-!IF (ZZ==2000) THEN
-
-!Initial Temperature anomaly
-!DO I=(BASE_X/2)-25,(BASE_X/2)+15
-!DO J=BASE_Y-23,BASE_Y-14
-!DO K=(BASE_Z/2)-28,(BASE_Z/2)+16
-!   oldA(I,J,K)=MeltCrock11
-!   Temp(I,J,K)=MeltCrock11
-!   newA(I,J,K)=MeltCrock11
-!MaterialSwitch(I,J,K)=11
-!   MaterialSwitch_B(I,J,K)=11
-!   MeltFracCrockN1(I,J,K)=1.0
-!  MeltFracCrockN2(I,J,K)=1.0
-!  MeltFracCrockN3(I,J,K)=1.0
-!END DO
-!END DO
-!END DO
-
-!END IF
 
 
 DO WHILE (ZZ==FREQUENCYADJUST)
-!write(997,*) 1,ZZ
 write(1838881,*) ZZ
-!write(12,*) ZZ
 
 length=0.0
 rand5=rand5-21
@@ -2511,7 +2497,7 @@ IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
 END IF
 
 
-END DO
+END DO !J loop
 
 IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
   randomL=randomM
@@ -2590,139 +2576,10 @@ rand3=rand3-1
 
 dikeshift=PDIKE/2
 
-!write(10003,*)random_switch,rand3
-
-IF (I>2 .and. I < BASE_X-2) THEN
-
-!  IF (random_switch<=0.5) THEN
-!!DO KK=1,BASE_Z
-!!   DO II=2,I
- !   write(10003,*) II-1,I,J
-!!    MaterialSwitch(II-dikeshift,J,KK)=MaterialSwitchC(II,J,KK)
-!!    MaterialSwitch_B(II-dikeshift,J,KK)=MaterialSwitchC_B(II,J,KK)
-!!    oldA(II-dikeshift,J,KK)=oldAC(II,J,KK)
-!!    newA(II-dikeshift,J,KK)=newAC(II,J,KK)
-!!    Temp(II-dikeshift,J,KK)=TempC(II,J,KK)
-!!    MeltFracDikeN1(II-dikeshift,J,KK)=MeltFracDikeN1C(II,J,KK)
-!!    MeltFracCrockN1(II-dikeshift,J,KK)=MeltFracCrockN1C(II,J,KK)
-!!   END DO
-!!END DO 
-
-!!DO KK=1,BASE_Z
-!!DO II=BASE_X-1,I,-1!I,2,-1
-!!   MaterialSwitch(II+dikeshift,J,KK)=MaterialSwitchC(II,J,KK)
-!!   MaterialSwitch_B(II+dikeshift,J,KK)=MaterialSwitchC_B(II,J,KK)
-!!   oldA(II+dikeshift,J,KK)=oldAC(II,J,KK)
-!!   newA(II+dikeshift,J,KK)=newAC(II,J,KK)
-!!   Temp(II+dikeshift,J,KK)=TempC(II,J,KK)
-!!   MeltFracDikeN1(II+dikeshift,J,KK)=MeltFracDikeN1C(II,J,KK)
-!!   MeltFracCrockN1(II+dikeshift,J,KK)=MeltFracCrockN1C(II,J,KK)
-!!END DO
-!!END DO
-
-END IF
 
 
-!!dikelocation=I
-!!DO KK=0,((PDIKE/2)-1)
-!!DO II=0,((PDIKE/2)-1)
-!!   MaterialSwitch(I-II,J,K-KK)=2
-!!   MaterialSwitch_B(I-II,J,K-KK)=2
-!!   oldA(I-II,J,K-KK)=DikeTemp
-!!   newA(I-II,J,K-KK)=DikeTemp
-!!   Temp(I-II,J,K-KK)=DikeTemp
-!!   MeltFracDikeN1(I-II,J,K-KK)=1.0
-!!M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
-!!write(997,*)7,KK
-!!write(1122,*) I, I-II
-!!END DO
-!!END DO
-
-!!DO KK=1,PDIKE/2
-!!DO II=1,PDIKE/2
-!!   MaterialSwitch(I+II,J,K+KK)=2
-!!   MaterialSwitch_B(I+II,J,K+KK)=2
-!!   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
-!!   oldA(I+II,J,K+KK)=DikeTemp
-!!   newA(I+II,J,K+KK)=DikeTemp
-!!   Temp(I+II,J,K+KK)=DikeTemp
-!!   MeltFracDikeN1(I+II,J,K+KK)=1.0
-!!write(1122,*) I, I+II
-!!END DO
-!!END DO
-
-!!!!!!
-!2
-!IF (K>2 .and. K < BASE_Z-2) THEN
-
-!  IF (random_switch<=0.5) THEN
-!DO II=1,BASE_X
-!   DO KK=2,K
- !   write(10003,*) II-1,I,J
-!    MaterialSwitch(II,J,KK-dikeshift)=MaterialSwitchC(II,J,KK)
-!    MaterialSwitch_B(II,J,KK-dikeshift)=MaterialSwitchC_B(II,J,KK)
-!    oldA(II,J,KK-dikeshift)=oldAC(II,J,KK)
-!    newA(II,J,KK-dikeshift)=newAC(II,J,KK)
-!    Temp(II,J,KK-dikeshift)=TempC(II,J,KK)
-!    MeltFracDikeN1(II,J,KK-dikeshift)=MeltFracDikeN1C(II,J,KK)
-!    MeltFracCrockN1(II,J,KK-dikeshift)=MeltFracCrockN1C(II,J,KK)
-!   END DO
-!END DO
-
-!DO II=1,BASE_X
-!DO KK=BASE_Z-1,K,-1!I,2,-1
-!   MaterialSwitch(II,J,KK+dikeshift)=MaterialSwitchC(II,J,KK)
-!   MaterialSwitch_B(II,J,KK+dikeshift)=MaterialSwitchC_B(II,J,KK)
-!   oldA(II,J,KK+dikeshift)=oldAC(II,J,KK)
-!   newA(II,J,KK+dikeshift)=newAC(II,J,KK)
-!   Temp(II,J,KK+dikeshift)=TempC(II,J,KK)
-!   MeltFracDikeN1(II,J,KK+dikeshift)=MeltFracDikeN1C(II,J,KK)
-!   MeltFracCrockN1(II,J,KK+dikeshift)=MeltFracCrockN1C(II,J,KK)
-!END DO
-!END DO
-
-!END IF
-
-
-!dikelocation=K
-!DO II=0,((PDIKE/2)-1)
-!DO KK=0,((PDIKE/2)-1)
-!   MaterialSwitch(I-II,J,K-KK)=2
-!   MaterialSwitch_B(I-II,J,K-KK)=2
-!   oldA(I-II,J,K-KK)=DikeTemp
-!   newA(I-II,J,K-KK)=DikeTemp
-!   Temp(I-II,J,K-KK)=DikeTemp
-!   MeltFracDikeN1(I-II,J,K-KK)=1.0
-!END DO
-!END DO
-
-!DO II=1,PDIKE/2
-!DO KK=1,PDIKE/2
-!   MaterialSwitch(I+II,J,K+KK)=2
-!   MaterialSwitch_B(I+II,J,K+KK)=2
-!   oldA(I+II,J,K+KK)=DikeTemp
-!   newA(I+II,J,K+KK)=DikeTemp
-!   Temp(I+II,J,K+KK)=DikeTemp
-!   MeltFracDikeN1(I+II,J,K+KK)=1.0
-!END DO
-!END DO
-
-
-
-
-!JD 5_18
-!!   MaterialSwitch(I,J,K)=2
-!!  oldA(I,J,K)=DikeTemp
-!!   newA(I,J,K)=DikeTemp
-!!   Temp(I,J,K)=DikeTemp
-!!   MeltFracDikeN1(I,J,K)=1.0
-!!M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
-
-!write(1123,*)I,I-abs(randomL-SILL_HEIGHT),BASE_X,I+abs(randomL-SILL_HEIGHT)
-
-
-END IF
-END DO
+END IF  !SILL_HEIGHT
+END DO  !J 
 
 
 !put in sills
@@ -2823,18 +2680,24 @@ IF (FLAG_MUSH_INTRUSION==1) THEN
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
 END IF
 
-    END DO
+    END DO !SILL_WIDTH
 
-   END IF
-  END IF
- END DO
-END DO
+   END IF !KK
+  END IF !II
+ END DO !II
+END DO ! KK
 
-END IF !Check point/
-END IF
-END IF !bottom condition
+END IF !K CHECK
+END IF !I CHECK
+END IF !J>
 
-END IF
+END IF ! INTRUSION
+
+
+L=L+1   !CHECKPOINT 11_17
+END DO  ! END OF RANDOM
+!DIKING------------------------------------------------------!
+!-----------------------------------------------------------------------------------!
 
 
 !----------------------------------
@@ -2845,12 +2708,15 @@ END IF
 
 !Determine whether to tranport melt
 
+EXTRACT_LIMIT=1e9 !Currently set for 1 km^3
+
 DZ=(WIDTHZ/REAL(BASE_Z))
 DY=(HEIGHT/REAL(BASE_Y))
 DX=(WIDTH/REAL(BASE_X))
 TOTAL_MELT_LC=0.0
 
-IF (mod(ZZ,INT(FREQUENCY/4))==0) THEN
+IF (mod(ZZ,INT(EXTRACT_FREQUENCY))==0) THEN
+write(777777,*) ZZ
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
  DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
@@ -2861,7 +2727,31 @@ IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
    TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
 
 !Reset at extraction condition
-IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>(SILL_THICKNESS*(DX**2))) THEN
+IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
+  newA(I,J,K)=1131.0
+  oldA(I,J,K)=1131.0
+  Temp(I,J,K)=1131.0
+  MeltFracDikeN1(I,J,K)=0.4
+  MeltFracDikeN2(I,J,K)=0.4
+
+END IF
+
+
+
+END IF !MeltFrac
+
+   END DO !K
+  END DO !J
+END DO !I
+
+!Reset
+DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+ DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
+  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+
+IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
+!Reset at extraction condition
+IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
   newA(I,J,K)=1131.0
   oldA(I,J,K)=1131.0
   Temp(I,J,K)=1131.0
@@ -2874,15 +2764,26 @@ END IF
 
 END IF
 
-   !Determine aggregate melt volume 
+   END DO !K
+  END DO !J
+END DO !I
 
-  !MATERIALSWITCH(I,J)=6
-  !MATERIALSWITCH_B(I,J)=6
- END DO
-  END DO
-END DO
 
+
+
+END IF  !FREQ
+
+
+IF (TOTAL_MELT_LC<EXTRACT_LIMIT) TOTAL_MELT_LC=0.0
+
+IF (TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
+write(899970,200) ZZ
+
+!Check to see if extract volume is large enough
+write(899971,300) TOTAL_MELT_LC
 END IF
+
+
 
 
 WIDTH_LC=sqrt(TOTAL_MELT_LC/SILL_THICKNESS)
@@ -2985,7 +2886,7 @@ IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
 END IF
 
 
-END DO
+END DO !J
 
 IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
   randomL=randomM
@@ -3091,12 +2992,12 @@ DO JJ=1,SILL_WIDTH
 S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
 !END IF
 
-END DO
-END IF
-END IF
+END DO !SILL_WIDTH
+END IF !KK
+END IF !II
 
- END DO
-END DO
+ END DO !II
+END DO !KK
 
 END IF !WIDTH_LC
 
@@ -3109,6 +3010,300 @@ END IF !WIDTH_LC
 
 
 !-------- END Lower to Upper Melt Transport
+
+
+!-------9_8_23-------------------------------!
+!Region of code for eruption ----------------!
+
+!Determine whether to tranport melt
+
+DZ=(WIDTHZ/REAL(BASE_Z))
+DY=(HEIGHT/REAL(BASE_Y))
+DX=(WIDTH/REAL(BASE_X))
+TOTAL_MELT_LC=0.0
+
+IF (mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0) THEN
+
+write(999870,200) ZZ
+
+DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+ DO J=BASE_Y+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),BASE_Y
+!Currently upper 10 km above moho
+  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+
+IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT .or. MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
+   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
+   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
+END IF
+
+END DO
+END DO
+END DO
+
+
+write(999871,300) TOTAL_MELT_LC
+
+
+DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+ DO J=BASE_Y+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),BASE_Y
+!Currently upper 10 km above moho
+  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+
+
+!Reset at extraction condition ---will need adjusted
+IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
+ IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN 
+  newA(I,J,K)=760.
+  oldA(I,J,K)=760.
+  Temp(I,J,K)=760.
+  MeltFracDikeN1(I,J,K)=CRITICAL_MELT
+  MeltFracDikeN2(I,J,K)=CRITICAL_MELT
+!write(999970,200) ZZ
+ END IF
+END IF
+
+IF (MaterialSwitch(I,J,K)==11 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
+ IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
+  newA(I,J,K)=760.
+  oldA(I,J,K)=760.
+  Temp(I,J,K)=760.
+  MeltFracCrockN1(I,J,K)=CRITICAL_MELT
+  MeltFracCrockN2(I,J,K)=CRITICAL_MELT
+!write(999970,200) ZZ
+ END IF
+
+
+END IF
+
+
+
+!  IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
+!write(999970,200) ZZ
+!END IF
+
+
+
+
+
+END DO
+  END DO
+END DO
+
+!END IF
+
+!write(999871,300) TOTAL_MELT_LC
+
+  IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
+write(999970,200) ZZ
+END IF
+
+!Check to see if eruption volume is large enough
+IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
+write(999971,300) TOTAL_MELT_LC
+WIDTH_LC=sqrt(TOTAL_MELT_LC/SILL_THICKNESS)
+ELSE
+WIDTH_LC=0
+END IF
+!write(7681,*) ZZ,TOTAL_MELT_LC,WIDTH_LC
+
+write(99987,*) WIDTH_LC
+
+IF (WIDTH_LC>DX) THEN
+
+
+IF (WIDTH_LC>SILL_LENGTH) THEN
+ WIDTH_LC=SILL_LENGTH
+END IF
+
+write(99987,*) 2
+write(99987,*) WIDTH_LC
+
+
+SILL_P2=int(WIDTH_LC/DX)
+
+IF (SILL_P2<1) SILL_P2=1
+!IF (MeltFracDikeN1(BASE_X/2,BASE_Y-INT(MID_CRUST/DY))>0.05) THEN
+INT_TEMP=MeltCrock11
+!newA(BASE_X/2,BASE_Y-INT(50000.0)/INT(HEIGHT/BASE_Y),BASE_Z/2)
+
+!Place intrusion
+
+random_input=rand1
+basestart=int((BASE_X/2))+int((.5-ran2(random_input))*REAL(InjectZone))
+
+random_input=rand1
+random_input2=rand7
+
+
+ baseend=int((BASE_X/2))+(int((.5-ran2(random_input))*REAL(InjectZone))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
+
+
+IF (basestart==baseend) THEN
+basestart=basestart+1
+END IF
+rand1=rand1-1
+rand7=rand7-1
+random_input=rand1
+basestartZ=int((BASE_Z/2))+int((.5-ran2(random_input))*REAL(InjectZoneZ))
+
+random_input2=rand7
+random_input=rand1
+
+baseendZ=int((BASE_Z/2))+(int((.5-ran2(random_input))*REAL(InjectZoneZ))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
+IF (basestartZ==baseendZ) THEN
+basestartZ=basestartZ+1
+END IF
+
+random_input=rand2
+     randomL=INT((HEIGHT-(10000.0*ran2(random_input)))/DY)
+
+
+DIKE_LENGTH=randomL-INT((HEIGHT-50000.)/(HEIGHT/BASE_Y))
+write(99987,*) DIKE_LENGTH
+
+
+!write(121212,*)ZZ,randomL,DIKE_LENGTH
+!write(121212,*)int((HEIGHT-10000.)/REAL(HEIGHT/BASE_Y))
+!write(121212,*)BASE_Y-randomL
+
+
+!Check to see if intersecting melt pocket
+
+randomL=0  !CHanged 9_8_23
+randomM=randomL
+
+DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+200,(BASE_Y-randomL)
+ Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
+ Mterm=((BASE_Y-1.0)/(basestart-baseend))
+ I=int(((REAL(J)-(Bterm))/Mterm))
+
+BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
+ MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
+ K=int(((REAL(J)-(BtermZ))/MtermZ))
+
+
+
+IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
+ randomM=BASE_Y-J
+ !write(8211,*) 2,randomM,randomL
+ !write(8211,*) MeltFracCrockN1(I,J,K)
+ EXIT
+END IF
+
+
+IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
+ randomM=BASE_Y-J
+ !write(8211,*)3,randomM,randomL
+ !write(8211,*) MeltFracDikeN1(I,J,K)
+ EXIT
+END IF
+
+
+END DO !J
+
+IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
+  randomL=randomM
+ ! write(8211,*) 4
+END IF
+
+
+!!!!!!!!!!
+
+
+randomL=0 !Modified 9_8_23
+
+DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+1,(BASE_Y-randomL)
+ Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
+ Mterm=((BASE_Y-1.0)/(basestart-baseend))
+ I=int(((REAL(J)-(Bterm))/Mterm))
+
+ BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
+ MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
+ K=int(((REAL(J)-(BtermZ))/MtermZ))
+
+END DO
+
+
+
+
+
+J=BASE_Y-1 ! To keep just below the boundary! -Random_l  !modified this for all to surface...check
+write(99987,*) 3
+write(99987,*) BASE_Y
+
+!DO J=50000,BASE_Y-5 !int((HEIGHT-50000.)/REAL(HEIGHT/BASE_Y)),BASE_Y-randomL
+!!DUFEK4_19
+ Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
+ Mterm=((BASE_Y-1.0)/(basestart-baseend))
+
+ I=int(((REAL(J)-(Bterm))/Mterm))
+
+BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
+MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
+
+ K=BASE_Z/2 !int(((REAL(J)-(BtermZ))/MtermZ))
+
+
+
+rand4=rand4-1
+random_input=rand4
+randomX=int(ran2(random_input)*REAL(SILL_P2))
+
+DO WHILE(randomX<PDIKE)
+rand4=rand4-1
+random_input=rand4
+randomX=int(ran2(random_input)*REAL(SILL_P2))
+END DO
+
+rand4=rand4-1
+random_input=rand4
+randomZ=int(ran2(random_input)*REAL(SILL_P2))
+
+DO WHILE(randomZ<PDIKE)
+rand4=rand4-1
+random_input=rand4
+randomZ=int(ran2(random_input)*REAL(SILL_P2))
+END DO
+
+
+IF (EFF_EXP==1) THEN
+DO KK=K-randomZ+1,K+randomZ
+DO II=I-randomX+1,I+randomX
+IF (II>1) THEN
+IF (KK>1) THEN
+DO JJ=1,SILL_WIDTH
+! IF (J>JJ) THEN
+   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
+   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
+   oldA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
+  newA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
+   Temp(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
+   MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=1.0
+S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
+!END IF
+
+END DO !JJ
+END IF !KK
+END IF !II
+
+ END DO !II
+END DO !KK
+
+END IF !EFF_EXP
+
+END IF !WIDTH_LC
+
+!END IF
+!END DO
+
+END IF !FREQUENCY_ERUPT_CHECK
+
+
+
+
+!-------- END Erupt  Upper Melt Transport
+
+
 
 
 
@@ -3165,8 +3360,8 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
-L=L+1
-END DO  ! END OF RANDOM DIKING------------------------------------------------------!
+!L=L+1   CHECKPOINT 11_17
+!END DO  ! END OF RANDOM DIKING------------------------------------------------------!
 !-----------------------------------------------------------------------------------!
 
 
@@ -5925,6 +6120,8 @@ MELT_H2O_2D(I,J)=MELT_H2O(I,J,K)
 MELT_TEMP_2D(I,J)=newA(I,J,K)
 MELT_FRAC_2D(I,J)=TOTAL_MELT(I,J,K)
 DENSITY_2D(I,J)=density(I,J,K)
+TEMP_2D(I,J)=newA(I,J,K)
+COMP_2D(I,J)=REAL(MaterialSwitchReal(I,J,K))
 PRESSURE_2D(I,J)=PRESSURE(I,J,K)
 MELT_ZR_2D(I,J)=MELT_ZR(I,J,K)
 ZrsatDif_2D(I,J)=ZrsatDif(I,J,K)
@@ -5961,6 +6158,8 @@ write(70004) MELT_H2O_2D
 write(70005) MELT_TEMP_2D
 write(70006) MELT_FRAC_2D
 write(70007) DENSITY_2D
+write(90007) COMP_2D
+write(100007) TEMP_2D
 write(70009) PRESSURE_2D
 write(70011) MELT_ZR_2D
 write(70012) ZrsatDif_2D
@@ -6009,6 +6208,11 @@ TotalEruptMelt5=0.0
 TotalEruptMelt6=0.0
 TotalEruptMelt11=0.0
 ExtentMelt=0.0
+
+TotalCount=0
+DepthVar=0
+LOW_BIN=0
+HIGH_BIN=0
 
 DO I=2,BASE_X-1
  DO J=2,BASE_Y-1
@@ -6073,9 +6277,27 @@ IF (MeltFracCrockN2(I,J,K)>.01) ExtentMelt=ExtentMelt+1.0
 
  END IF
 
+
  IF (MaterialSwitch(I,J,K)==11) Then
   TotalMelt11=TotalMelt11+MeltFracCrockN2(I,J,K)
   TotalSMelt=TotalSMelt+MeltFracCrockN2(I,J,K)
+
+!Find center
+TotalCount=TotalCount+1
+DepthVar=DepthVar+J
+
+!bin in .1 to .2
+IF (MeltFracCrockN2(I,J,K)>.1 .and. MeltFracCrockN2(I,J,K)<.3) THEN
+LOW_BIN=LOW_BIN+MeltFracCrockN2(I,J,K)
+END IF
+
+!bin in .1 to .2
+IF (MeltFracCrockN2(I,J,K)>.7 .and. MeltFracCrockN2(I,J,K)<.9) THEN
+HIGH_BIN=HIGH_BIN+MeltFracCrockN2(I,J,K)
+END IF
+
+
+
 IF (MeltFracCrockN2(I,J,K)>.01) ExtentMelt=ExtentMelt+1.0
  IF (MeltFracCrockN2(I,J,K)>.4) THEN
     TotalEruptMelt11=TotalEruptMelt11+MeltFracCrockN2(I,J,K)
@@ -6086,6 +6308,25 @@ IF (MeltFracCrockN2(I,J,K)>.01) ExtentMelt=ExtentMelt+1.0
  END DO
 END DO
 END DO
+
+IF (LOW_BIN>0) THEN
+ RATIO_MELT=HIGH_BIN/LOW_BIN
+ELSE
+ RATIO_MELT=0
+END IF
+
+IF (TotalCount>1) THEN
+JAVG=DepthVar/TotalCount
+DEPTHAVG=(REAL(BASE_Y-JAVG))*DY
+ELSE
+DEPTHAVG=0.0
+END IF
+
+
+
+write(919999,202) ZZ*DeltaTime/(86400.*365.),TotalMelt11*deltaX*deltaY*deltaZ, DEPTHAVG,RATIO_MELT
+
+
 
 write(497,*) TotalSMelt*deltaX*deltaY*deltaZ
 write(498,*) TotalMMelt*deltaX*deltaY*deltaZ
@@ -6644,6 +6885,8 @@ MELT_H2O_2D(I,J)=MELT_H2O(I,J,K)
 MELT_TEMP_2D(I,J)=newA(I,J,K)
 MELT_FRAC_2D(I,J)=TOTAL_MELT(I,J,K)
 DENSITY_2D(I,J)=density(I,J,K)
+COMP_2D(I,J)=MaterialSwitchReal(I,J,K)
+TEMP_2D(I,J)=newA(I,J,K)
 PRESSURE_2D(I,J)=PRESSURE(I,J,K)
 MELT_ZR_2D(I,J)=MELT_ZR(I,J,K)
 ZrsatDif_2D(I,J)=ZrsatDif(I,J,K)
@@ -6738,6 +6981,7 @@ WRITE(40000,300) ELLAPSED_TIME
 
 100 FORMAT(1000F10.4)
 200 FORMAT(I8)
+202 FORMAT(4F40.14)
 300 FORMAT(1F40.15)
 301 FORMAT(4F40.15)
 302 FORMAT(4F40.20)
