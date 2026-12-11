@@ -1,5 +1,19 @@
+
+module load intel-oneapi-compilers/2023.1.0
 ifort Sisters_BIN_2.f90 -convert big_endian -parallel -o melting.exe
+
+ifort Sisters_BIN_2.f90 -convert big_endian -parallel -o melting_HF.exe
+
+for high frequency writeout
+
+
 (using transfer_test2.sh as submission script currently)
+
+Expect first sequence (not in parallel, to take about 20 min or so).
+
+
+Currently turned off randmoness and eruptions -- confirm.
+
 
 
 ifort Sisters_BIN_1.f90 -convert big_endian -parallel -o melting.exe

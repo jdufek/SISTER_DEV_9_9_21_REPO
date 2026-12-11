@@ -1,33 +1,33 @@
 BASE_X (INTEGER):
-250
+200
 BASE_Y (INTEGER):
-300
+200
 BASE_Z (INTEGER):
-250
+200
 WIDTH (REAL,METERS):
 50000.
 HEIGHT (REAL,METERS):
-60000.
+50000.
 ZWIDTH (REAL,METERS):
 50000.
-FREQUENCY (INTEGER) Set to 0 for no random intrusion, 3 - 8 for variable flux ranges currently defined.
-6
+FREQUENCY (INTEGER) Average number of timesteps between intrusions
+5
 DELTATIME (REAL, YEARS):
 100.
 TIMESTEPS (INTEGER):
-1000
-FREQUENCY OF WRITEOUT (INTEGER):
 100
+FREQUENCY OF WRITEOUT (INTEGER):
+10
 RANDOM SEED (NEGATIVE INTEGER):
--8
+-9
 BASE CRUST (REAL, METERS):
-44000.
+34000.
 Gradient (degrees/meter):
 -.050
 SILL THICKNESS (real, meters - pixels= SILL_THICKNESS/(HEIGHT/BASE_Y) ):
-1000.0
+400.0
 SILL LENGTH (real, randomized, meters - pixels= SILL LENGTH/(WIDTH/BASE_X) ):
-5000.0
+3000.0
 PLUTONS, BASEMENT (bottom, REAL METERS)
 30000.0
 SUBVOLCANIC PLUTONS (bottom, REAL METERS)
@@ -50,26 +50,26 @@ MAX INJECT HEIGHT (distance from surface were magma is excluded)
 0.0
 SEDIMENTATION WIDTH (REAL, METERS region at to crust that volcanics are added)
 5000.0
-ERUPTIVE FLUX (REAL, meters/yr)
+ERUPTIVE FLUX (REAL, meters/yr) Ignore this for the present eruption code
 0.0
-Critical melt fraction for dike propagation
-0.4
+Critical melt fraction for dike propagation and eruptive melt
+0.6
 Focus Factor (larger than 1, this is an area ratio of melt that is concentrated from a projected area on the Moho)
 1.0
 FLAG for calculating initial mush (integer) -- Set to 1 for mush calculation
 1
 Intrusion distance from western boundary, in m
-20000.0
+22000.0
 Intrusion width EW, in m
-10000.0
+6000.0
 Intrusion depth, in m
 6000.0
 Intrusion thickness, in m
-10000.0
+1000.0
 Intrusion distance from southern boundary, in m
-30000.0
+22000.0
 !Intrusion NS Width, in m
-10000.0
+6000.0
 Initial Mush Temperature (C)
 1000.0
 Switch for intrusion only in to mush area (using flux parameters listed above) (1 == TRUE)
@@ -79,5 +79,20 @@ Flag for temperature control (otherwise start with initial geotherm) (1==TRUE)
 Flag for fully or partially constant values or fully 'random_run', (1==TRUE==random_run)
 0
 Timestep after which the run becomes random (if bigger than timesteps fully constant)
-1001
-
+2000
+Frequency for checking for eruption condition (put 1 to check every timestep)
+2000
+Minimum Eruption Volume (m^3)
+10000000000.
+Effusive (1) or Explosive (2) eruptions?
+1
+How frequently to check for extraction from lower crust (put 1 to check every timestep, should in general be less that the diking frequency)
+5
+What part of the crust is available for eruption? This is height measured above Moho in meters.
+26000.
+Timestep to start high resolution recording (set to an arbitrarily high value to deactivate):
+1000
+Timestep to stop high resolution recording (must be bigger than start):
+1200
+Frequency (in timesteps) to writeout at high resolution. These will be denoted by '_HF'
+5
