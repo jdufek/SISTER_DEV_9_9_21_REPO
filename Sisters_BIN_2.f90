@@ -169,6 +169,11 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::MELT_TIO2_2D,MELT_SIO2_2D,MELT_AL2O
 REAL::MajOxAt(5),Mmass(5),ncat(5)
 REAL::MM
 INTEGER::CC
+! Zircon saturation (Boehnke et al. 2013): cations SiO2, TiO2, Al2O3, CaO, Na2O, K2O
+DOUBLE PRECISION::ZrCat(6),ZrCatSum,ZrM,ZrTK
+DOUBLE PRECISION,PARAMETER::ZrMw(6)=(/60.0855d0,79.866d0,101.963d0,56.078d0,61.979d0,94.196d0/)
+DOUBLE PRECISION,PARAMETER::ZrNcat(6)=(/1.0d0,1.0d0,2.0d0,1.0d0,2.0d0,2.0d0/)
+DOUBLE PRECISION,PARAMETER::ZR_IN_ZIRCON=497657.0d0 !ppm Zr in stoichiometric ZrSiO4 (91.224/183.307)
 
 INTEGER::FLAG_MUSH,FLAG_MUSH_INTRUSION,FLAG_TEMPCONT
 DOUBLE PRECISION::START_WIDTH,INTRUSION_WIDTH,START_DEPTH,INTRUSION_DEPTH
@@ -6288,24 +6293,27 @@ Zrsat(I,J,K)=0.0
 
    IF(TOTAL_MELT(I,J,K)>0.001 .and. MELT_SIO2(I,J,K)>55.0) THEN
   
-     MajOx=(/MELT_SIO2(I,J,K),MELT_AL2O3(I,J,K),MELT_CAO(I,J,K),MELT_NA2O(I,J,K),MELT_K2O(I,J,K)/)
-     tempproxy=newA(I,J,K)+273.0
-     Mmass = (/60.0855,101.963,56.078,61.979,94.196/) 
-     ncat = (/1,2,1,2,2/)
-     sum=0.0
-     DO CC=1,5
-      MajOxAt(CC)=MajOx(CC)/Mmass(CC)
-      sum=MajOxAt(CC)+sum
+     ! Zircon saturation after Boehnke et al. (2013, Chem. Geol. 351, 324-334), 2026-12-11:
+     !   ln D = 10108/T(K) + 1.16 (M - 1) - 1.48,   Zr_sat(melt, ppm) = Zr(zircon) / D
+     !   M = (Na + K + 2 Ca) / (Al * Si), cation fractions of the anhydrous melt.
+     ! The model carries SiO2, TiO2, Al2O3, CaO, Na2O and K2O in the melt (no FeO, MgO),
+     ! so the cation fractions are normalised over those six.
+     ZrCat(1)=MELT_SIO2(I,J,K)/ZrMw(1)*ZrNcat(1)
+     ZrCat(2)=MELT_TIO2(I,J,K)/ZrMw(2)*ZrNcat(2)
+     ZrCat(3)=MELT_AL2O3(I,J,K)/ZrMw(3)*ZrNcat(3)
+     ZrCat(4)=MELT_CAO(I,J,K)/ZrMw(4)*ZrNcat(4)
+     ZrCat(5)=MELT_NA2O(I,J,K)/ZrMw(5)*ZrNcat(5)
+     ZrCat(6)=MELT_K2O(I,J,K)/ZrMw(6)*ZrNcat(6)
+     ZrCatSum=0.0d0
+     DO CC=1,6
+      ZrCatSum=ZrCatSum+ZrCat(CC)
      END DO
-      
-     ! Fixed 2026-12-11: this loop used 'DO C=1,5' with CC in the body, so CC stayed 6,
-     ! MajOxAt(6) was written past the end of the array and no normalisation was done.
-     DO CC=1,5
-      MajOxAt(CC)=(MajOxAt(CC)*ncat(CC))/sum
+     DO CC=1,6
+      ZrCat(CC)=ZrCat(CC)/ZrCatSum
      END DO
-     
-     MM= (2*MajOxAt(3)+MajOxAt(4)+MajOxAt(5))/(MajOxAt(1)*MajOxAt(2))
-      Zrsat(I,J,K)=  490000./exp((10108./tempproxy)+1.16*(MM-1.)-1.48)!calculate melt Zr [ppm] atsaturation
+     ZrM=(ZrCat(5)+ZrCat(6)+2.0d0*ZrCat(4))/(ZrCat(3)*ZrCat(1))
+     ZrTK=newA(I,J,K)+273.15d0
+      Zrsat(I,J,K)=ZR_IN_ZIRCON/exp((10108.0d0/ZrTK)+1.16d0*(ZrM-1.0d0)-1.48d0) !melt Zr [ppm] at zircon saturation
 ! Calculate diffusion and growth parameters
 ZrsatDif(I,J,K)=MELT_ZR(I,J,K)-Zrsat(I,J,K)
     END IF
@@ -7293,6 +7301,8 @@ WRITE(40000,300) ELLAPSED_TIME
 
 CONTAINS
 
+! NOTE (2026-12-11): ZrsatCalc is not called anywhere; the main program computes Zr saturation
+! inline (Boehnke et al. 2013 form). Kept for reference only.
 REAL FUNCTION ZrsatCalc(MajOx,T) !MajOx = [SiO2, Al2O3, CaO, Na2O, K2O]
     REAL :: MajOx(5), Mmass(5) = (/60.0855, 101.963, 56.078, 61.979, 94.196/), ncat(5) = (/1, 2, 1, 2, 2/), MajOxAt(5),M,t
     REAL:: sumMajOx
