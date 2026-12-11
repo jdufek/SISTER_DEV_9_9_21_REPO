@@ -5571,7 +5571,9 @@ Zrsat(I,J,K)=0.0
       sum=MajOxAt(CC)+sum
      END DO
       
-      DO C=1,5
+     ! Fixed 2026-12-11: this loop used 'DO C=1,5' with CC in the body, so CC stayed 6,
+     ! MajOxAt(6) was written past the end of the array and no normalisation was done.
+     DO CC=1,5
       MajOxAt(CC)=(MajOxAt(CC)*ncat(CC))/sum
      END DO
      
@@ -6583,7 +6585,7 @@ sumMajOx=0.0
 
 ! M parameter for saturation calc. M = (2*Ca+Na+K)/(Si*Al)
 
-    M = (2*MajOxAt(3)+MajOxAt(4)+MajOxAt(5))/(MajOxAt(1)+MajOxAt(2))
+    M = (2*MajOxAt(3)+MajOxAt(4)+MajOxAt(5))/(MajOxAt(1)*MajOxAt(2))  ! was (Si+Al); fixed 2026-12-11 to match the comment and the main code
 
 !write(210000,*) M
 
