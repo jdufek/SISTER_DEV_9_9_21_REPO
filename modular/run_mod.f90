@@ -174,4 +174,8 @@ DOUBLE PRECISION,PARAMETER::ZR_IN_ZIRCON=497657.0d0 !ppm Zr in stoichiometric Zr
 INTEGER::FLAG_MUSH,FLAG_MUSH_INTRUSION,FLAG_TEMPCONT
 DOUBLE PRECISION::START_WIDTH,INTRUSION_WIDTH,START_DEPTH,INTRUSION_DEPTH
 DOUBLE PRECISION::START_WIDTHZ,INTRUSION_WIDTHZ,INTRUSION_TEMPERATURE
+! Sill box in cell indices, set in setup_intrusion_schedule (added 2026-12-12).
+! I and K are the sill-center ranges (center at the cell edge I*dx, footprint I-r+1..I+r);
+! J is the range of the sill's top cell, chosen so the whole sill lies inside the depth range.
+INTEGER::INTRUDE_I1,INTRUDE_I2,INTRUDE_K1,INTRUDE_K2,INTRUDE_J1,INTRUDE_J2
 END MODULE run

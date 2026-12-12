@@ -6,6 +6,7 @@ SUBROUTINE intrude_dikes_sills
 USE run
 USE utilities
 IMPLICIT NONE
+INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
 
@@ -107,6 +108,36 @@ InjectZoneZ=int(INTRUSION_WIDTHZ/deltaZ)
 write(1882881,*) InjectZone,InjectZoneZ
 END IF
 
+IF (FLAG_MUSH_INTRUSION==1) THEN
+!Mush mode (changed 2026-12-12): pick the sill center and depth inside the INPUT box,
+!then set the dike line so that it reaches that center at the sill depth.
+!The dike lean (-5..+4 cells over the domain height, never 0) is drawn as before.
+random_input=rand1
+Icen=INTRUDE_I1+INT(ran2(random_input)*REAL(INTRUDE_I2-INTRUDE_I1+1))
+IF (Icen>INTRUDE_I2) Icen=INTRUDE_I2
+random_input=rand7
+leanX=-5+INT(10.0*ran2(random_input))
+IF (leanX==0) leanX=-1
+rand1=rand1-1
+rand2=rand2-1
+random_input=rand1
+Kcen=INTRUDE_K1+INT(ran2(random_input)*REAL(INTRUDE_K2-INTRUDE_K1+1))
+IF (Kcen>INTRUDE_K2) Kcen=INTRUDE_K2
+random_input=rand7
+leanZ=-5+INT(10.0*ran2(random_input))
+IF (leanZ==0) leanZ=-1
+random_input=rand2
+Jsill=INTRUDE_J1+INT(ran2(random_input)*REAL(INTRUDE_J2-INTRUDE_J1+1))
+IF (Jsill>INTRUDE_J2) Jsill=INTRUDE_J2
+!the dike loops below end at J=BASE_Y-randomL; the sill goes at the next cell, Jsill
+randomL=BASE_Y+1-Jsill
+!dike line: I(J)=basestart-(J-1)*lean/(BASE_Y-1); +0.5 so INT() returns Icen at Jsill
+basestart=REAL(Icen)+REAL(Jsill-1)*REAL(leanX)/REAL(BASE_Y-1)+0.5
+baseend=basestart+REAL(leanX)
+basestartZ=REAL(Kcen)+REAL(Jsill-1)*REAL(leanZ)/REAL(BASE_Y-1)+0.5
+baseendZ=basestartZ+REAL(leanZ)
+write(1882881,*) randomL
+ELSE
 random_input=rand1
 basestart=int((BASE_X/2))+int((.5-ran2(random_input))*REAL(InjectZone))!(int((BASE_X/2)+int(magmagradient/2))*ran2(rand7))!int((BASE_X/2)+(InjectZone/2)-ran2(rand1)*InjectZone)
 
@@ -139,12 +170,7 @@ DO WHILE (randomL>((int(HEIGHT)/(int(HEIGHT)/BASE_Y))-int(INJECT_HEIGHT/deltaY))
  randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((HEIGHT-BASE_CRUST)/(int(HEIGHT)/BASE_Y))
 END DO
 
-IF (FLAG_MUSH_INTRUSION==1) THEN
- !randomL=BASE_Y-int(START_DEPTH/deltaY) !for now only intrude at one level
-randomL=int(START_DEPTH/deltaY)
-write(1882881,*) randomL
-
-END IF
+END IF !FLAG_MUSH_INTRUSION placement
 
 
 !Check to see if the dike will intersect a pocket of high melt fraction melt, if
@@ -326,6 +352,11 @@ END DO
 !IF (I==0) THEN  
 !I=1 
 !END IF
+IF (FLAG_MUSH_INTRUSION==1) THEN
+ I=MAX(INTRUDE_I1,MIN(INTRUDE_I2,I))
+ K=MAX(INTRUDE_K1,MIN(INTRUDE_K2,K))
+END IF
+write(1882883,'(7I8)') ZZ,I,K,J-SILL_WIDTH+1,J,randomX,randomZ
 IF (I>3 .and. I<BASE_X-3) THEN
 IF (K>3 .and. K<BASE_Z-3) THEN
 !write(10005,*)J,SILL_HEIGHT,randomL,randomX,I,SILL_WIDTH
@@ -355,8 +386,10 @@ TempC(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)
    newA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    Temp(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    MeltFracDikeN1(II,J-SILL_WIDTH+JJ,KK)=1.0
+IF (FLAG_MUSH_INTRUSION/=1) THEN  !mush-mode cells are counted once, below (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
+END IF
 !END IF
 
 IF (FLAG_MUSH_INTRUSION==1) THEN

@@ -55,11 +55,25 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 ## Publication version (branch `sisters-publication`)
 
 This is tag `sisters-modular-v1` with the lower-crust melt extraction removed: `melt_transport.f90`
-and its call in `main.f90` are gone, so only eruption moves melt. INPUT line 90 (extraction check
+and its call in `main.f90` are gone, so only eruption moves melt.
+
+Sill placement in mush mode (INPUT line 76 = 1) follows the INPUT, in `intrude_dikes_sills.f90`:
+- Each sill center is drawn at random within `START_WIDTH` to `START_WIDTH + INTRUSION_WIDTH`
+  in x, and within the matching z values (INPUT lines 62, 64, 70, 72). In the tag they were
+  drawn around the middle of the domain.
+- The dike still leans by -5 to +4 cells; its line is chosen so it reaches the sill center at
+  the sill depth.
+- Sill depth is random, with the whole sill between `START_DEPTH` and `START_DEPTH` + intrusion
+  thickness (INPUT lines 66 and 68). In the tag every sill sat one cell above `START_DEPTH`.
+- A dike that meets melt above `CRITICAL_MELT` lower down still stops there, with the center
+  kept inside the x-z box.
+- Each sill is logged in `INTRUSION_LOCATION`, and `INTRUSION_VOLUME` and `M_VOLUME` no longer
+  count mush-mode sill cells twice. INPUT line 90 (extraction check
 frequency) is still read but has no effect, and the extraction logs (`EXTRACT_TIME`,
 `EXTRACT_VOLUME`) are still created, empty. With the production INPUT, extraction never
-triggered in 100 steps, so this version gives the same results as the tag for that INPUT.
-Further development (extraction with a switch, sill placement) is on branch `modular-refactor`.
+triggered in 100 steps, so removing it alone does not change the results for that INPUT; the
+sill placement below does.
+Further development (extraction with a switch and re-intrusion region) is on branch `modular-refactor`.
 
 ## How it was made
 
