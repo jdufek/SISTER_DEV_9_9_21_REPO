@@ -1,5 +1,5 @@
 !----------------------------------------------------------------------------!
-! init_diking: Initialise the random diking routine
+! init_diking: Initialize the random diking routine
 ! Moved verbatim from Sisters_BIN_2.f90 lines 2172-2222 (commit 3a8d90d).
 !----------------------------------------------------------------------------!
 SUBROUTINE init_diking

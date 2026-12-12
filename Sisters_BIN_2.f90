@@ -6297,7 +6297,7 @@ Zrsat(I,J,K)=0.0
      !   ln D = 10108/T(K) + 1.16 (M - 1) - 1.48,   Zr_sat(melt, ppm) = Zr(zircon) / D
      !   M = (Na + K + 2 Ca) / (Al * Si), cation fractions of the anhydrous melt.
      ! The model carries SiO2, TiO2, Al2O3, CaO, Na2O and K2O in the melt (no FeO, MgO),
-     ! so the cation fractions are normalised over those six.
+     ! so the cation fractions are normalized over those six.
      ZrCat(1)=MELT_SIO2(I,J,K)/ZrMw(1)*ZrNcat(1)
      ZrCat(2)=MELT_TIO2(I,J,K)/ZrMw(2)*ZrNcat(2)
      ZrCat(3)=MELT_AL2O3(I,J,K)/ZrMw(3)*ZrNcat(3)
