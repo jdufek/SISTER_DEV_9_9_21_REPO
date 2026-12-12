@@ -1,0 +1,64 @@
+!----------------------------------------------------------------------------!
+! init_coefficients: k and cp for the initial melt; finite-volume coefficients alpha, beta, ap0, Sp
+! Moved verbatim from Sisters_BIN_2.f90 lines 2116-2171 (commit 3a8d90d).
+!----------------------------------------------------------------------------!
+SUBROUTINE init_coefficients
+USE run
+IMPLICIT NONE
+!Readjust density to account for melt fraction inializations------------------------------------------!
+!-----------------------------------------------------------------------------------------------------!
+
+
+DO I=1,BASE_X   
+ DO J=1,BASE_Y
+   DO K=1,BASE_Z
+    IF (MaterialSwitch(I,J,K)==1) THEN
+      kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock
+      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock
+  
+ !   density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock
+    ELSE IF (MaterialSwitch(I,J,K)==3) THEN
+
+ kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock2
+      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock2
+
+ !     density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock2
+    ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==5) THEN
+  kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*k_solid_basalt
+      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_basalt
+
+  !    density(I,J,K)=MeltFracDikeN1(I,J,K)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J,K))*rho_solid_basalt
+    END IF
+
+ END DO
+END DO
+END DO
+
+
+!set alpha and betas
+!alpha and beta are the surrounding diffusion coefficients
+!ap0 is the time step coefficient
+
+DO K=1,BASE_Z
+DO J=1,BASE_Y
+  DO I=1,BASE_X
+   alpha(I,J,K)=(kcond(I,J,K)*area1)/(deltaY)
+   alphaX(I,J,K)=(kcond(I,J,K)*area2)/(deltaX)
+   alphaZ(I,J,K)=(kcond(I,J,K)*area3)/(deltaZ)  
+
+   beta(I,J,K)=(kcond(I,J,K)*area1)/(deltaY)
+   betaX(I,J,K)=(kcond(I,J,K)*area2)/(deltaX)  
+   betaZ(I,J,K)=(kcond(I,J,K)*area3)/(deltaZ)
+
+  ap0(I,J,K)=(density(I,J,K)*cp(I,J,K)*(deltaY*deltaX*deltaZ))/(deltaTime)
+ 
+  !set up d (Patankar terminology) terms...initialize source terms to zero for start
+
+  Sp(I,J,K)=0.
+
+ END DO  !I loop!
+END DO  !J loop!
+END DO !K loop
+
+
+END SUBROUTINE init_coefficients

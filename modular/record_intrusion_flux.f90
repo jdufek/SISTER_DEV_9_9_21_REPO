@@ -1,0 +1,72 @@
+!----------------------------------------------------------------------------!
+! record_intrusion_flux: Record basalt flux / volume; reset k, cp and density
+! Moved verbatim from Sisters_BIN_2.f90 lines 3489-3552 (commit 3a8d90d).
+!----------------------------------------------------------------------------!
+SUBROUTINE record_intrusion_flux
+USE run
+IMPLICIT NONE
+
+
+
+
+
+
+
+
+
+
+!write(112,200) MaterialSwitch_B
+
+!INTRUSION
+!END IF !20000
+!Shift
+
+!write(1144,*)ZZ
+
+!if (int(ZZ)==51) then
+!write(113,*)MaterialSwitch_B
+!end if
+
+!if (int(ZZ)==52) then
+!write(114,*)MaterialSwitch_B
+!end if
+
+!-----record the flux of basalt into 2D domain as a result of this dike event
+!This might need changed for 3D
+
+FLUX=FLUX+((length*((2*dikewidth)-1.0)))*deltax*deltaY
+! Yukariya volume=0 yap loopun ustune
+Volume=Volume+REAL((PDIKE*DIKE_LENGTH)*deltaX*deltaY)*1e-6+REAL((SILL_WIDTH*(randomX*2))*deltaX*deltaY)*1e-6
+ !write(1101,300) Volume, (PDIKE*DIKE_LENGTH)*deltaX*deltaY,(SILL_WIDTH*randomX)*deltaX*deltaY
+! write(1101,300) FLUX
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+!set up k,cp and density
+DO I=1,BASE_X         
+ DO J=1,BASE_Y
+  DO K=1,BASE_Z
+  IF (MaterialSwitch(I,J,K)/=2) THEN
+!   k(I,J)=kCrock
+!   cp(I,J)=cpCrock
+   kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock
+   cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock
+   density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock
+   ELSE IF (MaterialSwitch(I,J,K)==2) THEN
+
+  kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*k_solid_basalt
+   cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_basalt
+
+   density(I,J,K)= MeltFracDikeN1(I,J,K)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J,K))*rho_solid_basalt
+  END IF
+!  density(I,J)=(2.0-MaterialSwitch(I,J))*(MeltFracCrockN1(I,J)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J))*rho_solid_crock) &
+!     +(1.0-(2.0-MaterialSwitch(I,J)))*(MeltFracDikeN1(I,J)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J))*rho_solid_basalt)
+ END DO
+END DO
+END DO
+!L=L+1   CHECKPOINT 11_17
+!END DO  ! END OF RANDOM DIKING------------------------------------------------------!
+!-----------------------------------------------------------------------------------!
+
+
+
+END SUBROUTINE record_intrusion_flux

@@ -1,0 +1,67 @@
+# MM_2 magma dynamics model: modular version
+
+This is the same model as `../Sisters_BIN_2.f90`, split into one file per stage.
+The files are combined with `make`.
+
+## Build
+
+```
+make              # gfortran -> melting.exe (Mac)
+make FC=ifort     # ifort with the production flags (-convert big_endian -parallel)
+make -j8          # compile in parallel
+make check        # melting_check.exe: bounds / NaN checks, for debugging
+make clean
+```
+
+Object and module files go into `build/` (or `build_check/`). Run `melting.exe` in a folder
+that contains `INPUT` and the 140 tables, exactly as with the monolithic version.
+
+## Structure
+
+All model variables live in `MODULE run` (`run_mod.f90`). Every subroutine starts with
+`USE run`, so the subroutines take no arguments and share all variables, as in the
+original program. `ran2` (the seeded random generator) lives in `MODULE utilities`.
+
+`main.f90` calls the stages in this order:
+
+| Stage | File | What it does |
+|---|---|---|
+| set-up | `open_run_files.f90` | open `INPUT`, the eruption / extraction logs, diagnostic and parameter-echo files; record the start time |
+| | `read_thermo_tables.f90` | read the MELTS lookup tables (compositions 1-6, 11) |
+| | `read_input.f90` | read `INPUT` |
+| | `setup_intrusion_schedule.f90` | random-run switch, intrusion frequency, sill geometry |
+| | `allocate_arrays.f90` | allocate the grid arrays |
+| | `open_output_files.f90` | open the field and time-series output files |
+| | `set_material_constants.f90` | thermal constants, grid spacing, melting-curve parameters |
+| | `init_properties.f90` | initial geotherm, composition, porosity, material switch, k / cp / density |
+| | `init_melt_fraction.f90` | initial melt fraction |
+| | `init_coefficients.f90` | k and cp for the initial melt; finite-volume coefficients (alpha, beta, `ap0`, `Sp`) |
+| | `init_diking.f90` | initialise the random diking routine |
+| each time step | `step_random_numbers.f90` | per-step random numbers and `ran2` seeds |
+| | `tectonic_adjustment.f90` | rifting / compression and sedimentation |
+| | `intrude_dikes_sills.f90` | place dikes and sills |
+| | `melt_transport.f90` | lower- to upper-crust melt transport |
+| | `eruption.f90` | eruption check and melt removal |
+| | `record_intrusion_flux.f90` | intrusion flux / volume; reset k, cp, density |
+| | `prepare_heat_solve.f90` | max temperature, melt totals, `ap0` |
+| | `heat_solve_x.f90`, `heat_solve_y.f90`, `heat_solve_z.f90` | conduction sweeps along x, y, z with melt-fraction update |
+| | `update_properties.f90` | update k, cp, density; roll melt fractions to the next step |
+| | `write_output.f90` | periodic 3-D field output |
+| | `melt_statistics.f90` | melt volumes, depth statistics, time series |
+| | `hf_output.f90` | high-frequency output for forward geophysics |
+| end | `finalize_run.f90` | final volume flux, `MAXTEMP`, elapsed time |
+
+`dike_writer.f90` (`DikeWriter`) is not called; it is kept for reference.
+
+## How it was made
+
+Phase 1 is a purely mechanical split of `Sisters_BIN_2.f90` at commit 3a8d90d. Each
+subroutine's header gives the original line range. Only two kinds of edit were made:
+
+- The `IF (JUNK) THEN ... END IF` wrapper around the first part of the time step was
+  removed. `JUNK` is set `.TRUE.` on the line before, so that code always ran.
+- `== .TRUE.` / `== .FALSE.` became `.eqv.`. The meaning is identical, and gfortran
+  now builds without a sed step.
+
+Check: a 10-step run of the production `INPUT` gives all 337 output files byte-for-byte
+identical to the monolithic build (gfortran -O2). The only difference is `ELLAPSED_TIME`.
