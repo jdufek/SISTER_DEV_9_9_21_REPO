@@ -386,13 +386,13 @@ TempC(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)
    newA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    Temp(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    MeltFracDikeN1(II,J-SILL_WIDTH+JJ,KK)=1.0
-IF (FLAG_MUSH_INTRUSION/=1) THEN  !mush-mode cells are counted once, below (2026-12-12)
+IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
 END IF
 !END IF
 
-IF (FLAG_MUSH_INTRUSION==1) THEN
+IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
    MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
    oldA(II,J-SILL_WIDTH+JJ,KK)=MeltCrock11

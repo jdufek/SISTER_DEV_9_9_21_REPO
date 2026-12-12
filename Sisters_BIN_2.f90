@@ -140,6 +140,13 @@ DOUBLE PRECISION::TotalEruptMelt1,TotalEruptMelt2,TotalEruptMelt3,TotalEruptMelt
 DOUBLE PRECISION::alphaXX,betaXX,aPzero,FLUX,length,Volume,Volume_flux_avg
 LOGICAL::SILL_CONDITION
 INTEGER::SILL_P1,SILL_HEIGHT,randomX
+! Sill placement in the INPUT box (2026-12-12, publication version)
+INTEGER::INTRUDE_I1,INTRUDE_I2,INTRUDE_K1,INTRUDE_K2,INTRUDE_J1,INTRUDE_J2
+! Material of sills in mush mode (INPUT line 76 = 1): 2 = basalt/dike material using
+! INPUT_COMPOSITION_2 and the dike melting range (as in runs with line 76 = 0);
+! 11 = the earlier behavior (INPUT_COMPOSITION_11, mush melting range). Added 2026-12-12.
+INTEGER,PARAMETER::MUSH_SILL_MATERIAL=2
+INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 DOUBLE PRECISION,DIMENSION(300)::MaterialSwitch1D,Sp1D,Su1D,MeltFracDikeN11D,MeltFracDikeN21D,MeltFracDikeN31D
 DOUBLE PRECISION,DIMENSION(300)::MeltFracCrockN11D,MeltFracCrockN21D,MeltFracCrockN31D
 DOUBLE PRECISION::relax1,BASE_CRUST
@@ -197,6 +204,7 @@ OPEN(99997122, FILE='INTRUSION_VOLUME')
 OPEN(999972, FILE='ERUPTION_PARAMETERS')
 OPEN(899970, FILE='EXTRACT_TIME')
 OPEN(899971, FILE='EXTRACT_VOLUME')
+OPEN(1882883, FILE='INTRUSION_LOCATION') ! step, sill center cell I and K, sill cells J, half-widths
 
 
 !MELT STATS
@@ -1093,6 +1101,20 @@ WRITE(1104,*)SILL_THICKNESS,INT(HEIGHT)/BASE_Y,SILL_WIDTH,SILL_LENGTH,INT(WIDTH)
 
 
 magmagradient=50
+
+!Sill box in cell indices (added 2026-12-12). In mush mode (INPUT line 76 = 1) sill centers
+!lie within START_WIDTH..START_WIDTH+INTRUSION_WIDTH (x) and START_WIDTHZ..START_WIDTHZ+
+!INTRUSION_WIDTHZ (z), and the whole sill between START_DEPTH and START_DEPTH+INTRUSION_DEPTH.
+INTRUDE_I1=CEILING(START_WIDTH/(WIDTH/BASE_X)-1.0d-6)
+INTRUDE_I2=FLOOR((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/BASE_X)+1.0d-6)
+INTRUDE_K1=CEILING(START_WIDTHZ/(WIDTHZ/BASE_Z)-1.0d-6)
+INTRUDE_K2=FLOOR((START_WIDTHZ+INTRUSION_WIDTHZ)/(WIDTHZ/BASE_Z)+1.0d-6)
+INTRUDE_J2=BASE_Y-CEILING(START_DEPTH/(HEIGHT/BASE_Y)-1.0d-6)
+INTRUDE_J1=BASE_Y+SILL_WIDTH-FLOOR((START_DEPTH+INTRUSION_DEPTH)/(HEIGHT/BASE_Y)+1.0d-6)
+IF (INTRUDE_J1>INTRUDE_J2) INTRUDE_J1=INTRUDE_J2
+write(1882883,'(A)') '# sill box (cells): center I, center K, top cell J; then one line per sill:'
+write(1882883,'(6I6)') INTRUDE_I1,INTRUDE_I2,INTRUDE_K1,INTRUDE_K2,INTRUDE_J1,INTRUDE_J2
+write(1882883,'(A)') '# step  center I  center K  bottom J  top J  half-width x  half-width z'
 
 ALLOCATE(W(BASE_Y))
 ALLOCATE(E(BASE_Y))
@@ -2404,6 +2426,7 @@ END DO
 
 !WRITE(10000,*) ZZ
 
+!-------- sill placement in the INPUT box (2026-12-12, as modular/intrude_dikes_sills.f90)
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
 
@@ -2505,6 +2528,36 @@ InjectZoneZ=int(INTRUSION_WIDTHZ/deltaZ)
 write(1882881,*) InjectZone,InjectZoneZ
 END IF
 
+IF (FLAG_MUSH_INTRUSION==1) THEN
+!Mush mode (changed 2026-12-12): pick the sill center and depth inside the INPUT box,
+!then set the dike line so that it reaches that center at the sill depth.
+!The dike lean (-5..+4 cells over the domain height, never 0) is drawn as before.
+random_input=rand1
+Icen=INTRUDE_I1+INT(ran2(random_input)*REAL(INTRUDE_I2-INTRUDE_I1+1))
+IF (Icen>INTRUDE_I2) Icen=INTRUDE_I2
+random_input=rand7
+leanX=-5+INT(10.0*ran2(random_input))
+IF (leanX==0) leanX=-1
+rand1=rand1-1
+rand2=rand2-1
+random_input=rand1
+Kcen=INTRUDE_K1+INT(ran2(random_input)*REAL(INTRUDE_K2-INTRUDE_K1+1))
+IF (Kcen>INTRUDE_K2) Kcen=INTRUDE_K2
+random_input=rand7
+leanZ=-5+INT(10.0*ran2(random_input))
+IF (leanZ==0) leanZ=-1
+random_input=rand2
+Jsill=INTRUDE_J1+INT(ran2(random_input)*REAL(INTRUDE_J2-INTRUDE_J1+1))
+IF (Jsill>INTRUDE_J2) Jsill=INTRUDE_J2
+!the dike loops below end at J=BASE_Y-randomL; the sill goes at the next cell, Jsill
+randomL=BASE_Y+1-Jsill
+!dike line: I(J)=basestart-(J-1)*lean/(BASE_Y-1); +0.5 so INT() returns Icen at Jsill
+basestart=REAL(Icen)+REAL(Jsill-1)*REAL(leanX)/REAL(BASE_Y-1)+0.5
+baseend=basestart+REAL(leanX)
+basestartZ=REAL(Kcen)+REAL(Jsill-1)*REAL(leanZ)/REAL(BASE_Y-1)+0.5
+baseendZ=basestartZ+REAL(leanZ)
+write(1882881,*) randomL
+ELSE
 random_input=rand1
 basestart=int((BASE_X/2))+int((.5-ran2(random_input))*REAL(InjectZone))!(int((BASE_X/2)+int(magmagradient/2))*ran2(rand7))!int((BASE_X/2)+(InjectZone/2)-ran2(rand1)*InjectZone)
 
@@ -2537,12 +2590,7 @@ DO WHILE (randomL>((int(HEIGHT)/(int(HEIGHT)/BASE_Y))-int(INJECT_HEIGHT/deltaY))
  randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((HEIGHT-BASE_CRUST)/(int(HEIGHT)/BASE_Y))
 END DO
 
-IF (FLAG_MUSH_INTRUSION==1) THEN
- !randomL=BASE_Y-int(START_DEPTH/deltaY) !for now only intrude at one level
-randomL=int(START_DEPTH/deltaY)
-write(1882881,*) randomL
-
-END IF
+END IF !FLAG_MUSH_INTRUSION placement
 
 
 !Check to see if the dike will intersect a pocket of high melt fraction melt, if
@@ -2724,6 +2772,11 @@ END DO
 !IF (I==0) THEN  
 !I=1 
 !END IF
+IF (FLAG_MUSH_INTRUSION==1) THEN
+ I=MAX(INTRUDE_I1,MIN(INTRUDE_I2,I))
+ K=MAX(INTRUDE_K1,MIN(INTRUDE_K2,K))
+END IF
+write(1882883,'(7I8)') ZZ,I,K,J-SILL_WIDTH+1,J,randomX,randomZ
 IF (I>3 .and. I<BASE_X-3) THEN
 IF (K>3 .and. K<BASE_Z-3) THEN
 !write(10005,*)J,SILL_HEIGHT,randomL,randomX,I,SILL_WIDTH
@@ -2753,11 +2806,13 @@ TempC(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)
    newA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    Temp(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    MeltFracDikeN1(II,J-SILL_WIDTH+JJ,KK)=1.0
+IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
+END IF
 !END IF
 
-IF (FLAG_MUSH_INTRUSION==1) THEN
+IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
    MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
    oldA(II,J-SILL_WIDTH+JJ,KK)=MeltCrock11
@@ -2791,322 +2846,8 @@ END DO  ! END OF RANDOM
 
 
 
-!----------------------------------
-!This region of code will describe the transport of melt from the lower crust to
-!upper crust (no net crustal thickening is implied
-!for now use a simple rule to determine if sufficient melt is available
-!
 
-!Determine whether to tranport melt
-
-EXTRACT_LIMIT=1e9 !Currently set for 1 km^3
-
-DZ=(WIDTHZ/REAL(BASE_Z))
-DY=(HEIGHT/REAL(BASE_Y))
-DX=(WIDTH/REAL(BASE_X))
-TOTAL_MELT_LC=0.0
-
-IF (mod(ZZ,INT(EXTRACT_FREQUENCY))==0) THEN
-write(777777,*) ZZ
-
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-
-IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
-
-!Reset at extraction condition
-IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
-  newA(I,J,K)=1131.0
-  oldA(I,J,K)=1131.0
-  Temp(I,J,K)=1131.0
-  MeltFracDikeN1(I,J,K)=0.4
-  MeltFracDikeN2(I,J,K)=0.4
-
-END IF
-
-
-
-END IF !MeltFrac
-
-   END DO !K
-  END DO !J
-END DO !I
-
-!Reset
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-
-IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
-!Reset at extraction condition
-IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
-  newA(I,J,K)=1131.0
-  oldA(I,J,K)=1131.0
-  Temp(I,J,K)=1131.0
-  MeltFracDikeN1(I,J,K)=0.4
-  MeltFracDikeN2(I,J,K)=0.4
-
-END IF
-
-
-
-END IF
-
-   END DO !K
-  END DO !J
-END DO !I
-
-
-
-
-END IF  !FREQ
-
-
-IF (TOTAL_MELT_LC<EXTRACT_LIMIT) TOTAL_MELT_LC=0.0
-
-IF (TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
-write(899970,200) ZZ
-
-!Check to see if extract volume is large enough
-write(899971,300) TOTAL_MELT_LC
-END IF
-
-
-
-
-WIDTH_LC=sqrt(TOTAL_MELT_LC/SILL_THICKNESS)
-!write(7681,*) ZZ,TOTAL_MELT_LC,WIDTH_LC
-
-
-
-IF (WIDTH_LC>DX) THEN
-
-
-IF (WIDTH_LC>SILL_LENGTH) THEN
- WIDTH_LC=SILL_LENGTH
-END IF
-
-
-SILL_P2=int(WIDTH_LC/DX)
-
-IF (SILL_P2<1) SILL_P2=1
-!IF (MeltFracDikeN1(BASE_X/2,BASE_Y-INT(MID_CRUST/DY))>0.05) THEN
-INT_TEMP=MeltCrock11 !newA(BASE_X/2,BASE_Y-INT(50000.0)/INT(HEIGHT/BASE_Y),BASE_Z/2)
-
-
-
-
-!write(121213,*)INT_TEMP
-
-
-
-
-!Determine temperature of melt
-
-
-
-!Place intrusion
-
-random_input=rand1
-basestart=int((BASE_X/2))+int((.5-ran2(random_input))*REAL(InjectZone))
-
-random_input=rand1
-random_input2=rand7
-
-
- baseend=int((BASE_X/2))+(int((.5-ran2(random_input))*REAL(InjectZone))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
-
-
-IF (basestart==baseend) THEN
-basestart=basestart+1
-END IF
-rand1=rand1-1
-rand7=rand7-1
-random_input=rand1
-basestartZ=int((BASE_Z/2))+int((.5-ran2(random_input))*REAL(InjectZoneZ))
-
-random_input2=rand7
-random_input=rand1
-
-baseendZ=int((BASE_Z/2))+(int((.5-ran2(random_input))*REAL(InjectZoneZ))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
-IF (basestartZ==baseendZ) THEN
-basestartZ=basestartZ+1
-END IF
-
-random_input=rand2
-     randomL=INT((HEIGHT-(10000.0*ran2(random_input)))/DY)
-
-
-DIKE_LENGTH=randomL-INT((HEIGHT-50000.)/(HEIGHT/BASE_Y))
-!write(121212,*)ZZ,randomL,DIKE_LENGTH
-!write(121212,*)int((HEIGHT-10000.)/REAL(HEIGHT/BASE_Y))
-!write(121212,*)BASE_Y-randomL
-
-
-!Check to see if intersecting melt pocket
-
-randomM=randomL
-
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+200,(BASE_Y-randomL)
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
- I=int(((REAL(J)-(Bterm))/Mterm))
-
-BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
- MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
- K=int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
- !write(8211,*) 2,randomM,randomL
- !write(8211,*) MeltFracCrockN1(I,J,K)
- EXIT
-END IF
-
-
-IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
- !write(8211,*)3,randomM,randomL
- !write(8211,*) MeltFracDikeN1(I,J,K)
- EXIT
-END IF
-
-
-END DO !J
-
-IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
-  randomL=randomM
- ! write(8211,*) 4
-END IF
-
-
-!!!!!!!!!!
-
-
-
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+1,(BASE_Y-randomL)
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
- I=int(((REAL(J)-(Bterm))/Mterm))
-
- BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
- MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
- K=int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-!!DO KK=0,((PDIKE/2)-1)
-!!DO II=0,((PDIKE/2)-1)
-!!   MaterialSwitch(I-II,J,K-KK)=11
-!!   MaterialSwitch_B(I-II,J,K-KK)=11
-!!   oldA(I-II,J,K-KK)=Int_Temp
-!!   newA(I-II,J,K-KK)=Int_Temp
-!!   Temp(I-II,J,K-KK)=Int_Temp
-!!   MeltFracCrockN1(I-II,J,K-KK)=1.0
-!!S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-!!write(1122,*) I, I-II,K-KK
-!!END DO
-!!END DO
-
-
-!!DO KK=1,PDIKE/2
-!!DO II=1,PDIKE/2
-!!   MaterialSwitch(I+II,J,K+KK)=11
-!!   MaterialSwitch_B(I+II,J,K+KK)=11
-!!   oldA(I+II,J,K+KK)=Int_Temp
-!!   newA(I+II,J,K+KK)=Int_Temp
-!!   Temp(I+II,J,K+KK)=Int_Temp
-!!   MeltFracDikeN1(I+II,J,K+KK)=1.0
-!!S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-!!write(1122,*) I, I+II,K+KK
-!!END DO
-!!END DO
-
-END DO
-
-
-
-
-
-J=BASE_Y-randomL
-
-!DO J=50000,BASE_Y-5 !int((HEIGHT-50000.)/REAL(HEIGHT/BASE_Y)),BASE_Y-randomL !DUFEK4_19
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
-
- I=int(((REAL(J)-(Bterm))/Mterm))
-
-BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
-MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
-
- K=BASE_Z/2 !int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-rand4=rand4-1
-random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P2))
-
-DO WHILE(randomX<PDIKE)
-rand4=rand4-1
-random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P2))
-END DO
-
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P2))
-
-DO WHILE(randomZ<PDIKE)
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P2))
-END DO
-TOTAL_MELT_LC=0.0
-
-DO KK=K-randomZ+1,K+randomZ
-DO II=I-randomX+1,I+randomX
-IF (II>1) THEN
-IF (KK>1) THEN
-DO JJ=1,SILL_WIDTH
-! IF (J>JJ) THEN
-   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
-   oldA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   newA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   Temp(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=1.0
-S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
-
-!END IF
-
-END DO !SILL_WIDTH
-END IF !KK
-END IF !II
-
- END DO !II
-END DO !KK
-
-!write(99997122,300) TOTAL_MELT_LC
-
-END IF !WIDTH_LC
-
-!END IF
-!END DO
-
-
-
-
-!-------- END Lower to Upper Melt Transport
-
-
+!-------- lower- to upper-crust melt extraction removed (2026-12-12, publication version)
 !-------9_8_23-------------------------------!
 !Region of code for eruption ----------------!
 

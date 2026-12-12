@@ -178,4 +178,8 @@ DOUBLE PRECISION::START_WIDTHZ,INTRUSION_WIDTHZ,INTRUSION_TEMPERATURE
 ! I and K are the sill-center ranges (center at the cell edge I*dx, footprint I-r+1..I+r);
 ! J is the range of the sill's top cell, chosen so the whole sill lies inside the depth range.
 INTEGER::INTRUDE_I1,INTRUDE_I2,INTRUDE_K1,INTRUDE_K2,INTRUDE_J1,INTRUDE_J2
+! Material of sills in mush mode (INPUT line 76 = 1): 2 = basalt/dike material using
+! INPUT_COMPOSITION_2 and the dike melting range (as in runs with line 76 = 0);
+! 11 = the earlier behavior (INPUT_COMPOSITION_11, mush melting range). Added 2026-12-12.
+INTEGER,PARAMETER::MUSH_SILL_MATERIAL=2
 END MODULE run
