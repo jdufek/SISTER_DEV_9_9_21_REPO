@@ -1,327 +1,148 @@
 !----------------------------------------------------------------------------!
-! melt_transport: Transport of melt from the lower to the upper crust
-! Moved verbatim from Sisters_BIN_2.f90 lines 2794-3109 (commit 3a8d90d).
+! melt_transport: extraction of melt from the lower crust and re-intrusion
+! higher in the crust.
+! Rewritten 2026-12-12 (the version moved from Sisters_BIN_2.f90 lines
+! 2794-3109 is in tag sisters-modular-v1). Changes:
+!  - switched on and off by FLAG_EXTRACT (INPUT line 100); minimum volume
+!    and the re-intrusion region come from INPUT lines 101-114;
+!  - melt volume is conserved: the volume drained from the lower crust is
+!    re-intruded as fully molten cells; less than one column's worth is
+!    carried to the next extraction (EXTRACT_BALANCE);
+!  - the re-intruded sill pushes the column beneath it down (as regular
+!    sills do) instead of overwriting the cells, so no host melt is lost.
 !----------------------------------------------------------------------------!
 SUBROUTINE melt_transport
 USE run
 USE utilities
 IMPLICIT NONE
-!----------------------------------
-!This region of code will describe the transport of melt from the lower crust to
-!upper crust (no net crustal thickening is implied
-!for now use a simple rule to determine if sufficient melt is available
-!
+DOUBLE PRECISION::cellvol,pushed_out
+INTEGER::mt_jlo,mt_jhi,mt_ncol,mt_nside,mt_nrow,mt_placed,mt_ic,mt_kc,mt_jtop,mt_i0,mt_k0
+INTEGER::mt_i,mt_j,mt_k,mt_a,mt_b,mt_sw
 
-!Determine whether to tranport melt
-
-EXTRACT_LIMIT=1e9 !Currently set for 1 km^3
-
-DZ=(WIDTHZ/REAL(BASE_Z))
-DY=(HEIGHT/REAL(BASE_Y))
-DX=(WIDTH/REAL(BASE_X))
-TOTAL_MELT_LC=0.0
-
-IF (mod(ZZ,INT(EXTRACT_FREQUENCY))==0) THEN
+IF (FLAG_EXTRACT/=1) RETURN
+IF (mod(ZZ,INT(EXTRACT_FREQUENCY))/=0) RETURN
 write(777777,*) ZZ
 
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+cellvol=deltaX*deltaY*deltaZ
+mt_sw=SILL_WIDTH
+!collection region: lowest 10 km of the crust (as before); x and z set in setup_intrusion_schedule
+mt_jlo=BASE_Y-INT(BASE_CRUST/deltaY)
+mt_jhi=mt_jlo+INT(10000.0/deltaY)
 
-IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
+!pass 1: melt that can be drained: basalt cells (material 2) above the residual melt fraction
+EXTRACT_AVAILABLE=0.0d0
+DO mt_k=COLLECT_K1,COLLECT_K2
+ DO mt_j=mt_jlo,mt_jhi
+  DO mt_i=COLLECT_I1,COLLECT_I2
+   IF (MaterialSwitch(mt_i,mt_j,mt_k)==2 .and. MeltFracDikeN1(mt_i,mt_j,mt_k)>EXTRACT_RESIDUAL_MF) THEN
+    EXTRACT_AVAILABLE=EXTRACT_AVAILABLE+(MeltFracDikeN1(mt_i,mt_j,mt_k)-EXTRACT_RESIDUAL_MF)*cellvol
+   END IF
+  END DO
+ END DO
+END DO
+IF (EXTRACT_AVAILABLE<=EXTRACT_LIMIT) RETURN
 
-!Reset at extraction condition
-IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
-  newA(I,J,K)=1131.0
-  oldA(I,J,K)=1131.0
-  Temp(I,J,K)=1131.0
-  MeltFracDikeN1(I,J,K)=0.4
-  MeltFracDikeN2(I,J,K)=0.4
-
-END IF
-
-
-
-END IF !MeltFrac
-
-   END DO !K
-  END DO !J
-END DO !I
-
-!Reset
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y-INT(BASE_CRUST/DY),BASE_Y-INT(BASE_CRUST/DY)+INT(10000/DY)   !100
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-
-IF (MeltFracDikeN1(I,J,K)>0.4 .or. MeltFracCrockN1(I,J,K)>0.4) THEN
-!Reset at extraction condition
-IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
-  newA(I,J,K)=1131.0
-  oldA(I,J,K)=1131.0
-  Temp(I,J,K)=1131.0
-  MeltFracDikeN1(I,J,K)=0.4
-  MeltFracDikeN2(I,J,K)=0.4
-
-END IF
-
-
-
-END IF
-
-   END DO !K
-  END DO !J
-END DO !I
-
-
-
-
-END IF  !FREQ
-
-
-IF (TOTAL_MELT_LC<EXTRACT_LIMIT) TOTAL_MELT_LC=0.0
-
-IF (TOTAL_MELT_LC>EXTRACT_LIMIT) THEN
+!pass 2: drain those cells to the residual melt fraction and temperature
+DO mt_k=COLLECT_K1,COLLECT_K2
+ DO mt_j=mt_jlo,mt_jhi
+  DO mt_i=COLLECT_I1,COLLECT_I2
+   IF (MaterialSwitch(mt_i,mt_j,mt_k)==2 .and. MeltFracDikeN1(mt_i,mt_j,mt_k)>EXTRACT_RESIDUAL_MF) THEN
+    newA(mt_i,mt_j,mt_k)=EXTRACT_RESIDUAL_T
+    oldA(mt_i,mt_j,mt_k)=EXTRACT_RESIDUAL_T
+    Temp(mt_i,mt_j,mt_k)=EXTRACT_RESIDUAL_T
+    MeltFracDikeN1(mt_i,mt_j,mt_k)=EXTRACT_RESIDUAL_MF
+    MeltFracDikeN2(mt_i,mt_j,mt_k)=EXTRACT_RESIDUAL_MF
+   END IF
+  END DO
+ END DO
+END DO
 write(899970,200) ZZ
+write(899971,300) EXTRACT_AVAILABLE
 
-!Check to see if extract volume is large enough
-write(899971,300) TOTAL_MELT_LC
+!re-intrusion: whole columns of SILL_WIDTH fully molten cells
+EXTRACT_BALANCE=EXTRACT_BALANCE+EXTRACT_AVAILABLE
+mt_ncol=INT(EXTRACT_BALANCE/(REAL(mt_sw)*cellvol))
+EXTRACT_PLACED=0.0d0
+pushed_out=0.0d0
+mt_ic=0
+mt_kc=0
+mt_jtop=0
+IF (mt_ncol>=1) THEN
+ !center and depth: random within the INPUT region
+ rand1=rand1-1
+ random_input=rand1
+ mt_ic=REINTRUDE_I1+INT(ran2(random_input)*REAL(REINTRUDE_I2-REINTRUDE_I1+1))
+ IF (mt_ic>REINTRUDE_I2) mt_ic=REINTRUDE_I2
+ rand7=rand7-1
+ random_input=rand7
+ mt_kc=REINTRUDE_K1+INT(ran2(random_input)*REAL(REINTRUDE_K2-REINTRUDE_K1+1))
+ IF (mt_kc>REINTRUDE_K2) mt_kc=REINTRUDE_K2
+ rand4=rand4-1
+ random_input=rand4
+ mt_jtop=REINTRUDE_J1+INT(ran2(random_input)*REAL(REINTRUDE_J2-REINTRUDE_J1+1))
+ IF (mt_jtop>REINTRUDE_J2) mt_jtop=REINTRUDE_J2
+ !footprint: near-square block of mt_ncol columns centered on (mt_ic,mt_kc), kept inside the domain
+ mt_nside=CEILING(SQRT(REAL(mt_ncol))-1.0e-6)
+ mt_nrow=(mt_ncol+mt_nside-1)/mt_nside
+ mt_i0=mt_ic-mt_nside/2+1
+ mt_k0=mt_kc-mt_nrow/2+1
+ mt_i0=MAX(2,MIN(BASE_X-mt_nside,mt_i0))
+ mt_k0=MAX(2,MIN(BASE_Z-mt_nrow,mt_k0))
+ mt_placed=0
+ DO mt_b=0,mt_nrow-1
+  DO mt_a=0,mt_nside-1
+   IF (mt_placed>=mt_ncol) EXIT
+   mt_i=mt_i0+mt_a
+   mt_k=mt_k0+mt_b
+   !melt in the bottom cells that leave the domain when the column is pushed down
+   DO mt_j=1,mt_sw
+    IF (MaterialSwitch(mt_i,mt_j,mt_k)==2) THEN
+     pushed_out=pushed_out+MeltFracDikeN1(mt_i,mt_j,mt_k)*cellvol
+    ELSE
+     pushed_out=pushed_out+MeltFracCrockN1(mt_i,mt_j,mt_k)*cellvol
+    END IF
+   END DO
+   !push the column beneath the sill down by mt_sw cells
+   DO mt_j=1,mt_jtop-mt_sw
+    MaterialSwitch(mt_i,mt_j,mt_k)=MaterialSwitch(mt_i,mt_j+mt_sw,mt_k)
+    MaterialSwitch_B(mt_i,mt_j,mt_k)=MaterialSwitch_B(mt_i,mt_j+mt_sw,mt_k)
+    oldA(mt_i,mt_j,mt_k)=oldA(mt_i,mt_j+mt_sw,mt_k)
+    newA(mt_i,mt_j,mt_k)=newA(mt_i,mt_j+mt_sw,mt_k)
+    Temp(mt_i,mt_j,mt_k)=Temp(mt_i,mt_j+mt_sw,mt_k)
+    MAXTEMP(mt_i,mt_j,mt_k)=MAXTEMP(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracDikeN1(mt_i,mt_j,mt_k)=MeltFracDikeN1(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracDikeN2(mt_i,mt_j,mt_k)=MeltFracDikeN2(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracDikeN3(mt_i,mt_j,mt_k)=MeltFracDikeN3(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracCrockN1(mt_i,mt_j,mt_k)=MeltFracCrockN1(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracCrockN2(mt_i,mt_j,mt_k)=MeltFracCrockN2(mt_i,mt_j+mt_sw,mt_k)
+    MeltFracCrockN3(mt_i,mt_j,mt_k)=MeltFracCrockN3(mt_i,mt_j+mt_sw,mt_k)
+   END DO
+   !fill the sill cells: composition 11, fully molten (as for sills in mush mode)
+   DO mt_j=mt_jtop-mt_sw+1,mt_jtop
+    MaterialSwitch(mt_i,mt_j,mt_k)=11
+    MaterialSwitch_B(mt_i,mt_j,mt_k)=11
+    oldA(mt_i,mt_j,mt_k)=MeltCrock11
+    newA(mt_i,mt_j,mt_k)=MeltCrock11
+    Temp(mt_i,mt_j,mt_k)=MeltCrock11
+    MAXTEMP(mt_i,mt_j,mt_k)=MeltCrock11
+    MeltFracDikeN1(mt_i,mt_j,mt_k)=1.0
+    MeltFracDikeN2(mt_i,mt_j,mt_k)=1.0
+    MeltFracDikeN3(mt_i,mt_j,mt_k)=1.0
+    MeltFracCrockN1(mt_i,mt_j,mt_k)=1.0
+    MeltFracCrockN2(mt_i,mt_j,mt_k)=1.0
+    MeltFracCrockN3(mt_i,mt_j,mt_k)=1.0
+   END DO
+   mt_placed=mt_placed+1
+  END DO
+ END DO
+ EXTRACT_PLACED=REAL(mt_placed*mt_sw)*cellvol
+ EXTRACT_BALANCE=EXTRACT_BALANCE-EXTRACT_PLACED
+ S_VOLUME=S_VOLUME+EXTRACT_PLACED
 END IF
-
-
-
-
-WIDTH_LC=sqrt(TOTAL_MELT_LC/SILL_THICKNESS)
-!write(7681,*) ZZ,TOTAL_MELT_LC,WIDTH_LC
-
-
-
-IF (WIDTH_LC>DX) THEN
-
-
-IF (WIDTH_LC>SILL_LENGTH) THEN
- WIDTH_LC=SILL_LENGTH
-END IF
-
-
-SILL_P2=int(WIDTH_LC/DX)
-
-IF (SILL_P2<1) SILL_P2=1
-!IF (MeltFracDikeN1(BASE_X/2,BASE_Y-INT(MID_CRUST/DY))>0.05) THEN
-INT_TEMP=MeltCrock11 !newA(BASE_X/2,BASE_Y-INT(50000.0)/INT(HEIGHT/BASE_Y),BASE_Z/2)
-
-
-
-
-!write(121213,*)INT_TEMP
-
-
-
-
-!Determine temperature of melt
-
-
-
-!Place intrusion
-
-random_input=rand1
-basestart=int((BASE_X/2))+int((.5-ran2(random_input))*REAL(InjectZone))
-
-random_input=rand1
-random_input2=rand7
-
-
- baseend=int((BASE_X/2))+(int((.5-ran2(random_input))*REAL(InjectZone))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
-
-
-IF (basestart==baseend) THEN
-basestart=basestart+1
-END IF
-rand1=rand1-1
-rand7=rand7-1
-random_input=rand1
-basestartZ=int((BASE_Z/2))+int((.5-ran2(random_input))*REAL(InjectZoneZ))
-
-random_input2=rand7
-random_input=rand1
-
-baseendZ=int((BASE_Z/2))+(int((.5-ran2(random_input))*REAL(InjectZoneZ))*FOCUS_FACTOR)-5.0+int(10.0*ran2(random_input2))
-IF (basestartZ==baseendZ) THEN
-basestartZ=basestartZ+1
-END IF
-
-random_input=rand2
-     randomL=INT((HEIGHT-(10000.0*ran2(random_input)))/DY)
-
-
-DIKE_LENGTH=randomL-INT((HEIGHT-50000.)/(HEIGHT/BASE_Y))
-!write(121212,*)ZZ,randomL,DIKE_LENGTH
-!write(121212,*)int((HEIGHT-10000.)/REAL(HEIGHT/BASE_Y))
-!write(121212,*)BASE_Y-randomL
-
-
-!Check to see if intersecting melt pocket
-
-randomM=randomL
-
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+200,(BASE_Y-randomL)
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
- I=int(((REAL(J)-(Bterm))/Mterm))
-
-BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
- MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
- K=int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
- !write(8211,*) 2,randomM,randomL
- !write(8211,*) MeltFracCrockN1(I,J,K)
- EXIT
-END IF
-
-
-IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
- !write(8211,*)3,randomM,randomL
- !write(8211,*) MeltFracDikeN1(I,J,K)
- EXIT
-END IF
-
-
-END DO !J
-
-IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
-  randomL=randomM
- ! write(8211,*) 4
-END IF
-
-
-!!!!!!!!!!
-
-
-
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+1,(BASE_Y-randomL)
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
- I=int(((REAL(J)-(Bterm))/Mterm))
-
- BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
- MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
- K=int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-!!DO KK=0,((PDIKE/2)-1)
-!!DO II=0,((PDIKE/2)-1)
-!!   MaterialSwitch(I-II,J,K-KK)=11
-!!   MaterialSwitch_B(I-II,J,K-KK)=11
-!!   oldA(I-II,J,K-KK)=Int_Temp
-!!   newA(I-II,J,K-KK)=Int_Temp
-!!   Temp(I-II,J,K-KK)=Int_Temp
-!!   MeltFracCrockN1(I-II,J,K-KK)=1.0
-!!S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-!!write(1122,*) I, I-II,K-KK
-!!END DO
-!!END DO
-
-
-!!DO KK=1,PDIKE/2
-!!DO II=1,PDIKE/2
-!!   MaterialSwitch(I+II,J,K+KK)=11
-!!   MaterialSwitch_B(I+II,J,K+KK)=11
-!!   oldA(I+II,J,K+KK)=Int_Temp
-!!   newA(I+II,J,K+KK)=Int_Temp
-!!   Temp(I+II,J,K+KK)=Int_Temp
-!!   MeltFracDikeN1(I+II,J,K+KK)=1.0
-!!S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-!!write(1122,*) I, I+II,K+KK
-!!END DO
-!!END DO
-
-END DO
-
-
-
-
-
-J=BASE_Y-randomL
-
-!DO J=50000,BASE_Y-5 !int((HEIGHT-50000.)/REAL(HEIGHT/BASE_Y)),BASE_Y-randomL !DUFEK4_19
- Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
- Mterm=((BASE_Y-1.0)/(basestart-baseend))
-
- I=int(((REAL(J)-(Bterm))/Mterm))
-
-BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
-MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
-
- K=BASE_Z/2 !int(((REAL(J)-(BtermZ))/MtermZ))
-
-
-
-rand4=rand4-1
-random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P2))
-
-DO WHILE(randomX<PDIKE)
-rand4=rand4-1
-random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P2))
-END DO
-
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P2))
-
-DO WHILE(randomZ<PDIKE)
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P2))
-END DO
-TOTAL_MELT_LC=0.0
-
-DO KK=K-randomZ+1,K+randomZ
-DO II=I-randomX+1,I+randomX
-IF (II>1) THEN
-IF (KK>1) THEN
-DO JJ=1,SILL_WIDTH
-! IF (J>JJ) THEN
-   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
-   oldA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   newA(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   Temp(II,J-SILL_WIDTH+JJ,KK)=INT_Temp !DikeTemp
-   MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=1.0
-S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-
-   TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
-
-!END IF
-
-END DO !SILL_WIDTH
-END IF !KK
-END IF !II
-
- END DO !II
-END DO !KK
-
-!write(99997122,300) TOTAL_MELT_LC
-
-END IF !WIDTH_LC
-
-!END IF
-!END DO
-
-
-
-
-!-------- END Lower to Upper Melt Transport
-
-
+!step, extracted, re-intruded, carried to next extraction, melt pushed out at the base (m^3),
+!columns, center I, center K, top cell J
+write(899972,'(I8,4ES20.10,4I8)') ZZ,EXTRACT_AVAILABLE,EXTRACT_PLACED,EXTRACT_BALANCE,pushed_out, &
+     mt_ncol,mt_ic,mt_kc,mt_jtop
 
 ! formats used in this routine
 200 FORMAT(I8)

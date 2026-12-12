@@ -40,7 +40,7 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 | each time step | `step_random_numbers.f90` | per-step random numbers and `ran2` seeds |
 | | `tectonic_adjustment.f90` | rifting / compression and sedimentation |
 | | `intrude_dikes_sills.f90` | place dikes and sills |
-| | `melt_transport.f90` | lower- to upper-crust melt transport |
+| | `melt_transport.f90` | optional extraction of lower-crust melt and its re-intrusion (volume conserved) |
 | | `eruption.f90` | eruption check and melt removal |
 | | `record_intrusion_flux.f90` | intrusion flux / volume; reset k, cp, density |
 | | `prepare_heat_solve.f90` | max temperature, melt totals, `ap0` |
@@ -52,6 +52,38 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 | end | `finalize_run.f90` | final volume flux, `MAXTEMP`, elapsed time |
 
 `dike_writer.f90` (`DikeWriter`) is not called; it is kept for reference.
+
+## Changes since `sisters-modular-v1`
+
+The tag `sisters-modular-v1` is the mechanical split, with results identical to the monolithic
+code. Later changes, which alter results:
+
+- **Sill placement in mush mode** (INPUT line 76 = 1), in `intrude_dikes_sills.f90`:
+  - Each sill center is drawn at random within `START_WIDTH` to `START_WIDTH + INTRUSION_WIDTH`
+    in x, and within the matching z values (INPUT lines 62, 64, 70, 72). Previously the centers
+    were drawn around the middle of the domain.
+  - The dike still leans by -5 to +4 cells over the domain height. Its line is now chosen so
+    that it reaches the sill center at the sill depth.
+  - Sill depth is random, with the whole sill between `START_DEPTH` and `START_DEPTH` + intrusion
+    thickness (INPUT lines 66 and 68). Previously every sill sat one cell above `START_DEPTH`.
+  - A dike that meets melt above `CRITICAL_MELT` lower down still stops there. The sill center
+    is then kept inside the x-z box.
+  - Each sill is logged in `INTRUSION_LOCATION`.
+  - `INTRUSION_VOLUME` and `M_VOLUME` no longer count mush-mode sill cells twice.
+- **Melt extraction**, in `melt_transport.f90`, set by new INPUT lines 99-114 (the monolithic
+  code reads only the first 98 lines, so it can use the same INPUT):
+  - The extraction can be switched on or off, and the minimum volume is now set in INPUT
+    (previously 1 km^3 in the code).
+  - Melt is collected from the lowest 10 km of the crust, under the sill box (mush mode) or in
+    the injection region (otherwise). When the drainable melt exceeds the minimum, every basalt
+    cell above melt fraction 0.4 is drained to 0.4 and 1131 C, as before.
+  - The drained volume is re-intruded as fully molten composition-11 cells, in a near-square
+    sill centered at random in the INPUT re-intrusion region. Volume carried over: less than one
+    column's worth goes to the next extraction.
+  - The column beneath the new sill is pushed down, so no existing melt is overwritten.
+  - `EXTRACT_BALANCE` logs each step's extracted, re-intruded and carried volumes.
+  - Previously the melt was re-intruded at 40-50 km depth, below the Moho, and its volume was
+    not conserved.
 
 ## How it was made
 

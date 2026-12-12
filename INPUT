@@ -96,3 +96,19 @@ Timestep to stop high resolution recording (must be bigger than start):
 1200
 Frequency (in timesteps) to writeout at high resolution. These will be denoted by '_HF'
 5
+Lower-crust melt extraction and re-intrusion (1 on, 0 off); read by the modular code only
+1
+Minimum volume of drainable melt for an extraction (m^3)
+1000000000.
+Re-intrusion region: distance from western boundary (m)
+22000.0
+Re-intrusion region: EW width (m)
+6000.0
+Re-intrusion region: distance from southern boundary (m)
+22000.0
+Re-intrusion region: NS width (m)
+6000.0
+Re-intrusion region: top depth (m)
+6000.0
+Re-intrusion region: bottom depth (m)
+7000.0

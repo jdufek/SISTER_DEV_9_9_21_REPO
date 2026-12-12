@@ -24,6 +24,8 @@ OPEN(99997122, FILE='INTRUSION_VOLUME')
 OPEN(999972, FILE='ERUPTION_PARAMETERS')
 OPEN(899970, FILE='EXTRACT_TIME')
 OPEN(899971, FILE='EXTRACT_VOLUME')
+OPEN(899972, FILE='EXTRACT_BALANCE')     ! step, extracted, re-intruded, carried balance (m^3), cells
+OPEN(1882883, FILE='INTRUSION_LOCATION') ! step, sill center cell I and K, sill cells J, half-widths
 
 
 !MELT STATS
