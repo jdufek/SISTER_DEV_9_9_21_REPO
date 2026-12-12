@@ -40,7 +40,6 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 | each time step | `step_random_numbers.f90` | per-step random numbers and `ran2` seeds |
 | | `tectonic_adjustment.f90` | rifting / compression and sedimentation |
 | | `intrude_dikes_sills.f90` | place dikes and sills |
-| | `melt_transport.f90` | lower- to upper-crust melt transport |
 | | `eruption.f90` | eruption check and melt removal |
 | | `record_intrusion_flux.f90` | intrusion flux / volume; reset k, cp, density |
 | | `prepare_heat_solve.f90` | max temperature, melt totals, `ap0` |
@@ -52,6 +51,15 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 | end | `finalize_run.f90` | final volume flux, `MAXTEMP`, elapsed time |
 
 `dike_writer.f90` (`DikeWriter`) is not called; it is kept for reference.
+
+## Publication version (branch `sisters-publication`)
+
+This is tag `sisters-modular-v1` with the lower-crust melt extraction removed: `melt_transport.f90`
+and its call in `main.f90` are gone, so only eruption moves melt. INPUT line 90 (extraction check
+frequency) is still read but has no effect, and the extraction logs (`EXTRACT_TIME`,
+`EXTRACT_VOLUME`) are still created, empty. With the production INPUT, extraction never
+triggered in 100 steps, so this version gives the same results as the tag for that INPUT.
+Further development (extraction with a switch, sill placement) is on branch `modular-refactor`.
 
 ## How it was made
 

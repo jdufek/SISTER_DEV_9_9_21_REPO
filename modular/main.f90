@@ -31,7 +31,6 @@ DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
   CALL tectonic_adjustment
   CALL intrude_dikes_sills
-  CALL melt_transport
   CALL eruption
   CALL record_intrusion_flux
   CALL prepare_heat_solve
