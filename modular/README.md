@@ -36,7 +36,7 @@ original program. `ran2` (the seeded random generator) lives in `MODULE utilitie
 | | `init_properties.f90` | initial geotherm, composition, porosity, material switch, k / cp / density |
 | | `init_melt_fraction.f90` | initial melt fraction |
 | | `init_coefficients.f90` | k and cp for the initial melt; finite-volume coefficients (alpha, beta, `ap0`, `Sp`) |
-| | `init_diking.f90` | initialise the random diking routine |
+| | `init_diking.f90` | initialize the random diking routine |
 | each time step | `step_random_numbers.f90` | per-step random numbers and `ran2` seeds |
 | | `tectonic_adjustment.f90` | rifting / compression and sedimentation |
 | | `intrude_dikes_sills.f90` | place dikes and sills |
