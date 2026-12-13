@@ -82,11 +82,27 @@ TABLE_FILES="TEMPERATURE_TABLE MELT_DENSITY_TABLE SOLID_DENSITY_TABLE WATER OXID
 TABLE_SETS="1 2 3 4 5 6 11"
 
 write_input() {   # <template INPUT> <out> name type nx ny nz w h z dt steps nwrite cube depth
+  # The template's depths and horizontal lengths (crust layers, intrusion and extraction boxes,
+  # sill sizes...) are for its own domain; validation mode does not use them, but set-up still
+  # does (init_properties indexes arrays by them), so they are scaled to the test domain: a
+  # 5 km tall domain with the 34 km crust base gave rho(-145) and random crashes at exit.
   local tpl=$1 out=$2; shift 2
   awk -v nx=$3 -v ny=$4 -v nz=$5 -v w=$6 -v h=$7 -v z=$8 -v dt=$9 -v st=${10} -v nw=${11} '
-    NR==2{print nx;next} NR==4{print ny;next} NR==6{print nz;next}
-    NR==8{print w;next} NR==10{print h;next} NR==12{print z;next}
-    NR==16{print dt;next} NR==18{print st;next} NR==20{print nw;next} {print}' "$tpl" > "$out"
+    NR==8{W0=$1} NR==10{H0=$1} NR==12{Z0=$1}
+    {line[NR]=$0}
+    END{
+      fy=h/H0; fx=w/W0; fz=z/Z0
+      split("24 28 32 34 36 50 66 92 112 114",vy," "); for(i in vy) sc[vy[i]]=fy
+      split("30 40 46 48 52 104 106",vx," ");          for(i in vx) sc[vx[i]]=fx
+      split("42 108 110",vz," ");                      for(i in vz) sc[vz[i]]=fz
+      for(n=1;n<=NR;n++){
+        if(n==2)print nx; else if(n==4)print ny; else if(n==6)print nz
+        else if(n==8)print w; else if(n==10)print h; else if(n==12)print z
+        else if(n==16)print dt; else if(n==18)print st; else if(n==20)print nw
+        else if(n in sc){split(line[n],f," "); printf "%.1f\n", f[1]*sc[n]}
+        else print line[n]
+      }
+    }' "$tpl" > "$out"
 }
 
 write_validation() {   # <out> type cube depth

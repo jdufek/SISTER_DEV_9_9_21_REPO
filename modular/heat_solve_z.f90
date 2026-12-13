@@ -3,8 +3,12 @@
 ! Moved verbatim from Sisters_BIN_2.f90 lines 4967-5603 (commit 3a8d90d).
 !----------------------------------------------------------------------------!
 SUBROUTINE heat_solve_z
-USE run
+! The line-solve work arrays P_Z, Q_Z, d_Z are local here (2026-12-13) rather than the
+! module copies, so each OpenMP thread has its own plain array (private allocatable module
+! arrays aborted at random under gfortran/macOS)
+USE run, P_Z_module=>P_Z, Q_Z_module=>Q_Z, d_Z_module=>d_Z
 IMPLICIT NONE
+DOUBLE PRECISION,DIMENSION(BASE_Z)::P_Z,Q_Z,d_Z
 JUNK=.TRUE.
 IF (JUNK) THEN
 

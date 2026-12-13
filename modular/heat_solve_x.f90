@@ -3,8 +3,12 @@
 ! Moved verbatim from Sisters_BIN_2.f90 lines 3629-4327 (commit 3a8d90d).
 !----------------------------------------------------------------------------!
 SUBROUTINE heat_solve_x
-USE run
+! The line-solve work arrays P_X, Q_X, d_X are local here (2026-12-13) rather than the
+! module copies, so each OpenMP thread has its own plain array (private allocatable module
+! arrays aborted at random under gfortran/macOS)
+USE run, P_X_module=>P_X, Q_X_module=>Q_X, d_X_module=>d_X
 IMPLICIT NONE
+DOUBLE PRECISION,DIMENSION(BASE_X)::P_X,Q_X,d_X
 ! OpenMP (added 2026-12-13): the lines are independent (each solve reads and writes only
 ! its own line of cells), so they are shared among threads; per-line work arrays and
 ! scalars are private copies. Same results as the serial loop, bit for bit.
@@ -250,7 +254,9 @@ END DO
 !write(3,*) Sp(50,50)
 
 DO I=2,BASE_X-1
- d_X(I)=ap0(I,J,K)+alpha(I,J,K)+beta(I,J,K)-Sp(I,J,K)
+! x/y fix (2026-12-13): the x sweep uses the x-face coefficients alphaX/betaX (k*dy*dz/dx);
+! it used alpha/beta (k*dx*dz/dy, the y ones), the same only when dx = dy
+ d_X(I)=ap0(I,J,K)+alphaX(I,J,K)+betaX(I,J,K)-Sp(I,J,K)
 END DO
 d_X(1)=1.
 d_X(BASE_X)=1.
@@ -272,8 +278,10 @@ Q_X(1)=E(J)!aP0(1,1)*(1.0/((aP0(1,1))+alpha(1,1)))*E(J)!oldA(1,J)
 
 
 DO I=2,BASE_X-1
-P_X(I)=alpha(I,J,K)/(d_X(I)-beta(I,J,K)*P_X(I-1))
-Q_X(I)=((beta(I,J,K)*(Q_X(I-1))+Su(I,J,K)+ap0(I,J,K)*oldA(I,J,K))/(d_X(I)-beta(I,J,K)*P_X(I-1)))
+! x/y fix (2026-12-13): the x sweep uses the x-face coefficients alphaX/betaX (k*dy*dz/dx);
+! it used alpha/beta (k*dx*dz/dy, the y ones), the same only when dx = dy
+P_X(I)=alphaX(I,J,K)/(d_X(I)-betaX(I,J,K)*P_X(I-1))
+Q_X(I)=((betaX(I,J,K)*(Q_X(I-1))+Su(I,J,K)+ap0(I,J,K)*oldA(I,J,K))/(d_X(I)-betaX(I,J,K)*P_X(I-1)))
 END DO
 
 !write(9812,*) ZZ,'Iloop'
