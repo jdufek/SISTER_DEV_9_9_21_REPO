@@ -25,15 +25,19 @@ CALL init_properties
 CALL init_melt_fraction
 CALL init_coefficients
 CALL init_diking
+CALL init_validation     ! conduction test mode, only if a file VALIDATION exists
 
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
-  CALL tectonic_adjustment
-  CALL intrude_dikes_sills
-  CALL melt_transport
-  CALL eruption
+  IF (.NOT. VALIDATION) THEN
+    CALL tectonic_adjustment
+    CALL intrude_dikes_sills
+    CALL melt_transport
+    CALL eruption
+  END IF
   CALL record_intrusion_flux
+  IF (VALIDATION) CALL hold_validation_properties   ! undo the property resets above and in write_output
   CALL prepare_heat_solve
   CALL heat_solve_x
   CALL heat_solve_y

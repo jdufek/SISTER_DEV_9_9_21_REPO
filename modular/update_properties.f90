@@ -12,6 +12,7 @@ IMPLICIT NONE
 
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+IF (.NOT. VALIDATION) THEN   ! validation mode keeps the properties constant
 DO I=1,BASE_X
  DO J=1,BASE_Y
   DO K=1,BASE_Z
@@ -31,6 +32,7 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+END IF
 
 
 DO I=2,BASE_X-1
@@ -122,7 +124,8 @@ write(1144,200)ZZ
 !end if
 
 
-!Update boundaries
+!Update boundaries (not in validation mode, which holds the side temperatures fixed)
+IF (.NOT. VALIDATION) THEN
 TOTAL_TEMP=0.0
 COUNTER=0.0
 DO J=1,BASE_Y
@@ -143,6 +146,7 @@ COUNTER=0.0
 TOTAL_TEMP=0.0
 write(999909,*) W(J)
 END DO
+END IF
 
 
 

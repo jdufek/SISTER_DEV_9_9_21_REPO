@@ -273,7 +273,7 @@ d_Y(BASE_Y)=1.
 !P(1)=-1.0
 P_Y(1)=0.0
 !Q(1)=oldA(I,1)+oldA(I,2)
-Q_Y(1)=1000.0 !bottom_mark  !MARK1  W(I)
+Q_Y(1)=T_BOT_BC !1000.0 by default (run_mod.f90) !bottom_mark  !MARK1  W(I)
 
 
 !P(1)=(1.0/((aP0(1,1))+alpha(1,1)))*alpha(1,1)
@@ -285,7 +285,7 @@ P_Y(J)=alphaX(I,J,K)/(d_Y(J)-betaX(I,J,K)*P_Y(J-1))
 Q_Y(J)=((betaX(I,J,K)*(Q_Y(J-1))+Su(I,J,K)+ap0(I,J,K)*Temp(I,J,K))/(d_Y(J)-betaX(I,J,K)*P_Y(J-1)))
 END DO
 
-Q_Y(BASE_Y)=0.0!E(I) !MARK
+Q_Y(BASE_Y)=T_TOP_BC !0.0 by default (run_mod.f90) !E(I) !MARK
 newA(I,BASE_Y,K)=Q_Y(BASE_Y)
 
 
