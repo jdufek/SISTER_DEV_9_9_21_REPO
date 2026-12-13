@@ -21,7 +21,7 @@
 # x, then y, then z) gives exactly, so they must be at round-off; the errors against the exact
 # solutions of the heat equation are the method's own error, which must shrink as dx^2 and dt.
 #
-# Settings (environment): SET=full|quick (quick: small grids for the Mac), SUITE, SRC, FC,
+# Settings (environment): SET=full|quick (quick: small grids for the Mac), SUITE, SRC, COMPILER,
 # FFLAGS, TABLES_FROM (a folder holding comp*.exe and INPUT_COMPOSITION_*, or finished
 # *_TABLE_* files), PARTITION, ACCOUNT, WALLTIME.
 set -u
@@ -30,7 +30,9 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SELF=$HERE/$(basename "${BASH_SOURCE[0]}")
 SRC=${SRC:-$(cd "$HERE/.." && pwd)}                 # worktree of branch conduction-validation
 SUITE=${SUITE:-$SRC/../CONDUCTION_SUITE}
-FC=${FC:-ifort}
+# compiler: COMPILER, not FC (the Intel module sets FC=ifx in the environment, and ifx has no
+# -parallel, which would give a one-core build)
+COMPILER=${COMPILER:-ifort}
 FFLAGS=${FFLAGS:-"-convert big_endian -parallel"}
 IFORT_MODULE=${IFORT_MODULE:-intel-oneapi-compilers/2023.1.0}
 TABLES_FROM=${TABLES_FROM:-/projects/dufeklab/shared/Annika/TS_Gravity/FELSIC/Felsic_Submit}
@@ -115,11 +117,13 @@ EOF
 
 do_build() {
   mkdir -p "$SUITE"
-  if [ "$FC" = ifort ]; then   # same compiler as cube_suite.sh and as run.sh loads at run time
+  if [ "$COMPILER" = ifort ]; then   # same compiler as cube_suite.sh and as run.sh loads at run time
     module load $IFORT_MODULE >/dev/null 2>&1
     command -v ifort >/dev/null || { echo "ifort not found (module load $IFORT_MODULE)"; exit 1; }
   fi
-  (cd "$SRC/modular" && make FC="$FC" FFLAGS="$FFLAGS" EXE="$SUITE/conduction.exe" BUILD="$SUITE/build") || exit 1
+  rm -rf "$SUITE/build" "$SUITE/conduction.exe"   # always a clean build with this compiler
+  (cd "$SRC/modular" && make FC="$COMPILER" FFLAGS="$FFLAGS" EXE="$SUITE/conduction.exe" BUILD="$SUITE/build") || exit 1
+  echo "$COMPILER $FFLAGS" >> "$SUITE/VERSION.build"
   git -C "$SRC" log -1 --format='%H %s' > "$SUITE/VERSION"
   git -C "$SRC" status --short -- modular validation >> "$SUITE/VERSION"
 }
