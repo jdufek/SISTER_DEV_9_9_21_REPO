@@ -32,6 +32,7 @@ SRC=${SRC:-$(cd "$HERE/.." && pwd)}                 # worktree of branch conduct
 SUITE=${SUITE:-$SRC/../CONDUCTION_SUITE}
 FC=${FC:-ifort}
 FFLAGS=${FFLAGS:-"-convert big_endian -parallel"}
+IFORT_MODULE=${IFORT_MODULE:-intel-oneapi-compilers/2023.1.0}
 TABLES_FROM=${TABLES_FROM:-/projects/dufeklab/shared/Annika/TS_Gravity/FELSIC/Felsic_Submit}
 PARTITION=${PARTITION:-compute}
 ACCOUNT=${ACCOUNT:-dufeklab}
@@ -114,6 +115,10 @@ EOF
 
 do_build() {
   mkdir -p "$SUITE"
+  if [ "$FC" = ifort ]; then   # same compiler as cube_suite.sh and as run.sh loads at run time
+    module load $IFORT_MODULE >/dev/null 2>&1
+    command -v ifort >/dev/null || { echo "ifort not found (module load $IFORT_MODULE)"; exit 1; }
+  fi
   (cd "$SRC/modular" && make FC="$FC" FFLAGS="$FFLAGS" EXE="$SUITE/conduction.exe" BUILD="$SUITE/build") || exit 1
   git -C "$SRC" log -1 --format='%H %s' > "$SUITE/VERSION"
   git -C "$SRC" status --short -- modular validation >> "$SUITE/VERSION"
@@ -159,7 +164,7 @@ write_runscript() {
 #SBATCH --output=run.out
 #SBATCH --error=run.err
 cd "\$SLURM_SUBMIT_DIR"
-module load intel-oneapi-compilers/2023.1.0 >/dev/null 2>&1
+module load $IFORT_MODULE >/dev/null 2>&1
 export OMP_NUM_THREADS=\${SLURM_NTASKS_PER_NODE:-40}
 echo "start \$(date)  host \$(hostname)  OMP_NUM_THREADS \$OMP_NUM_THREADS" > RUN_LOG
 s=\$(date +%s)
