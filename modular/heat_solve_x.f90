@@ -5,6 +5,12 @@
 SUBROUTINE heat_solve_x
 USE run
 IMPLICIT NONE
+! OpenMP (added 2026-12-13): the lines are independent (each solve reads and writes only
+! its own line of cells), so they are shared among threads; per-line work arrays and
+! scalars are private copies. Same results as the serial loop, bit for bit.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) PRIVATE(I,J,K,P_X,Q_X,d_X) &
+!$OMP& FIRSTPRIVATE(ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,&
+!$OMP&  MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual1)
 DO J=1,BASE_Y
 !--------------------------Jloop
 
@@ -645,7 +651,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (convergence_log)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (convergence_log)
 END IF
 
 
@@ -654,6 +662,7 @@ END DO
 !the K loop
 
 END DO
+!$OMP END PARALLEL DO
 !the J loop
 
 DO I=1,BASE_X

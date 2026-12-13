@@ -2,6 +2,7 @@
 #
 #   make                 build melting.exe with gfortran (Mac default)
 #   make FC=ifort        build with ifort, production flags (Talapas)
+#   make OMP=0           build without OpenMP (heat solve on one thread)
 #   make check           build melting_check.exe: bounds / NaN checking, for debugging
 #   make -j8             compile in parallel
 #   make clean           remove objects, module files and executables
@@ -17,10 +18,12 @@ endif
 ifneq (,$(findstring ifort,$(FC))$(findstring ifx,$(FC)))
   # production flags on Talapas
   MODDIR_FLAG = -module
+  OMPFLAG = -qopenmp
   FFLAGS ?= -convert big_endian -parallel
   CHECKFLAGS ?= -convert big_endian -O0 -g -check all -traceback -fpe0
 else
   MODDIR_FLAG = -J
+  OMPFLAG = -fopenmp
   FFLAGS ?= -O2 -fconvert=big-endian -ffree-line-length-none
   CHECKFLAGS ?= -O0 -g -fconvert=big-endian -ffree-line-length-none \
                 -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
@@ -28,6 +31,13 @@ endif
 
 ifeq ($(shell uname),Darwin)
   export MACOSX_DEPLOYMENT_TARGET ?= 14.0
+endif
+
+# OpenMP directives in heat_solve_x/y/z (added 2026-12-13); kept separate from FFLAGS so
+# callers that pass their own FFLAGS (cube_suite.sh, conduction_suite.sh) still get it
+OMP ?= 1
+ifeq ($(OMP),0)
+  OMPFLAG =
 endif
 
 EXE ?= melting.exe
@@ -61,10 +71,10 @@ SUBOBJS = $(filter-out $(MODOBJS),$(OBJS))
 all: $(EXE)
 
 $(EXE): $(OBJS)
-	$(FC) $(FFLAGS) -o $@ $(OBJS)
+	$(FC) $(FFLAGS) $(OMPFLAG) -o $@ $(OBJS)
 
 $(BUILD)/%.o: %.f90 | $(BUILD)
-	$(FC) $(FFLAGS) $(MODDIR_FLAG) $(BUILD) -c $< -o $@
+	$(FC) $(FFLAGS) $(OMPFLAG) $(MODDIR_FLAG) $(BUILD) -c $< -o $@
 
 $(BUILD):
 	mkdir -p $(BUILD)
