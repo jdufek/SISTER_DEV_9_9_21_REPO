@@ -192,6 +192,7 @@ INTEGER::COLLECT_I1,COLLECT_I2,COLLECT_K1,COLLECT_K2
 LOGICAL::VALIDATION=.FALSE.
 INTEGER::VAL_CASE=0
 DOUBLE PRECISION::VAL_K,VAL_RHO,VAL_CP,VAL_T0,VAL_AMP,VAL_CUBE,VAL_DEPTH,VAL_TBOT,VAL_TTOP
+DOUBLE PRECISION::VAL_TS=0.0d0,VAL_TL=0.0d0,VAL_L=0.0d0   ! case 4: solidus, liquidus, latent heat
 ! Bottom and top boundary temperatures of the y (vertical) sweep; these were the
 ! literals 1000.0 and 0.0 in heat_solve_y.f90 and keep those values unless validation sets them
 DOUBLE PRECISION::T_BOT_BC=1000.0d0,T_TOP_BC=0.0d0

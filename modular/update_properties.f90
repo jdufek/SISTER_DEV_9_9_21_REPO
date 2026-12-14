@@ -124,8 +124,9 @@ write(1144,200)ZZ
 !end if
 
 
-!Update boundaries (not in validation mode, which holds the side temperatures fixed)
-IF (.NOT. VALIDATION) THEN
+!Update boundaries (not in validation mode, which holds the side temperatures fixed,
+! except case 4, which tests this side boundary)
+IF (.NOT. VALIDATION .or. VAL_CASE==4) THEN
 TOTAL_TEMP=0.0
 COUNTER=0.0
 DO J=1,BASE_Y

@@ -17,6 +17,7 @@ Two references are used for the sine case:
 import math, os, sys
 import numpy as np
 
+TOL_MELT = 0.01      # melting case: max error relative to Tbot - T0 at every output
 TOL_SCHEME = 1e-6    # sine and cube cases, relative to amplitude: code matches its own method
 TOL_STEADY = 1e-6    # steady case, deg C per deg C of Tbot-Ttop
 
@@ -50,6 +51,9 @@ def read_run(run):
     for name, line in zip(['k', 'rho', 'cp', 'T0', 'amp', 'cube', 'depth', 'Tbot', 'Ttop'],
                           [3, 5, 7, 9, 11, 13, 15, 17, 19]):
         val[name] = float(v[line].split()[0])
+    if val['case'] == 4:
+        for name, line in zip(['Ts', 'Tl', 'L'], [21, 23, 25]):
+            val[name] = float(v[line].split()[0])
     g = dict(n=(nx, ny, nz), d=(width / nx, height / ny, widthz / nz),
              size=(width, height, widthz), dt=dt, nwrite=nwrite)
     temps = [r.reshape((nx, ny, nz), order='F') for r in records(os.path.join(run, 'TEMP'))]
@@ -139,6 +143,86 @@ def cube_scheme(g, val, steps_list):
     return out
 
 
+def melting_similarity(val):
+    """Exact solution of 1-D melting of a solid at Ti by a boundary held at Tb > Tl,
+    constant k, rho, cp, latent heat L released linearly between the solidus Ts and the
+    liquidus Tl (the model's rule for material 1). With eta = y / (2 sqrt(kappa t)):
+        melt   0 < eta < a:  T = Tb + A erf(eta)
+        mush   a < eta < b:  T = B + C erf(r eta),  r = sqrt(1 + L / (cp (Tl - Ts)))
+        solid  eta > b:      T = Ti + D erfc(eta)
+    with T = Tl at a, T = Ts at b and continuous heat flux at both (the latent heat is
+    spread over the mush, so there is no jump). Returns (a, b, T(eta))."""
+    Tb, Ti, Ts, Tl = val['Tbot'], val['T0'], val['Ts'], val['Tl']
+    assert Tb > Tl > Ts > Ti, 'case 4 needs Tbot > liquidus > solidus > T0'
+    r = math.sqrt(1.0 + val['L'] / (val['cp'] * (Tl - Ts)))
+    erf, erfc, exp = math.erf, math.erfc, math.exp
+
+    def coef(a, b):
+        A = (Tl - Tb) / erf(a)
+        C = (Tl - Ts) / (erf(r * a) - erf(r * b))
+        B = Tl - C * erf(r * a)
+        D = (Ts - Ti) / erfc(b)
+        return A, B, C, D
+
+    def F(x):
+        a, b = x
+        A, B, C, D = coef(a, b)
+        return np.array([A * exp(-a * a) - C * r * exp(-r * r * a * a),
+                         C * r * exp(-r * r * b * b) + D * exp(-b * b)])
+
+    # start from the no-latent-heat positions, slowed by r; damped Newton on (a, b)
+    x = np.array([0.5, 1.0])
+    for guess_a in (0.2, 0.5, 1.0):
+        x = np.array([guess_a, guess_a * 2.0])
+        for _ in range(200):
+            f = F(x)
+            if np.abs(f).max() < 1e-13 * (Tb - Ti):
+                break
+            J = np.zeros((2, 2)); h = 1e-7
+            for i in range(2):
+                dx = np.zeros(2); dx[i] = h
+                J[:, i] = (F(x + dx) - f) / h
+            step = np.linalg.solve(J, -f)
+            lam = 1.0
+            while lam > 1e-4:
+                xn = x + lam * step
+                if 0 < xn[0] < xn[1] and np.abs(F(xn)).max() < np.abs(f).max():
+                    break
+                lam *= 0.5
+            x = xn
+        if 0 < x[0] < x[1] and np.abs(F(x)).max() < 1e-9 * (Tb - Ti):
+            break
+    else:
+        raise RuntimeError('melting similarity solution did not converge')
+    a, b = x
+    A, B, C, D = coef(a, b)
+    erfv, erfcv = np.vectorize(erf), np.vectorize(erfc)
+
+    def T(eta):
+        eta = np.asarray(eta, dtype=float)
+        return np.where(eta < a, Tb + A * erfv(eta),
+                        np.where(eta < b, B + C * erfv(r * eta), Ti + D * erfcv(eta)))
+    return a, b, T
+
+
+def melting_reference(g, val, t, sol):
+    """the similarity solution on the grid: distance from the bottom boundary cell"""
+    kappa = val['k'] / (val['rho'] * val['cp'])
+    y = np.arange(g['n'][1]) * g['d'][1]
+    prof = sol[2](y / (2.0 * math.sqrt(kappa * t)))
+    prof[-1] = val['T0']
+    return np.broadcast_to(prof[None, :, None], g['n']), prof
+
+
+def front(y, T, level):
+    """height where the profile T(y) (decreasing) first drops below level"""
+    i = np.nonzero(T < level)[0]
+    if len(i) == 0 or i[0] == 0:
+        return float('nan')
+    i = i[0]
+    return y[i - 1] + (T[i - 1] - level) / (T[i - 1] - T[i]) * (y[i] - y[i - 1])
+
+
 def steady_reference(g, val):
     ny = g['n'][1]
     prof = val['Tbot'] + (val['Ttop'] - val['Tbot']) * np.arange(ny) / (ny - 1)
@@ -153,9 +237,20 @@ def compare(run):
               'scheme_err/scale' if case == 2 else '')]
     if case == 2:
         cube_sch = cube_scheme(g, val, [i * g['nwrite'] for i in range(1, len(temps))])
+    if case == 4:
+        sol = melting_similarity(val)
+        kappa = val['k'] / (val['rho'] * val['cp'])
+        ymod = np.arange(g['n'][1]) * g['d'][1]
+        ci, ck = g['n'][0] // 2, g['n'][2] // 2
+        # the side walls follow the model's own boundary (layer average from the previous
+        # step), so the solution is judged away from them and their error reported apart
+        lines[0] += ('  side_wall_err/scale  solidus_front_m(model exact)  liquidus_front_m(model exact)'
+                     '   [max_abs_err etc. exclude the side walls]')
+        fronts = []
     first = None
     worst = worst_scheme = 0.0
-    scale = abs(val['amp']) if case in (1, 2) else abs(val['Tbot'] - val['Ttop'])
+    scale = (abs(val['amp']) if case in (1, 2) else abs(val['Tbot'] - val['T0']) if case == 4
+             else abs(val['Tbot'] - val['Ttop']))
     # record 1 is the normal geotherm written before validation set-up; skip it
     for i, T in enumerate(temps[1:], start=1):
         # TEMP records: 1 geotherm, then one every nwrite steps starting at step nwrite
@@ -167,9 +262,15 @@ def compare(run):
             semi = sine_reference(g, val, t, steps, scheme='semi')
         elif case == 2:
             ref = cube_reference(g, val, t)
+        elif case == 4:
+            ref, prof = melting_reference(g, val, t, sol)
         else:
             ref = steady_reference(g, val)
         err = T - ref
+        if case == 4:
+            side = np.abs(err).copy(); side[1:-1, :, 1:-1] = 0.0
+            esw = float(side.max()) / scale
+            err = err[1:-1, :, 1:-1]
         mx, rms = float(np.abs(err).max()), float(np.sqrt((err ** 2).mean()))
         worst = max(worst, mx / scale)
         extra = ''
@@ -180,6 +281,12 @@ def compare(run):
             worst_scheme = max(worst_scheme, es)
             extra = f'  {es:.3e}'
             last_a = mx / scale
+        if case == 4:
+            col = T[ci, :, ck]
+            s2 = 2.0 * math.sqrt(kappa * t)
+            fs, fl = front(ymod, col, val['Ts']), front(ymod, col, val['Tl'])
+            fronts.append((fs, sol[1] * s2, fl, sol[0] * s2))
+            extra = f'  {esw:.3e}  {fs:8.1f} {sol[1] * s2:8.1f}  {fl:8.1f} {sol[0] * s2:8.1f}'
         if case == 1:
             es = float(np.abs(T - sch).max()) / scale
             worst_scheme = max(worst_scheme, es)
@@ -199,6 +306,12 @@ def compare(run):
         summary = (f'case 2 hot cube: scheme err/amp {worst_scheme:.3e} (tolerance {TOL_SCHEME:g}) -> '
                    f'{"PASS" if ok else "FAIL"}; vs exact solution err/amp {first:.3e} at the first '
                    f'output, {last_a:.3e} at the end')
+    elif case == 4:
+        ok = worst < TOL_MELT
+        fs, es_, fl, el = fronts[-1]
+        summary = (f'case 4 melting: max err/(Tbot-T0) away from the side walls {worst:.3e} (tolerance {TOL_MELT:g}) -> '
+                   f'{"PASS" if ok else "FAIL"}; at the end solidus front {fs:.0f} m (exact {es_:.0f}), '
+                   f'liquidus front {fl:.0f} m (exact {el:.0f})')
     else:
         ok = worst < TOL_STEADY
         summary = (f'case 3 steady: max change/(Tbot-Ttop) {worst:.3e} (tolerance {TOL_STEADY:g}) -> '

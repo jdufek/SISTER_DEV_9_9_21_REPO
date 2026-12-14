@@ -45,7 +45,11 @@ PYMODULE=${PYMODULE:-python3/3.10.13}
 # Rock properties for every case (kappa = k/(rho*cp) = 1.01e-6 m^2/s)
 K=3.0; RHO=2700.0; CP=1100.0
 
-# Case table. type: 1 sine mode, 2 hot cube, 3 steady linear profile.
+# Case table. type: 1 sine mode, 2 hot cube, 3 steady linear profile, 4 melting with latent
+# heat (1-D in depth: heated from the bottom). The side walls use the model's own boundary,
+# the average temperature of each depth layer from the previous step, which lags the profile;
+# the horizontal cells are kept wide (5 km, or 1 km in _N40) so the walls barely couple to
+# the cells away from them, and pass/fail is judged on the cells away from the side walls.
 # name               type  nx  ny  nz   width   height  zwidth   dt_yr  steps nwrite  cube_m depth_m
 case_table() {
 if [ "$SET" = quick ]; then cat <<'EOF'
@@ -55,6 +59,8 @@ sine_N50_dt200       1     50  50  50   5000.   5000.   5000.    200.   50     1
 sine_noncubic        1     40  60  50   4000.   9000.   5000.    50.    100    20     0      0
 steady_N40           3     40  40  40   10000.  10000.  10000.   1000.  50     10     0      0
 cube1km_N100         2     100 100 100  25000.  25000.  25000.   50.    200    40     1000   5500
+melt_dy100           4     8   100 8    40000.  10000.  40000.   40.    500    100    0      0
+melt_dy50            4     8   200 8    40000.  10000.  40000.   10.    2000   400    0      0
 EOF
 else cat <<'EOF'
 sine_N25_dt400       1     25  25  25   5000.   5000.   5000.    400.   25     5      0      0
@@ -72,6 +78,11 @@ cube3km_N200         2     200 200 200  50000.  50000.  50000.   50.    2600   2
 cube5km_N200         2     200 200 200  50000.  50000.  50000.   50.    2600   200    5000   5500
 cube1km_N200_dt10    2     200 200 200  50000.  50000.  50000.   10.    2600   200    1000   5500
 cube1km_N200_dx125   2     200 200 200  25000.  25000.  25000.   50.    2600   200    1000   5500
+melt_dy100           4     8   100 8    40000.  10000.  40000.   40.    500    100    0      0
+melt_dy50            4     8   200 8    40000.  10000.  40000.   10.    2000   400    0      0
+melt_dy25            4     8   400 8    40000.  10000.  40000.   2.5    8000   1600   0      0
+melt_dy50_dt40       4     8   200 8    40000.  10000.  40000.   40.    500    100    0      0
+melt_dy50_N40        4     40  200 40   40000.  10000.  40000.   10.    2000   400    0      0
 EOF
 fi
 }
@@ -106,7 +117,9 @@ write_input() {   # <template INPUT> <out> name type nx ny nz w h z dt steps nwr
 }
 
 write_validation() {   # <out> type cube depth
-  local tbot=1000.0 ttop=0.0
+  local tbot=1000.0 ttop=0.0 t0=100.0
+  # melting case: solid at 500 C heated from a 1200 C base; melting range 700-1100 C
+  [ "$2" = 4 ] && { tbot=1200.0; t0=500.0; }
   cat > "$1" <<EOF
 case (1 sine mode, 2 hot cube, 3 steady linear profile)
 $2
@@ -117,7 +130,7 @@ $RHO
 heat capacity cp (J/kg/K)
 $CP
 background temperature T0 (C)
-100.0
+$t0
 excess temperature of the sine mode or cube (C)
 500.0
 cube width (m)
@@ -129,6 +142,15 @@ $tbot
 top temperature for case 3 (C)
 $ttop
 EOF
+  [ "$2" = 4 ] && cat >> "$1" <<EOF
+solidus for case 4 (C)
+700.0
+liquidus for case 4 (C)
+1100.0
+latent heat for case 4 (J/kg)
+4.0e5
+EOF
+  return 0
 }
 
 do_build() {
