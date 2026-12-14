@@ -82,7 +82,9 @@ END IF
 FSLOPECROCKER=FSLOPECROCKER1 !(-3.7035e-8)*(newA(I,J,K)**2)+(7.4216e-5)*(newA(I,J,K))-.0343
 
     Sp(I,J,K)=-1*(LatentCrock*density(I,J,K)*FSLOPECROCKER*deltaX*deltaY*deltaZ)/(deltaTime)
-    Su(I,J,K)=(LatentCrock*density(I,J,K)*deltaX*deltaY)/(deltaTime)
+    ! Latent-heat fix (2026-12-14, branch conduction-validation): deltaZ was missing here
+    ! (as in Sisters_BIN_2.f90); Sp and every other latent term use the full cell volume
+    Su(I,J,K)=(LatentCrock*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
 
     Su(I,J,K)=Su(I,J,K)* &
          ((MeltFracCrockN1(I,J,K)-MeltFracCrockN2(I,J,K))+FSLOPECROCKER*(MeltFracCrockN2(I,J,K)*(MeltCrock-FreezeCrock)+FreezeCrock))
