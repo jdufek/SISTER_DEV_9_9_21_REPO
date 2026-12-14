@@ -704,4 +704,11 @@ END DO
 
 
 !---------------------------
+! Latent-heat fix (2026-12-14, branch latent-heat-fix): the next sweep's latent term must
+! start from the melt fraction this sweep reached, not the one at the start of the time
+! step; otherwise melt formed in this sweep takes its latent heat again in the next.
+! update_properties does the same at the end of the step.
+MeltFracCrockN1(2:BASE_X-1,2:BASE_Y-1,2:BASE_Z-1)=MeltFracCrockN2(2:BASE_X-1,2:BASE_Y-1,2:BASE_Z-1)
+MeltFracDikeN1(2:BASE_X-1,2:BASE_Y-1,2:BASE_Z-1)=MeltFracDikeN2(2:BASE_X-1,2:BASE_Y-1,2:BASE_Z-1)
+
 END SUBROUTINE heat_solve_x
