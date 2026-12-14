@@ -1,0 +1,18 @@
+# Conduction suite on Talapas, commit ccd29b0 (ifort + OpenMP, dufek), from ./conduction_suite.sh status
+# errors are relative to the amplitude (sine, cube) or to Tbot-Ttop (steady)
+name,scheme_err,end_err,end_time_err,end_grid_err,first_err
+sine_N25_dt400,5.571e-15,1.126e-03,7.379e-04,3.881e-04,
+sine_N50_dt100,9.209e-15,2.639e-04,1.731e-04,9.070e-05,
+sine_N100_dt25,9.493e-14,6.396e-05,4.198e-05,2.197e-05,
+sine_N200_dt6.25,1.223e-13,1.574e-05,1.033e-05,5.406e-06,
+sine_N50_dt200,7.162e-15,4.367e-04,3.460e-04,9.070e-05,
+sine_N50_dt50,2.831e-14,1.773e-04,8.661e-05,9.070e-05,
+sine_N50_dt25,3.865e-14,1.340e-04,4.331e-05,9.070e-05,
+sine_noncubic,2.842e-14,2.187e-04,1.050e-04,1.136e-04,
+sine_noncubic_N200,3.390e-13,1.292e-05,6.209e-06,6.715e-06,
+steady_N200,1.819e-15,,,,
+cube1km_N200,3.121e-14,1.075e-05,,,4.387e-03
+cube3km_N200,6.395e-14,2.219e-04,,,6.135e-03
+cube5km_N200,1.547e-13,5.959e-04,,,6.834e-03
+cube1km_N200_dt10,7.512e-14,4.865e-04,,,3.154e-02
+cube1km_N200_dx125,2.645e-13,3.515e-06,,,1.439e-03

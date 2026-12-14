@@ -237,10 +237,13 @@ do_status() {
 }
 
 do_compare() {
+  command -v module >/dev/null 2>&1 && module load $PYMODULE >/dev/null 2>&1
   local dirs=
   for name in $(names); do [ -f "$SUITE/$name/TEMP" ] && dirs="$dirs $SUITE/$name"; done
   $PYTHON "$HERE/validation_compare.py" $dirs | tee "$SUITE/SUMMARY"
   $PYTHON "$HERE/convergence.py" "$SUITE" | tee -a "$SUITE/SUMMARY"
+  # figures (needs matplotlib) into SUITE/FIGURES, with SUITE/FIGURES/results.csv
+  $PYTHON "$HERE/convergence_figures.py" "$SUITE" || echo "figures skipped (matplotlib missing?)"
 }
 
 case "${1:-}" in
