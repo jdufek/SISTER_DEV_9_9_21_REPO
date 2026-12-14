@@ -1524,6 +1524,11 @@ IF (TEMPERATURE_TABLE_2(3,20)>800.) MeltDike=TEMPERATURE_TABLE_2(3,20)
 IF (TEMPERATURE_TABLE_2(3,1)>500.) FreezeDike=TEMPERATURE_TABLE_2(3,1)
 IF (TEMPERATURE_TABLE_2(3,20)>800.) MeltDikeC=TEMPERATURE_TABLE_2(3,20)
 IF (TEMPERATURE_TABLE_2(3,1)>500.) FreezeDikeC=TEMPERATURE_TABLE_2(3,1)
+! Liquidus intrusion (2026-12-14, branch liquidus-intrusion): sills (material 2) enter at
+! their liquidus, the top of the melting range the heat sweeps use for material 2 in the
+! crust (MeltDikeC, from TEMPERATURE_TABLE_2), instead of the fixed 1300 C above
+DikeTemp=MeltDikeC
+write(1000011,*) 'DikeTemp (liquidus)',DikeTemp
 
 
 
