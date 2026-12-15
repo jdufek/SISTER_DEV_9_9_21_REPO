@@ -23,6 +23,11 @@ DOUBLE PRECISION:: Delta_Temp_Counter, Delta_Temp_Erupt_Sum, ERUPT_RESIDUAL_TEMP
 DOUBLE PRECISION:: ERUPT_DIKE_MELT, ERUPT_CROCK_MELT, ERUPT_CELLS, ERUPT_REMOVED_MELT, ERUPT_REMOVED_HEAT
 !Compaction after eruptions (added 2026-12-14): 0 none, 1 floor up (column below rises), 2 roof down (column above sinks)
 INTEGER,PARAMETER:: ERUPT_COMPACTION=1
+!Output (added 2026-12-15): .FALSE. writes only what the post-processing reads -- TEMP, COMPOSITION,
+!MELT_FRACTION, DENSITY (+DENSITY0), LATEST_TEMP, LATEST_MELT_FRACTION and the small text records. .TRUE.
+!also writes the other 3-D fields, the 2-D slices (binary and *_2Dcut text) and the MAXTEMP text dumps.
+!The high-frequency (_HF) stream is switched separately, by INPUT (start step, line 94).
+LOGICAL,PARAMETER:: WRITE_ALL_OUTPUT=.FALSE.
 DOUBLE PRECISION:: ERUPT_DF, ERUPT_NREMOVED
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: ERUPT_COLLAPSE, ERUPT_SHIFT
 LOGICAL,ALLOCATABLE,DIMENSION(:,:,:):: ERUPT_MARK
@@ -5644,7 +5649,7 @@ END DO
 
 
 
-IF(ZZ==TIMESTEPS/2) THEN
+IF(ZZ==TIMESTEPS/2 .and. WRITE_ALL_OUTPUT) THEN   !text dump of the 3-D field (WRITE_ALL_OUTPUT, 2026-12-15)
 WRITE(1001,300) MAXTEMP
 END IF
 
@@ -6323,6 +6328,7 @@ END DO
 END DO
 
 
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(211001) Melt1
 write(211002) Melt2
 write(211003) Melt3
@@ -6330,11 +6336,15 @@ write(211004) Melt4
 write(211005) Melt5
 write(211006) Melt6
 write(211011) Melt11
+END IF   !WRITE_ALL_OUTPUT
 write(211012) TOTAL_MELT
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(211013) EX_WATER
 write(211014) SOLID_FRACTION
+END IF   !WRITE_ALL_OUTPUT
 
 
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(70013) VOLUMECHANGE
 write(70014) PRESSURECHANGE
 write(70015) MU
@@ -6345,13 +6355,16 @@ write(50002) MELT_NA2O
 write(50003) MELT_K2O
 write(50004) MELT_H2O
 write(70008) PRESSURE
+END IF   !WRITE_ALL_OUTPUT
 write(70010) DENSITY
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(700101) MELT_DENSITY
 write(700102) SOLID_DENSITY
 write(50006) MELT_ZR
 write(50005) Zrsat
 write(50007) ZrsatDif
 write(50008) MELT_TIO2
+END IF   !WRITE_ALL_OUTPUT
 
 DO I=1,BASE_X 
 DO J=1,BASE_Y
@@ -6374,6 +6387,7 @@ VOLUMECHANGE_2D(I,J)=VOLUMECHANGE(I,J,K)
 PRESSURECHANGE_2D(I,J)=PRESSURECHANGE(I,J,K)
 MU_2D(I,J)=MU(I,J,K)
 MELT_TIO2_2D(I,J)=MELT_TIO2(I,J,K)
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(169999,301) REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0), MELT_SIO2(I,J,K)
 write(170000,301) REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0),MELT_AL2O3(I,J,K)
 write(170001,301) REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0),MELT_CAO(I,J,K)
@@ -6389,11 +6403,13 @@ write(170011,301)REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY,REAL(ZZ)*deltaTime/(86400.
 write(170012,301)REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY,REAL(ZZ)*deltaTime/(86400.0*365.0),MU(I,J,K)
 write(170013,302)REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY,REAL(ZZ)*deltaTime/(86400.0*365.0),COMPRESS(I,J,K)
 write(170014,301)REAL(I)*deltaX,REAL(BASE_Y-J)*deltaY,REAL(ZZ)*deltaTime/(86400.0*365.0),MELT_TIO2(I,J,K)
+END IF   !WRITE_ALL_OUTPUT
 
 
 END DO
 END DO
 
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(69999) MELT_SIO2_2D
 write(70000) MELT_AL2O3_2D
 write(70001) MELT_CAO_2D
@@ -6401,16 +6417,20 @@ write(70002) MELT_NA2O_2D
 write(70003) MELT_K2O_2D
 write(70004) MELT_H2O_2D
 write(70005) MELT_TEMP_2D
+END IF   !WRITE_ALL_OUTPUT
 OPEN(700052,FILE='LATEST_TEMP')
 write(700052,300) MELT_TEMP_2D
 CLOSE(700052)
 
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(70006) MELT_FRAC_2D
+END IF   !WRITE_ALL_OUTPUT
 OPEN(700062,FILE='LATEST_MELT_FRACTION')
 write(700062,300) MELT_FRAC_2D
 CLOSE(700062)
 
 
+IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
 write(70007) DENSITY_2D
 write(90007) COMP_2D
 write(100007) TEMP_2D
@@ -6421,6 +6441,7 @@ write(70014) VOLUMECHANGE_2D
 write(70015) PRESSURECHANGE_2D
 write(70016) MU_2D
 write(70019) MELT_TIO2_2D
+END IF   !WRITE_ALL_OUTPUT
 deptha=INT((randomL+((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y)))/2)+1-SILL_WIDTH
 depthb=randomL-INT(SILL_WIDTH/2)
 horiza=dikelocation !+PDIKE/2
@@ -7231,7 +7252,7 @@ write(11011,300) Volume_flux_avg
 
 !DO I=1,BASE_X
 ! DO J=1,BASE_Y
-   write(9999,300) MAXTEMP
+   IF (WRITE_ALL_OUTPUT) write(9999,300) MAXTEMP   !text dump of the 3-D field (2026-12-15)
    write(999974,'(ES14.6)') ERUPT_SHIFT
 ! END DO
 !END DO

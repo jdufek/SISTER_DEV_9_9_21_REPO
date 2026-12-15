@@ -19,6 +19,11 @@ DOUBLE PRECISION:: Delta_Temp_Counter, Delta_Temp_Erupt_Sum, ERUPT_RESIDUAL_TEMP
 DOUBLE PRECISION:: ERUPT_DIKE_MELT, ERUPT_CROCK_MELT, ERUPT_CELLS, ERUPT_REMOVED_MELT, ERUPT_REMOVED_HEAT
 !Compaction after eruptions (added 2026-12-14): 0 none, 1 floor up (column below rises), 2 roof down (column above sinks)
 INTEGER,PARAMETER:: ERUPT_COMPACTION=1
+!Output (added 2026-12-15): .FALSE. writes only what the post-processing reads -- TEMP, COMPOSITION,
+!MELT_FRACTION, DENSITY (+DENSITY0), LATEST_TEMP, LATEST_MELT_FRACTION and the small text records. .TRUE.
+!also writes the other 3-D fields, the 2-D slices (binary and *_2Dcut text) and the MAXTEMP text dumps.
+!The high-frequency (_HF) stream is switched separately, by INPUT (start step, line 94).
+LOGICAL,PARAMETER:: WRITE_ALL_OUTPUT=.FALSE.
 DOUBLE PRECISION:: ERUPT_DF, ERUPT_NREMOVED
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: ERUPT_COLLAPSE, ERUPT_SHIFT
 LOGICAL,ALLOCATABLE,DIMENSION(:,:,:):: ERUPT_MARK
