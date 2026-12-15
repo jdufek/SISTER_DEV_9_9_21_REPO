@@ -146,6 +146,7 @@ DOUBLE PRECISION::TotalEruptMelt1,TotalEruptMelt2,TotalEruptMelt3,TotalEruptMelt
 DOUBLE PRECISION::alphaXX,betaXX,aPzero,FLUX,length,Volume,Volume_flux_avg
 LOGICAL::SILL_CONDITION
 INTEGER::SILL_P1,SILL_HEIGHT,randomX
+INTEGER::SILL_NX,SILL_NZ,ISL1,KSL1   !sill lengths and first cells (2026-12-14)
 DOUBLE PRECISION,DIMENSION(300)::MaterialSwitch1D,Sp1D,Su1D,MeltFracDikeN11D,MeltFracDikeN21D,MeltFracDikeN31D
 DOUBLE PRECISION,DIMENSION(300)::MeltFracCrockN11D,MeltFracCrockN21D,MeltFracCrockN31D
 DOUBLE PRECISION::relax1,BASE_CRUST

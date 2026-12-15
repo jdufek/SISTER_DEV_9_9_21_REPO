@@ -325,25 +325,15 @@ K=int(((REAL(J)-(BtermZ))/MtermZ))
 
 IF (J>int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))) THEN
 
+!Sill lengths (changed 2026-12-14): each horizontal length is drawn uniformly between DIKE_WIDTH and
+!SILL_LENGTH and rounded to whole cells (at least 1). The old rule, half-width int(ran2*SILL_P1) redrawn
+!until >= PDIKE, fixed every sill at 4x4 cells with 225 m cells.
 rand4=rand4-1
 random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P1))
-
-DO WHILE(randomX<PDIKE)
+SILL_NX=MAX(1,NINT((DIKE_WIDTH+ran2(random_input)*(SILL_LENGTH-DIKE_WIDTH))/deltaX))
 rand4=rand4-1
 random_input=rand4
-randomX=int(ran2(random_input)*REAL(SILL_P1))
-END DO
-
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P1))
-
-DO WHILE(randomZ<PDIKE)
-rand4=rand4-1
-random_input=rand4
-randomZ=int(ran2(random_input)*REAL(SILL_P1))
-END DO
+SILL_NZ=MAX(1,NINT((DIKE_WIDTH+ran2(random_input)*(SILL_LENGTH-DIKE_WIDTH))/deltaZ))
 
 
 
@@ -352,17 +342,30 @@ END DO
 !IF (I==0) THEN  
 !I=1 
 !END IF
+!Sill cells ISL1..ISL1+SILL_NX-1 (x) and KSL1..KSL1+SILL_NZ-1 (z) around the dike position I, K.
+!In mush mode the whole sill stays in the box (changed 2026-12-14; only the center was kept in the box,
+!so sills reached up to half their length outside it); a sill longer than the box is cut to the box.
 IF (FLAG_MUSH_INTRUSION==1) THEN
- I=MAX(INTRUDE_I1,MIN(INTRUDE_I2,I))
- K=MAX(INTRUDE_K1,MIN(INTRUDE_K2,K))
+ SILL_NX=MIN(SILL_NX,INTRUDE_I2-INTRUDE_I1+1)
+ SILL_NZ=MIN(SILL_NZ,INTRUDE_K2-INTRUDE_K1+1)
 END IF
-write(1882883,'(7I8)') ZZ,I,K,J-SILL_WIDTH+1,J,randomX,randomZ
+ISL1=I-SILL_NX/2
+KSL1=K-SILL_NZ/2
+IF (FLAG_MUSH_INTRUSION==1) THEN
+ ISL1=MAX(INTRUDE_I1,MIN(INTRUDE_I2-SILL_NX+1,ISL1))
+ KSL1=MAX(INTRUDE_K1,MIN(INTRUDE_K2-SILL_NZ+1,KSL1))
+ I=ISL1+SILL_NX/2
+ K=KSL1+SILL_NZ/2
+END IF
+randomX=SILL_NX/2   !kept for record_intrusion_flux
+randomZ=SILL_NZ/2
+write(1882883,'(7I8)') ZZ,I,K,J-SILL_WIDTH+1,J,SILL_NX,SILL_NZ
 IF (I>3 .and. I<BASE_X-3) THEN
 IF (K>3 .and. K<BASE_Z-3) THEN
 !write(10005,*)J,SILL_HEIGHT,randomL,randomX,I,SILL_WIDTH
 
-DO KK=K-randomZ+1,K+randomZ
-DO II=I-randomX+1,I+randomX
+DO KK=KSL1,KSL1+SILL_NZ-1
+DO II=ISL1,ISL1+SILL_NX-1
 IF (II>1) THEN
 IF (KK>1) THEN
  DO JJ=SILL_WIDTH+1,J+SILL_WIDTH
@@ -371,9 +374,17 @@ IF (KK>1) THEN
    !oldA(II,JJ-1)=oldA(II,JJ)
    newA(II,JJ-SILL_WIDTH,KK)=newAC(II,JJ,KK)
 oldA(II,JJ-SILL_WIDTH,KK)=oldAC(II,JJ,KK)   
-TempC(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)
+Temp(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)   !was TempC(..)=TempC(..), which left Temp unshifted (2026-12-14)
 !Temp(II-1,J)=TempC(II,JJ)
    MeltFracDikeN1(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN1C(II,JJ,KK)
+!The rest of the column state moves too (added 2026-12-14): the crustal melt fractions were left in place,
+!so shifted crust took the melt fractions of the cells that had been there
+   MeltFracDikeN2(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN2C(II,JJ,KK)
+   MeltFracDikeN3(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN3C(II,JJ,KK)
+   MeltFracCrockN1(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN1C(II,JJ,KK)
+   MeltFracCrockN2(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN2C(II,JJ,KK)
+   MeltFracCrockN3(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN3C(II,JJ,KK)
+   MAXTEMP(II,JJ-SILL_WIDTH,KK)=MAXTEMP(II,JJ,KK)   !JJ ascending, so the source is not yet overwritten
  END DO
 
 
@@ -386,6 +397,8 @@ TempC(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)
    newA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    Temp(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
    MeltFracDikeN1(II,J-SILL_WIDTH+JJ,KK)=1.0
+   MeltFracDikeN2(II,J-SILL_WIDTH+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
+   MeltFracDikeN3(II,J-SILL_WIDTH+JJ,KK)=1.0
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ

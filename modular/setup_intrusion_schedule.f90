@@ -91,7 +91,8 @@ SED_RATE=SED_RATE/(365.0*24.0*60.0*60.0)
 PDIKE=INT(DIKE_WIDTH)/(INT(WIDTH)/BASE_X)
 WRITE(1103,*)DIKE_WIDTH,INT(WIDTH)/BASE_X,PDIKE
 
-SILL_WIDTH=INT(SILL_THICKNESS)/(INT(HEIGHT)/BASE_Y)
+!Sill thickness in cells: nearest whole number (changed 2026-12-14; integer division gave 600/225 -> 2 cells)
+SILL_WIDTH=MAX(1,NINT(SILL_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 SILL_P1=INT(SILL_LENGTH)/(INT(WIDTH)/BASE_X)
 WRITE(1104,*)SILL_THICKNESS,INT(HEIGHT)/BASE_Y,SILL_WIDTH,SILL_LENGTH,INT(WIDTH)/BASE_X,SILL_P1
 
@@ -111,7 +112,7 @@ INTRUDE_J1=BASE_Y+SILL_WIDTH-FLOOR((START_DEPTH+INTRUSION_DEPTH)/(HEIGHT/BASE_Y)
 IF (INTRUDE_J1>INTRUDE_J2) INTRUDE_J1=INTRUDE_J2
 write(1882883,'(A)') '# sill box (cells): center I, center K, top cell J; then one line per sill:'
 write(1882883,'(6I6)') INTRUDE_I1,INTRUDE_I2,INTRUDE_K1,INTRUDE_K2,INTRUDE_J1,INTRUDE_J2
-write(1882883,'(A)') '# step  center I  center K  bottom J  top J  half-width x  half-width z'
+write(1882883,'(A)') '# step  center I  center K  bottom J  top J  length x (cells)  length z (cells)'
 
 ! formats used in this routine
 200 FORMAT(I8)
