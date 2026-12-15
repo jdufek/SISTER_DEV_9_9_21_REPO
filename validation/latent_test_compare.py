@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Compare the cube-suite runs of three code versions and animate the magma reservoirs.
+"""Compare the cube-suite runs of four code versions and animate the magma reservoirs.
 
-  python3 latent_test_compare.py [--prod DIR] [--latent DIR] [--liquidus DIR] [--out DIR]
+  python3 latent_test_compare.py [--prod DIR] [--latent DIR] [--liquidus DIR] [--v2 DIR] [--out DIR]
                                  [--runs PATTERN] [--no-anim]
 
 Versions (default folders under /projects/dufeklab/$USER/SISTERS):
   production  CUBE_SUITE            a30de95 (tag cube-suite-2026-12)
   latent      CUBE_SUITE_LATENT     latent-heat-fix 697c10c (two latent-heat fixes)
   liquidus    CUBE_SUITE_LIQUIDUS   liquidus-intrusion ad0da5f (+ sills at the liquidus)
+  v2          CUBE_SUITE_V2         cube-suite-v2 30f10ae (+ eruption record, floor-up compaction,
+                                    sill size from INPUT, whole sill in the box, crust erupts)
 Runs are matched by folder name (e.g. Felsic_F30_W3km_R0_modular); a run is used when
 it exists in the production suite and at least one other. Only TEMP, MELT_FRACTION and
-INPUT are read, one 3-D record at a time.
+INPUT are read, one 3-D record at a time (plus the small intrusion and eruption records).
+Versions differ in intruded volume (v2 sills are sized from INPUT), so summary.txt gives each
+run's intruded volume (INTRUSION_VOLUME, up to the end time) next to the reservoir volumes.
 
 MELT_FRACTION holds, at each output step, the melt fraction of each cell: the crust's in
 crustal cells, the sill's in sill (material 2) cells. Reservoirs are defined from it:
@@ -28,7 +32,9 @@ Writes to --out (default ./LATENT_TEST_COMPARE):
   eruptions.png      cumulative erupted volume against time (one marker per eruption) and,
                      below, the eruptible volume the model checks for eruption at each check
                      (ERUPTION_VOL_CHECK, much denser than the 3-D outputs), one column per run
-  eruptions.txt      per run and version: number of eruptions, total and mean erupted volume
+  eruptions.txt      per run and version: number of eruptions, trigger volume (the melt in the
+                     eruption zone that set it off; the old ERUPTION_VOLUME) and the melt volume
+                     actually removed (only runs with ERUPTION_REMOVED, eruption-record and later)
   reservoir_<run>.gif (or .mp4 when ffmpeg is available): melt fraction, side view (largest
                      value along z, x against depth) and map view (largest value along depth),
                      one column per version, one frame per output
@@ -43,10 +49,12 @@ import numpy as np
 
 VERSIONS = [('production', 'CUBE_SUITE', '#5b5b5b'),
             ('latent', 'CUBE_SUITE_LATENT', '#257de0'),
-            ('liquidus', 'CUBE_SUITE_LIQUIDUS', '#f47230')]
+            ('liquidus', 'CUBE_SUITE_LIQUIDUS', '#f47230'),
+            ('v2', 'CUBE_SUITE_V2', '#00b894')]
 LABEL = {'production': 'production (a30de95)',
          'latent': 'latent-heat fix (697c10c)',
-         'liquidus': 'latent fix + liquidus sills (ad0da5f)'}
+         'liquidus': 'latent fix + liquidus sills (ad0da5f)',
+         'v2': 'cube-suite-v2 (30f10ae)'}
 
 
 def read_input(run):
@@ -130,8 +138,8 @@ def main():
     root = f"/projects/dufeklab/{os.environ.get('USER', 'user')}/SISTERS"
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name, folder, _ in VERSIONS:
-        ap.add_argument('--' + name, '--prod' if name == 'production' else '--' + name[:3],
-                        dest=name, default=os.path.join(root, folder))
+        flags = ['--' + name] + {'production': ['--prod'], 'latent': ['--lat'], 'liquidus': ['--liq']}.get(name, [])
+        ap.add_argument(*flags, dest=name, default=os.path.join(root, folder))
     ap.add_argument('--out', default='LATENT_TEST_COMPARE')
     ap.add_argument('--runs', default='*_R0_modular', help='folder-name pattern (default *_R0_modular)')
     ap.add_argument('--mush', type=float, default=0.1)
@@ -187,6 +195,7 @@ def main():
             res[name] = analyse(path, g, a.mush, a.erupt, sl, None if name == 'production' else ref)
             print(f'  {name}: {len(res[name])} outputs', flush=True)
         del ref
+        g['paths'] = have
         results[rn] = (g, res)
 
     write_tables(results, a)
@@ -204,16 +213,34 @@ def read_column(path):
         return []
 
 
+def read_removed(run):
+    """ERUPTION_REMOVED rows (step, trigger m3, ..., melt removed m3 in column 6), or None"""
+    try:
+        rows = [l.split() for l in open(os.path.join(run, 'ERUPTION_REMOVED')) if l.strip() and not l.startswith('#')]
+        return [(float(r[0]), float(r[1]), float(r[5])) for r in rows if len(r) >= 6]
+    except (OSError, ValueError):
+        return None
+
+
 def read_eruptions(run):
-    """eruption steps and volumes (km^3), check steps and checked eruptible volumes (km^3)"""
+    """eruption steps, trigger and removed volumes (km^3; removed None for runs without
+    ERUPTION_REMOVED), check steps and checked eruptible volumes (km^3)"""
     g = read_input(run)
-    et = read_column(os.path.join(run, 'ERUPTION_TIME'))
-    ev = read_column(os.path.join(run, 'ERUPTION_VOLUME'))
+    kyr = g['dt_yr'] / 1000.0
     ct = read_column(os.path.join(run, 'ERUPTION_TIME_CHECK'))
     cv = read_column(os.path.join(run, 'ERUPTION_VOL_CHECK'))
-    n, m = min(len(et), len(ev)), min(len(ct), len(cv))      # a running job may be mid-write
-    kyr = g['dt_yr'] / 1000.0
-    return dict(t=np.array(et[:n]) * kyr, v=np.array(ev[:n]) / 1e9,
+    m = min(len(ct), len(cv))                                # a running job may be mid-write
+    rem = read_removed(run)
+    if rem is not None:
+        t = np.array([r[0] for r in rem]) * kyr
+        trig = np.array([r[1] for r in rem]) / 1e9
+        removed = np.array([r[2] for r in rem]) / 1e9
+    else:                                                    # ERUPTION_VOLUME was the trigger volume
+        et = read_column(os.path.join(run, 'ERUPTION_TIME'))
+        ev = read_column(os.path.join(run, 'ERUPTION_VOLUME'))
+        n = min(len(et), len(ev))
+        t, trig, removed = np.array(et[:n]) * kyr, np.array(ev[:n]) / 1e9, None
+    return dict(t=t, v=trig, removed=removed,
                 ct=np.array(ct[:m]) * kyr, cv=np.array(cv[:m]) / 1e9,
                 last_kyr=(ct[m - 1] * kyr) if m else 0.0)
 
@@ -223,13 +250,15 @@ def eruptions(erupt_runs, a):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     data = {rn: {name: read_eruptions(p) for name, p in have.items()} for rn, have in erupt_runs.items()}
-    L = ['Eruptions (ERUPTION_TIME / ERUPTION_VOLUME; volume = melt volume above the critical melt',
-         'fraction in the eruption zone when the model erupts). Totals up to the last check time',
-         'common to all versions of the run (in brackets: change from production).', '']
+    L = ['Eruptions. trigger = melt in eruption-zone cells above the critical melt fraction when the',
+         'model erupts (what ERUPTION_VOLUME held before eruption-record); removed = melt volume the',
+         'eruption actually takes out (ERUPTION_REMOVED; "-" for versions without it). Totals up to',
+         'the last check time common to all versions of the run (in brackets: change from production).', '']
     for rn, d in data.items():
         tend = min(e['last_kyr'] for e in d.values())
         L.append(f'{rn}  (up to {tend:g} kyr)')
-        L.append(f'  {"version":<12}{"eruptions":>10}{"total km3":>12}{"":>9}{"mean km3":>10}{"largest km3":>13}')
+        L.append(f'  {"version":<12}{"eruptions":>10}{"trigger km3":>12}{"":>9}{"mean km3":>10}{"largest km3":>13}'
+                 f'{"removed km3":>13}')
         base = None
         for name, _, _ in VERSIONS:
             if name not in d:
@@ -240,8 +269,9 @@ def eruptions(erupt_runs, a):
                 base = tot
             rel = '' if name == 'production' or base is None else (
                 f'({100 * (tot / base - 1):+.0f}%)' if base > 0 else '(n/a)')
+            rm = '-' if e['removed'] is None else f"{e['removed'][keep].sum():.3f}"
             L.append(f'  {name:<12}{len(v):>10}{tot:>12.3f} {rel:<8}{(v.mean() if len(v) else 0):>10.3f}'
-                     f'{(v.max() if len(v) else 0):>13.3f}')
+                     f'{(v.max() if len(v) else 0):>13.3f}{rm:>13}')
         L.append('')
     txt = '\n'.join(L)
     open(os.path.join(a.out, 'eruptions.txt'), 'w').write(txt + '\n')
@@ -259,6 +289,9 @@ def eruptions(erupt_runs, a):
                 c = np.concatenate([[0.0, 0.0], np.repeat(np.cumsum(e['v']), 2)])
                 axs[0][j].plot(t, c, color=color, lw=1.8, label=LABEL[name])
                 axs[0][j].plot(e['t'], np.cumsum(e['v']), 'o', color=color, ms=3)
+                if e['removed'] is not None:
+                    c = np.concatenate([[0.0, 0.0], np.repeat(np.cumsum(e['removed']), 2)])
+                    axs[0][j].plot(t, c, color=color, lw=1.2, ls='--')
             else:
                 axs[0][j].plot([0, e['last_kyr']], [0, 0], color=color, lw=1.8, label=LABEL[name])
             axs[1][j].plot(e['ct'], e['cv'], color=color, lw=1.0, label=LABEL[name])
@@ -266,13 +299,21 @@ def eruptions(erupt_runs, a):
         axs[1][j].set_xlabel('time (kyr)')
         for ax in axs[:, j]:
             ax.grid(alpha=0.25); ax.spines[['top', 'right']].set_visible(False)
-    axs[0][0].set_ylabel('cumulative erupted\nvolume (km$^3$)')
+    axs[0][0].set_ylabel('cumulative trigger volume (km$^3$)\ndashed: melt removed')
     axs[1][0].set_ylabel('eruptible volume at\neach check (km$^3$)')
     h, l = axs[0][0].get_legend_handles_labels()
-    fig.legend(h, l, loc='upper center', ncol=3, frameon=False, fontsize=9)
+    fig.legend(h, l, loc='upper center', ncol=min(4, len(l)) or 1, frameon=False, fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.5 / fig.get_figheight()))
     fig.savefig(os.path.join(a.out, 'eruptions.png'), dpi=150)
     plt.close(fig)
+
+
+def intruded_km3(run, step):
+    """intruded volume (km^3) up to step: INTRUSION_VOLUME has one line per intrusion, at the
+    steps in INTRUSION_TIME"""
+    t = read_column(os.path.join(run, 'INTRUSION_TIME'))
+    v = read_column(os.path.join(run, 'INTRUSION_VOLUME'))
+    return sum(x for s, x in zip(t, v) if s <= step) / 1e9 if t and v else float('nan')
 
 
 def write_tables(results, a):
@@ -297,7 +338,7 @@ def write_tables(results, a):
         km = g['km']
         L.append(f'{rn}  (end = output {n}, {t:g} kyr; region x {km["x"][0]:.1f}-{km["x"][1]:.1f}, '
                  f'depth {km["depth"][0]:.1f}-{km["depth"][1]:.1f}, z {km["z"][0]:.1f}-{km["z"][1]:.1f} km)')
-        L.append(f'  {"version":<12}{"melt end":>11}{"mush end":>18}{"erupt end":>18}'
+        L.append(f'  {"version":<12}{"intruded":>9}{"melt end":>11}{"mush end":>18}{"erupt end":>18}'
                  f'{"melt peak (kyr)":>22}{"erupt peak (kyr)":>22}{"max|dT| end":>13}')
         base = res['production'][n - 1]
         for name, rows in res.items():
@@ -305,7 +346,7 @@ def write_tables(results, a):
             pm = max(rows[:n], key=lambda x: x['melt']); pe = max(rows[:n], key=lambda x: x['erupt'])
             rel = lambda key: '' if name == 'production' else (
                 f' ({100 * (r[key] / base[key] - 1):+.0f}%)' if base[key] > 0 else ' (n/a)')
-            L.append(f'  {name:<12}{r["melt"]:>8.3f}{rel("melt"):<7}{r["mush"]:>9.3f}{rel("mush"):<9}'
+            L.append(f'  {name:<12}{intruded_km3(g["paths"][name], r["step"]):>9.2f}{r["melt"]:>8.3f}{rel("melt"):<7}{r["mush"]:>9.3f}{rel("mush"):<9}'
                      f'{r["erupt"]:>9.3f}{rel("erupt"):<9}{pm["melt"]:>9.3f} ({pm["time_kyr"]:>6.1f}) '
                      f'{pe["erupt"]:>9.3f} ({pe["time_kyr"]:>6.1f})  '
                      f'{r.get("dTmax", 0.0):>8.1f} C')
@@ -344,7 +385,7 @@ def plot_volumes(results, a):
         for row in axs:
             row[0].set_ylabel(title, fontsize=9)
         h, l = axs[0][0].get_legend_handles_labels()
-        fig.legend(h, l, loc='upper center', ncol=3, frameon=False, fontsize=9)
+        fig.legend(h, l, loc='upper center', ncol=min(4, len(l)) or 1, frameon=False, fontsize=9)
         fig.tight_layout(rect=(0, 0, 1, 1 - 0.5 / fig.get_figheight()))
         fig.savefig(os.path.join(a.out, fname), dpi=150)
         plt.close(fig)
