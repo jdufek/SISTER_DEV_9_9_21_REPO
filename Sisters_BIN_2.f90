@@ -3027,7 +3027,9 @@ END IF
 
 !Check to see if eruption volume is large enough
 IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
-write(999971,300) TOTAL_MELT_LC
+!ERUPTION_VOLUME now records the melt volume removed (changed 2026-12-14); it was TOTAL_MELT_LC, which
+!counts all melt in cells above CRITICAL_MELT, crust included. TOTAL_MELT_LC is still in ERUPTION_REMOVED.
+write(999971,300) ERUPT_REMOVED_MELT
 WIDTH_LC=sqrt(TOTAL_MELT_LC/SILL_THICKNESS)
 ELSE
 WIDTH_LC=0
