@@ -56,6 +56,7 @@ write(1838881,*) ZZ
 
 INTRUSION_TIME=ZZ
 INTRUSION_VOLUME=0.0
+INTRUSION_ENTHALPY=0.0
 
 length=0.0
 rand5=rand5-21
@@ -402,6 +403,8 @@ Temp(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)   !was TempC(..)=TempC(..), which left
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
+  !thermal energy brought in, relative to 0 C: fully molten at DikeTemp (added 2026-12-15)
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*DikeTemp+Latentdike)
 END IF
 !END IF
 
@@ -414,6 +417,7 @@ IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=1.0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)
 END IF
 
     END DO !SILL_WIDTH
@@ -431,6 +435,7 @@ END IF ! INTRUSION
 
 !Report here intrusion_volume
 write(99997122,300) INTRUSION_VOLUME
+write(99997123,'(I10,2ES16.7)') ZZ,INTRUSION_VOLUME,INTRUSION_ENTHALPY
 
 L=L+1   !CHECKPOINT 11_17
 END DO  ! END OF RANDOM

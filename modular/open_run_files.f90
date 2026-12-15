@@ -21,9 +21,11 @@ OPEN(999871, FILE='ERUPTION_VOL_CHECK')
 OPEN(999970, FILE='ERUPTION_TIME')
 OPEN(999971, FILE='ERUPTION_VOLUME')
 OPEN(99997122, FILE='INTRUSION_VOLUME')
+OPEN(99997123, FILE='INTRUSION_ENERGY') !added 2026-12-15
+write(99997123,'(A)') '# step  volume_m3  enthalpy_J  (relative to 0 C: rho_melt*V*(cp_melt*T_intrusion+L), fully molten)'
 OPEN(999972, FILE='ERUPTION_PARAMETERS')
 OPEN(999973, FILE='ERUPTION_REMOVED') !added 2026-12-14
-write(999973,'(A)') '# step  trigger_m3  dike_melt_m3  crust_melt_m3  cells_reset  melt_removed_m3  heat_removed_J  cells_removed  max_column_shift_m'
+write(999973,'(A)') '# step  trigger_m3  dike_melt_m3  crust_melt_m3  cells_reset  melt_removed_m3  heat_removed_J  cells_removed  max_column_shift_m  melt_enthalpy_J'
 OPEN(999974, FILE='ERUPTION_SHIFT_MAP') !total shift (m) of each column at the end, x fastest then z (added 2026-12-14)
 OPEN(899970, FILE='EXTRACT_TIME')
 OPEN(899971, FILE='EXTRACT_VOLUME')
