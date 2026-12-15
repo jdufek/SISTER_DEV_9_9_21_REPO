@@ -35,6 +35,9 @@ Writes to --out (default ./LATENT_TEST_COMPARE):
   eruptions.txt      per run and version: number of eruptions, trigger volume (the melt in the
                      eruption zone that set it off; the old ERUPTION_VOLUME) and the melt volume
                      actually removed (only runs with ERUPTION_REMOVED, eruption-record and later)
+  budget.txt         per run and version: intruded and erupted volume, intruded:erupted and
+                     intrusive:extrusive ratios, and thermal energy intruded and erupted (also
+                     written by --eruptions-only)
   reservoir_<run>.gif (or .mp4 when ffmpeg is available): melt fraction, side view (largest
                      value along z, x against depth) and map view (largest value along depth),
                      one column per version, one frame per output
@@ -245,6 +248,87 @@ def read_eruptions(run):
                 last_kyr=(ct[m - 1] * kyr) if m else 0.0)
 
 
+RHO_MELT, CP_MELT, LATENT = 2750.0, 1100.0, 4.0e5   # rho_melt_basalt, cp_melt_basalt, Latentdike
+
+
+def intrusion_temp(run):
+    """sill intrusion temperature: the 'DikeTemp' line of fort.1000011 (liquidus-intrusion and
+    later), else 1300 C (fixed DikeTemp of production and latent-heat-fix)"""
+    try:
+        for l in open(os.path.join(run, 'fort.1000011')):
+            if 'DikeTemp' in l:
+                return float(l.split()[-1]), False
+    except (OSError, ValueError):
+        pass
+    return 1300.0, True
+
+
+def budget(run, tend_kyr):
+    """volumes (km^3) and thermal energies (J, relative to 0 C) intruded and erupted up to tend.
+    Energies come from INTRUSION_ENERGY and ERUPTION_REMOVED column 10 when the run has them;
+    otherwise they are estimated as rho*V*(cp*T+L) of fully molten magma at the intrusion
+    temperature (erupted melt taken to leave at that temperature too)"""
+    g = read_input(run)
+    step = tend_kyr * 1000.0 / g['dt_yr'] + 1e-6
+    T, t_guess = intrusion_temp(run)
+    per_m3 = RHO_MELT * (CP_MELT * T + LATENT)
+    b = dict(est=t_guess, removed=True)
+    try:
+        rows = [l.split() for l in open(os.path.join(run, 'INTRUSION_ENERGY')) if l.strip() and not l.startswith('#')]
+        rows = [r for r in rows if float(r[0]) <= step]
+        b['vi'] = sum(float(r[1]) for r in rows); b['ei'] = sum(float(r[2]) for r in rows)
+    except (OSError, ValueError, IndexError):
+        b['vi'] = intruded_km3(run, step) * 1e9; b['ei'] = b['vi'] * per_m3; b['est'] = True
+    try:
+        rows = [l.split() for l in open(os.path.join(run, 'ERUPTION_REMOVED')) if l.strip() and not l.startswith('#')]
+        rows = [r for r in rows if float(r[0]) <= step]
+        b['ve'] = sum(float(r[5]) for r in rows)
+        if all(len(r) >= 10 for r in rows):
+            b['ee'] = sum(float(r[9]) for r in rows)
+        else:
+            b['ee'] = b['ve'] * per_m3; b['est'] = True
+    except (OSError, ValueError, IndexError):                # no ERUPTION_REMOVED: trigger volume only
+        et = read_column(os.path.join(run, 'ERUPTION_TIME'))
+        ev = read_column(os.path.join(run, 'ERUPTION_VOLUME'))
+        b['ve'] = sum(v for s, v in zip(et, ev) if s <= step)
+        b['ee'] = b['ve'] * per_m3; b['est'] = True; b['removed'] = False
+    b['T'] = T
+    return b
+
+
+def write_budget(erupt_runs, data, a):
+    L = ['Magma and heat budget, up to the last check time common to all versions of the run.',
+         'intruded / erupted: volume (km^3, melt). erupted = melt removed (ERUPTION_REMOVED); for',
+         'versions without it (marked t) the trigger volume, which overstates what left.',
+         'I:E = intruded / erupted.  intrusive:extrusive = (intruded - erupted) / erupted, i.e. what',
+         'stays in the crust against what erupts ("inf" when nothing erupted).',
+         'Thermal energy relative to 0 C, rho*V*(cp*T + L) with rho 2750, cp 1100, L 4e5: intruded =',
+         'the new sill cells at the intrusion temperature; erupted = the melt that leaves, at its',
+         'temperature when erupted. Recorded by the model from cube-suite-v2 (INTRUSION_ENERGY,',
+         'ERUPTION_REMOVED column 10); otherwise estimated (marked *) as fully molten magma at the',
+         'intrusion temperature T for both. 1 EJ = 1e18 J.', '']
+    for rn, d in data.items():
+        tend = min(e['last_kyr'] for e in d.values())
+        L.append(f'{rn}  (up to {tend:g} kyr)')
+        L.append(f'  {"version":<12}{"T intr C":>9}{"intruded":>10}{"erupted":>10}{"I:E":>8}{"intr:extr":>11}'
+                 f'{"E in EJ":>10}{"E out EJ":>10}{"out/in":>8}')
+        for name, _, _ in VERSIONS:
+            if name not in erupt_runs[rn]:
+                continue
+            b = budget(erupt_runs[rn][name], tend)
+            vi, ve = b['vi'] / 1e9, b['ve'] / 1e9
+            ie = f'{vi / ve:.2f}' if ve > 0 else 'inf'
+            ix = f'{(vi - ve) / ve:.2f}' if ve > 0 else 'inf'
+            fl = ('*' if b['est'] else ' ') + (' ' if b['removed'] else 't')
+            L.append(f'  {name:<12}{b["T"]:>9.0f}{vi:>10.3f}{ve:>10.3f}{ie:>8}{ix:>11}'
+                     f'{b["ei"] / 1e18:>10.2f}{b["ee"] / 1e18:>10.2f}'
+                     f'{(100 * b["ee"] / b["ei"] if b["ei"] > 0 else 0):>7.0f}% {fl}')
+        L.append('')
+    txt = '\n'.join(L)
+    open(os.path.join(a.out, 'budget.txt'), 'w').write(txt + '\n')
+    print(txt)
+
+
 def eruptions(erupt_runs, a):
     import matplotlib
     matplotlib.use('Agg')
@@ -276,6 +360,7 @@ def eruptions(erupt_runs, a):
     txt = '\n'.join(L)
     open(os.path.join(a.out, 'eruptions.txt'), 'w').write(txt + '\n')
     print(txt)
+    write_budget(erupt_runs, data, a)
 
     rns = list(data)
     fig, axs = plt.subplots(2, len(rns), figsize=(max(9.0, 3.6 * len(rns)), 6.4), squeeze=False, sharex='col')
