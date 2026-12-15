@@ -14,10 +14,28 @@ intrude_dikes_sills.f90):
   half-widths randomX, randomZ = int(ran2*SILL_P1), redrawn while < PDIKE (uniform over
   PDIKE..SILL_P1-1), and a sill covers 2*randomX x 2*randomZ x SILL_WIDTH cells;
   intervals int(2*ran2*FREQUENCY) steps, mean FREQUENCY - 0.5.
+Runs from branch cube-suite-v2 on (INTRUSION_LOCATION header says 'length x'):
+  SILL_WIDTH = max(1, nint(SILL_THICKNESS/dy)); each horizontal length uniform between DIKE_WIDTH and
+  SILL_LENGTH, rounded to whole cells (>= 1), and in mush mode (line 76 = 1) cut to the box.
 """
 import glob
+import math
 import os
 import sys
+
+
+def nint(x):
+    return int(math.floor(x + 0.5))
+
+
+def mean_cells(lo, hi, d, cap):
+    """E[min(max(1, nint(L/d)), cap)] for L uniform on [lo, hi]."""
+    m = 20000
+    return sum(min(max(1, nint((lo + (hi - lo) * (i + 0.5) / m) / d)), cap) for i in range(m)) / m
+
+
+def box_cells(start, width, d):
+    return math.floor((start + width) / d + 1e-6) - math.ceil(start / d - 1e-6) + 1
 
 
 def inp(run):
@@ -38,13 +56,26 @@ def check(run):
     W, H, Z = n(8), n(10), n(12)
     F, steps_total = n(14), int(n(18))
     cell = (W / nx) * (H / ny) * (Z / nz)
-    sw = int(n(28)) // (int(H) // ny)
-    p1 = int(n(30)) // (int(W) // nx)
-    pd = int(n(48)) // (int(W) // nx)
-    if pd >= p1:
-        return None, f'SILL_P1 {p1} <= PDIKE {pd}: the half-width loop never ends'
-    half = sum(range(pd, p1)) / (p1 - pd)                    # mean half-width (cells)
-    sill = 4 * half * half * sw * cell                       # E[(2X)(2Z)] = 4 E[X] E[Z]
+    try:
+        with open(os.path.join(run, 'INTRUSION_LOCATION')) as f:
+            v2 = any('length x' in f.readline() for _ in range(3))
+    except OSError:
+        v2 = False
+    if v2:
+        dx, dy, dz = W / nx, H / ny, Z / nz
+        sw = max(1, nint(n(28) / dy))
+        mush = int(n(76)) == 1
+        capx = box_cells(n(62), n(64), dx) if mush else 10**9
+        capz = box_cells(n(70), n(72), dz) if mush else 10**9
+        sill = mean_cells(n(48), n(30), dx, capx) * mean_cells(n(48), n(30), dz, capz) * sw * cell
+    else:
+        sw = int(n(28)) // (int(H) // ny)
+        p1 = int(n(30)) // (int(W) // nx)
+        pd = int(n(48)) // (int(W) // nx)
+        if pd >= p1:
+            return None, f'SILL_P1 {p1} <= PDIKE {pd}: the half-width loop never ends'
+        half = sum(range(pd, p1)) / (p1 - pd)                # mean half-width (cells)
+        sill = 4 * half * half * sw * cell                   # E[(2X)(2Z)] = 4 E[X] E[Z]
     t = lines(os.path.join(run, 'INTRUSION_TIME'))
     v = lines(os.path.join(run, 'INTRUSION_VOLUME'))
     ts = lines(os.path.join(run, 'TIMESTEPS'))
