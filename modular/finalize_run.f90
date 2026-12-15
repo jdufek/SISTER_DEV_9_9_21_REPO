@@ -19,6 +19,7 @@ write(11011,300) Volume_flux_avg
 !DO I=1,BASE_X
 ! DO J=1,BASE_Y
    write(9999,300) MAXTEMP
+   write(999974,'(ES14.6)') ERUPT_SHIFT
 ! END DO
 !END DO
 

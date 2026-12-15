@@ -76,9 +76,17 @@ ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_2(PRESSURE_3,II-2) !Modify later to make '
 
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
-ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+(MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1))*DX*DY*DZ
+ERUPT_DF=MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1)
+!With compaction the cell keeps only its residue (melt fraction CRITICAL_MELT-.1 of what is left), so the
+!fraction of the cell removed as melt is (f-fres)/(1-fres) (added 2026-12-14)
+IF (ERUPT_COMPACTION>0) ERUPT_DF=ERUPT_DF/(1.0-(CRITICAL_MELT-.1))
+ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
-   +Latentdike*(MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1)))
+   +Latentdike*ERUPT_DF)
+IF (ERUPT_COMPACTION>0) THEN
+ ERUPT_MARK(I,J,K)=.TRUE.
+ ERUPT_COLLAPSE(I,K)=ERUPT_COLLAPSE(I,K)+ERUPT_DF*DY
+END IF
 
 WRITE(7813311,*) ZZ,J,"B:"
 WRITE(7813311,*) ERUPT_RESIDUAL_TEMP,PRESSURE_3
@@ -118,9 +126,17 @@ Delta_Temp_Counter=Delta_Temp_Counter+1.0
 
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
-ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+(MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1))*DX*DY*DZ
+ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
+!With compaction the cell keeps only its residue (melt fraction CRITICAL_MELT-.1 of what is left), so the
+!fraction of the cell removed as melt is (f-fres)/(1-fres) (added 2026-12-14)
+IF (ERUPT_COMPACTION>0) ERUPT_DF=ERUPT_DF/(1.0-(CRITICAL_MELT-.1))
+ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
-   +LatentCrock*(MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)))
+   +LatentCrock*ERUPT_DF)
+IF (ERUPT_COMPACTION>0) THEN
+ ERUPT_MARK(I,J,K)=.TRUE.
+ ERUPT_COLLAPSE(I,K)=ERUPT_COLLAPSE(I,K)+ERUPT_DF*DY
+END IF
 
 WRITE(7813311,*) ZZ,J,"S:"
 WRITE(7813311,*) ERUPT_RESIDUAL_TEMP,PRESSURE_3
@@ -176,7 +192,91 @@ Erupt_Avg_MF=REAL(II)/20.0
 
   IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 write(999970,200) ZZ
-write(999973,'(I10,6ES16.7)') ZZ,TOTAL_MELT_LC,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT,ERUPT_REMOVED_HEAT
+!Compaction after the eruption (added 2026-12-14). Each column of the eruption zone accumulates the
+!thickness of melt removed (ERUPT_COLLAPSE); each whole cell of it removes one erupted cell from the column.
+!ERUPT_COMPACTION=1 (floor up): the lowest erupted cells go and the column below moves up, the bottom row
+!refilling the base (reverse of the sill accommodation, which pushes the column below a sill down).
+!ERUPT_COMPACTION=2 (roof down): the highest erupted cells go and the column above moves down, the top row
+!refilling the surface. ERUPT_SHIFT keeps each column's total shift (m): Moho rise or surface subsidence.
+IF (ERUPT_COMPACTION>0) THEN
+ERUPT_NREMOVED=0.0
+DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+ DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+  NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
+  IF (NCMP>0) THEN
+   CMP_DEL=.FALSE.
+   JDEL=0
+   IF (ERUPT_COMPACTION==1) THEN
+    DO JCMP=1,BASE_Y
+     IF (ERUPT_MARK(ICMP,JCMP,KCMP) .and. JDEL<NCMP) THEN
+      CMP_DEL(JCMP)=.TRUE.
+      JDEL=JDEL+1
+      JEND=JCMP
+     END IF
+    END DO
+   ELSE
+    DO JCMP=BASE_Y,1,-1
+     IF (ERUPT_MARK(ICMP,JCMP,KCMP) .and. JDEL<NCMP) THEN
+      CMP_DEL(JCMP)=.TRUE.
+      JDEL=JDEL+1
+      JEND=JCMP
+     END IF
+    END DO
+   END IF
+   ERUPT_COLLAPSE(ICMP,KCMP)=ERUPT_COLLAPSE(ICMP,KCMP)-REAL(JDEL)*DY
+   ERUPT_SHIFT(ICMP,KCMP)=ERUPT_SHIFT(ICMP,KCMP)+REAL(JDEL)*DY
+   ERUPT_NREMOVED=ERUPT_NREMOVED+REAL(JDEL)
+   DO JCMP=1,BASE_Y
+    CMP_SRC(JCMP)=JCMP
+   END DO
+   IF (ERUPT_COMPACTION==1) THEN
+    JSRC=JEND
+    DO JCMP=JEND,1,-1
+     DO WHILE (JSRC>=1)
+      IF (.NOT. CMP_DEL(JSRC)) EXIT
+      JSRC=JSRC-1
+     END DO
+     IF (JSRC>=1) THEN
+      CMP_SRC(JCMP)=JSRC
+      JSRC=JSRC-1
+     ELSE
+      CMP_SRC(JCMP)=1
+     END IF
+    END DO
+   ELSE
+    JSRC=JEND
+    DO JCMP=JEND,BASE_Y
+     DO WHILE (JSRC<=BASE_Y)
+      IF (.NOT. CMP_DEL(JSRC)) EXIT
+      JSRC=JSRC+1
+     END DO
+     IF (JSRC<=BASE_Y) THEN
+      CMP_SRC(JCMP)=JSRC
+      JSRC=JSRC+1
+     ELSE
+      CMP_SRC(JCMP)=BASE_Y
+     END IF
+    END DO
+   END IF
+   MaterialSwitch(ICMP,:,KCMP)=MaterialSwitch(ICMP,CMP_SRC,KCMP)
+   MaterialSwitch_B(ICMP,:,KCMP)=MaterialSwitch_B(ICMP,CMP_SRC,KCMP)
+   oldA(ICMP,:,KCMP)=oldA(ICMP,CMP_SRC,KCMP)
+   newA(ICMP,:,KCMP)=newA(ICMP,CMP_SRC,KCMP)
+   Temp(ICMP,:,KCMP)=Temp(ICMP,CMP_SRC,KCMP)
+   MAXTEMP(ICMP,:,KCMP)=MAXTEMP(ICMP,CMP_SRC,KCMP)
+   MeltFracDikeN1(ICMP,:,KCMP)=MeltFracDikeN1(ICMP,CMP_SRC,KCMP)
+   MeltFracDikeN2(ICMP,:,KCMP)=MeltFracDikeN2(ICMP,CMP_SRC,KCMP)
+   MeltFracDikeN3(ICMP,:,KCMP)=MeltFracDikeN3(ICMP,CMP_SRC,KCMP)
+   MeltFracCrockN1(ICMP,:,KCMP)=MeltFracCrockN1(ICMP,CMP_SRC,KCMP)
+   MeltFracCrockN2(ICMP,:,KCMP)=MeltFracCrockN2(ICMP,CMP_SRC,KCMP)
+   MeltFracCrockN3(ICMP,:,KCMP)=MeltFracCrockN3(ICMP,CMP_SRC,KCMP)
+  END IF
+  ERUPT_MARK(ICMP,:,KCMP)=.FALSE.
+ END DO
+END DO
+END IF
+write(999973,'(I10,8ES16.7)') ZZ,TOTAL_MELT_LC,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT,ERUPT_REMOVED_HEAT,&
+   ERUPT_NREMOVED,MAXVAL(ERUPT_SHIFT)
 END IF
 
 !Check to see if eruption volume is large enough
