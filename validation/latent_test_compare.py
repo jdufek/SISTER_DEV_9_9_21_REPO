@@ -25,6 +25,10 @@ Writes to --out (default ./LATENT_TEST_COMPARE):
                      at their peak, and the change from production
   timeseries.csv     the same quantities at every output, plus max/mean T change from production
   volumes.png, eruptible.png  melt and eruptible volume in the region against time, one panel per run
+  eruptions.png      cumulative erupted volume against time (one marker per eruption) and,
+                     below, the eruptible volume the model checks for eruption at each check
+                     (ERUPTION_VOL_CHECK, much denser than the 3-D outputs), one column per run
+  eruptions.txt      per run and version: number of eruptions, total and mean erupted volume
   reservoir_<run>.gif (or .mp4 when ffmpeg is available): melt fraction, side view (largest
                      value along z, x against depth) and map view (largest value along depth),
                      one column per version, one frame per output
@@ -135,12 +139,25 @@ def main():
     ap.add_argument('--fps', type=float, default=2.0)
     ap.add_argument('--margin', type=float, default=None, help='km around the cube (default: cube width, >= 3)')
     ap.add_argument('--no-anim', action='store_true')
+    ap.add_argument('--eruptions-only', action='store_true',
+                    help='only the eruption files (fast: no TEMP or MELT_FRACTION read)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
     names = sorted({os.path.basename(p) for name, _, _ in VERSIONS[1:]
                     for p in glob.glob(os.path.join(getattr(a, name), a.runs))
-                    if os.path.isfile(os.path.join(p, 'MELT_FRACTION'))})
+                    if os.path.isfile(os.path.join(p, 'INPUT'))})
+    erupt_runs = {}
+    for rn in names:
+        have = {name: os.path.join(getattr(a, name), rn) for name, _, _ in VERSIONS
+                if os.path.isfile(os.path.join(getattr(a, name), rn, 'ERUPTION_TIME_CHECK'))}
+        if len(have) > 1:
+            erupt_runs[rn] = have
+    if erupt_runs:
+        eruptions(erupt_runs, a)
+    if a.eruptions_only:
+        print(f'written to {os.path.abspath(a.out)}')
+        return
     runs = {}
     for rn in names:
         have = {name: os.path.join(getattr(a, name), rn) for name, _, _ in VERSIONS
@@ -178,6 +195,84 @@ def main():
         for rn, (g, res) in results.items():
             animate(rn, g, res, a)
     print(f'written to {os.path.abspath(a.out)}')
+
+
+def read_column(path):
+    try:
+        return [float(l.split()[0]) for l in open(path) if l.strip()]
+    except (OSError, ValueError, IndexError):
+        return []
+
+
+def read_eruptions(run):
+    """eruption steps and volumes (km^3), check steps and checked eruptible volumes (km^3)"""
+    g = read_input(run)
+    et = read_column(os.path.join(run, 'ERUPTION_TIME'))
+    ev = read_column(os.path.join(run, 'ERUPTION_VOLUME'))
+    ct = read_column(os.path.join(run, 'ERUPTION_TIME_CHECK'))
+    cv = read_column(os.path.join(run, 'ERUPTION_VOL_CHECK'))
+    n, m = min(len(et), len(ev)), min(len(ct), len(cv))      # a running job may be mid-write
+    kyr = g['dt_yr'] / 1000.0
+    return dict(t=np.array(et[:n]) * kyr, v=np.array(ev[:n]) / 1e9,
+                ct=np.array(ct[:m]) * kyr, cv=np.array(cv[:m]) / 1e9,
+                last_kyr=(ct[m - 1] * kyr) if m else 0.0)
+
+
+def eruptions(erupt_runs, a):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    data = {rn: {name: read_eruptions(p) for name, p in have.items()} for rn, have in erupt_runs.items()}
+    L = ['Eruptions (ERUPTION_TIME / ERUPTION_VOLUME; volume = melt volume above the critical melt',
+         'fraction in the eruption zone when the model erupts). Totals up to the last check time',
+         'common to all versions of the run (in brackets: change from production).', '']
+    for rn, d in data.items():
+        tend = min(e['last_kyr'] for e in d.values())
+        L.append(f'{rn}  (up to {tend:g} kyr)')
+        L.append(f'  {"version":<12}{"eruptions":>10}{"total km3":>12}{"":>9}{"mean km3":>10}{"largest km3":>13}')
+        base = None
+        for name, _, _ in VERSIONS:
+            if name not in d:
+                continue
+            e = d[name]; keep = e['t'] <= tend + 1e-9
+            v = e['v'][keep]; tot = v.sum()
+            if name == 'production':
+                base = tot
+            rel = '' if name == 'production' or base is None else (
+                f'({100 * (tot / base - 1):+.0f}%)' if base > 0 else '(n/a)')
+            L.append(f'  {name:<12}{len(v):>10}{tot:>12.3f} {rel:<8}{(v.mean() if len(v) else 0):>10.3f}'
+                     f'{(v.max() if len(v) else 0):>13.3f}')
+        L.append('')
+    txt = '\n'.join(L)
+    open(os.path.join(a.out, 'eruptions.txt'), 'w').write(txt + '\n')
+    print(txt)
+
+    rns = list(data)
+    fig, axs = plt.subplots(2, len(rns), figsize=(max(9.0, 3.6 * len(rns)), 6.4), squeeze=False, sharex='col')
+    for j, rn in enumerate(rns):
+        for name, _, color in VERSIONS:
+            if name not in data[rn]:
+                continue
+            e = data[rn][name]
+            if len(e['t']):
+                t = np.concatenate([[0.0], np.repeat(e['t'], 2), [e['last_kyr']]])
+                c = np.concatenate([[0.0, 0.0], np.repeat(np.cumsum(e['v']), 2)])
+                axs[0][j].plot(t, c, color=color, lw=1.8, label=LABEL[name])
+                axs[0][j].plot(e['t'], np.cumsum(e['v']), 'o', color=color, ms=3)
+            else:
+                axs[0][j].plot([0, e['last_kyr']], [0, 0], color=color, lw=1.8, label=LABEL[name])
+            axs[1][j].plot(e['ct'], e['cv'], color=color, lw=1.0, label=LABEL[name])
+        axs[0][j].set_title(rn.replace('_R0_modular', ''), fontsize=10)
+        axs[1][j].set_xlabel('time (kyr)')
+        for ax in axs[:, j]:
+            ax.grid(alpha=0.25); ax.spines[['top', 'right']].set_visible(False)
+    axs[0][0].set_ylabel('cumulative erupted\nvolume (km$^3$)')
+    axs[1][0].set_ylabel('eruptible volume at\neach check (km$^3$)')
+    h, l = axs[0][0].get_legend_handles_labels()
+    fig.legend(h, l, loc='upper center', ncol=3, frameon=False, fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.5 / fig.get_figheight()))
+    fig.savefig(os.path.join(a.out, 'eruptions.png'), dpi=150)
+    plt.close(fig)
 
 
 def write_tables(results, a):
