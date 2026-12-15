@@ -265,23 +265,9 @@ IF (J<SILL_HEIGHT) THEN
 
 
 
-   DO II=1,BASE_X
-    DO JJ=1,BASE_Y
-     DO KK=1,BASE_Z
-     MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
-     MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
-     oldAC(II,JJ,KK)=oldA(II,JJ,KK)
-     newAC(II,JJ,KK)=newA(II,JJ,KK)
-     TempC(II,JJ,KK)=Temp(II,JJ,KK)
-     MeltFracDikeN1C(II,JJ,KK)=MeltFracDikeN1(II,JJ,KK)
-     MeltFracCrockN1C(II,JJ,KK)=MeltFracCrockN1(II,JJ,KK)
-     MeltFracDikeN2C(II,JJ,KK)=MeltFracDikeN2(II,JJ,KK)
-     MeltFracCrockN2C(II,JJ,KK)=MeltFracCrockN2(II,JJ,KK)
-     MeltFracDikeN3C(II,JJ,KK)=MeltFracDikeN3(II,JJ,KK)
-     MeltFracCrockN3C(II,JJ,KK)=MeltFracCrockN3(II,JJ,KK)
-   END DO
-END DO
-END DO
+!(2026-12-15) The full-grid copy into the C backups that stood here ran for every row J of the
+!dike (~190 copies of 11 arrays per intrusion, ~90% of the run time). Nothing reads the backups
+!before the copy under 'put in sills' below refreshes them, so it was removed (results unchanged).
 
 !EXTENSION: Shift things away from dike
 random_input=rand3
@@ -299,9 +285,9 @@ END DO  !J
 
 !put in sills
 
-  DO II=1,BASE_X
+  DO KK=1,BASE_Z   !loop order KK, JJ, II: first index fastest (2026-12-15)
     DO JJ=1,BASE_Y
-      DO KK=1,BASE_Z
+      DO II=1,BASE_X
      MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
      MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
      oldAC(II,JJ,KK)=oldA(II,JJ,KK)
