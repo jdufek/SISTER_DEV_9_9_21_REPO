@@ -18,6 +18,8 @@ DOUBLE PRECISION::INTRUSION_VOLUME
 !Eruption
 DOUBLE PRECISION:: Erupt_Avg_MF, Temp_Erupt_Avg
 DOUBLE PRECISION:: Delta_Temp_Counter, Delta_Temp_Erupt_Sum, ERUPT_RESIDUAL_TEMP
+!Eruption record (added 2026-12-14): trigger split by melt array, cells reset, melt and heat removed
+DOUBLE PRECISION:: ERUPT_DIKE_MELT, ERUPT_CROCK_MELT, ERUPT_CELLS, ERUPT_REMOVED_MELT, ERUPT_REMOVED_HEAT
 
 DOUBLE PRECISION::MIN_ERUPT_VOLUME
 INTEGER::FREQUENCY_ERUPT_CHECK
@@ -202,6 +204,8 @@ OPEN(999970, FILE='ERUPTION_TIME')
 OPEN(999971, FILE='ERUPTION_VOLUME')
 OPEN(99997122, FILE='INTRUSION_VOLUME')
 OPEN(999972, FILE='ERUPTION_PARAMETERS')
+OPEN(999973, FILE='ERUPTION_REMOVED') !added 2026-12-14
+write(999973,'(A)') '# step  trigger_m3  dike_melt_m3  crust_melt_m3  cells_reset  melt_removed_m3  heat_removed_J'
 OPEN(899970, FILE='EXTRACT_TIME')
 OPEN(899971, FILE='EXTRACT_VOLUME')
 OPEN(1882883, FILE='INTRUSION_LOCATION') ! step, sill center cell I and K, sill cells J, half-widths
@@ -2863,6 +2867,11 @@ IF (mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0) THEN
 IF (ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) THEN
 
 write(999870,200) ZZ
+ERUPT_DIKE_MELT=0.0
+ERUPT_CROCK_MELT=0.0
+ERUPT_CELLS=0.0
+ERUPT_REMOVED_MELT=0.0
+ERUPT_REMOVED_HEAT=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
  DO J=BASE_Y+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),BASE_Y-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
@@ -2872,6 +2881,8 @@ DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
 IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT .or. MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
    TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
    TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracCrockN1(I,J,K)*DX*DY*DZ
+   ERUPT_DIKE_MELT=ERUPT_DIKE_MELT+MeltFracDikeN1(I,J,K)*DX*DY*DZ
+   ERUPT_CROCK_MELT=ERUPT_CROCK_MELT+MeltFracCrockN1(I,J,K)*DX*DY*DZ
 END IF
 
 END DO
@@ -2909,6 +2920,12 @@ IF (PRESSURE_3<1) PRESSURE_3=1
 ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_2(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction 
 
 
+!Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
+ERUPT_CELLS=ERUPT_CELLS+1.0
+ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+(MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1))*DX*DY*DZ
+ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
+   +Latentdike*(MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1)))
+
 WRITE(7813311,*) ZZ,J,"B:"
 WRITE(7813311,*) ERUPT_RESIDUAL_TEMP,PRESSURE_3
        
@@ -2944,6 +2961,12 @@ Delta_Temp_Erupt_Sum=newA(I,J,K)-ERUPT_RESIDUAL_TEMP
 !Delta Temp counter
 Delta_Temp_Counter=Delta_Temp_Counter+1.0
 
+
+!Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
+ERUPT_CELLS=ERUPT_CELLS+1.0
+ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+(MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1))*DX*DY*DZ
+ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
+   +LatentCrock*(MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)))
 
 WRITE(7813311,*) ZZ,J,"S:"
 WRITE(7813311,*) ERUPT_RESIDUAL_TEMP,PRESSURE_3
@@ -2999,6 +3022,7 @@ Erupt_Avg_MF=REAL(II)/20.0
 
   IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 write(999970,200) ZZ
+write(999973,'(I10,6ES16.7)') ZZ,TOTAL_MELT_LC,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT,ERUPT_REMOVED_HEAT
 END IF
 
 !Check to see if eruption volume is large enough

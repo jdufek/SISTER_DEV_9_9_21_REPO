@@ -22,6 +22,8 @@ OPEN(999970, FILE='ERUPTION_TIME')
 OPEN(999971, FILE='ERUPTION_VOLUME')
 OPEN(99997122, FILE='INTRUSION_VOLUME')
 OPEN(999972, FILE='ERUPTION_PARAMETERS')
+OPEN(999973, FILE='ERUPTION_REMOVED') !added 2026-12-14
+write(999973,'(A)') '# step  trigger_m3  dike_melt_m3  crust_melt_m3  cells_reset  melt_removed_m3  heat_removed_J'
 OPEN(899970, FILE='EXTRACT_TIME')
 OPEN(899971, FILE='EXTRACT_VOLUME')
 OPEN(1882883, FILE='INTRUSION_LOCATION') ! step, sill center cell I and K, sill cells J, half-widths
