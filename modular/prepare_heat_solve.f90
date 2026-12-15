@@ -30,15 +30,18 @@ IMPLICIT NONE
 !----Now want to record the amount of melt immediately after diking event-----------!
 !-----------------------------------------------------------------------------------!
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MAXTEMP(I,J,K)<newA(I,J,K)) THEN
     MAXTEMP(I,J,K)=newA(I,J,K)
   END IF
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 TotalSMelt=0.0
@@ -60,14 +63,17 @@ write(499,*) TotalSMelt*deltaX*deltaY*deltaZ
 write(500,*) TotalMMelt*deltaX*deltaY*deltaZ
 
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   ap0(I,J,K)=(density(I,J,K)*cp(I,J,K)*(deltaY*deltaX*deltaZ))/(deltaTime) 
   MaterialSwitchReal(I,J,K)=REAL(MaterialSwitch(I,J,K))
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 

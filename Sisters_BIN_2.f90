@@ -3518,9 +3518,11 @@ Volume=Volume+REAL((PDIKE*DIKE_LENGTH)*deltaX*deltaY)*1e-6+REAL((SILL_WIDTH*(ran
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
 !set up k,cp and density
-DO I=1,BASE_X         
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MaterialSwitch(I,J,K)/=2) THEN
 !   k(I,J)=kCrock
 !   cp(I,J)=cpCrock
@@ -3539,6 +3541,7 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 !L=L+1   CHECKPOINT 11_17
 !END DO  ! END OF RANDOM DIKING------------------------------------------------------!
 !-----------------------------------------------------------------------------------!
@@ -3571,15 +3574,18 @@ END IF
 !----Now want to record the amount of melt immediately after diking event-----------!
 !-----------------------------------------------------------------------------------!
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MAXTEMP(I,J,K)<newA(I,J,K)) THEN
     MAXTEMP(I,J,K)=newA(I,J,K)
   END IF
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 TotalSMelt=0.0
@@ -3601,14 +3607,17 @@ write(499,*) TotalSMelt*deltaX*deltaY*deltaZ
 write(500,*) TotalMMelt*deltaX*deltaY*deltaZ
 
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   ap0(I,J,K)=(density(I,J,K)*cp(I,J,K)*(deltaY*deltaX*deltaZ))/(deltaTime) 
   MaterialSwitchReal(I,J,K)=REAL(MaterialSwitch(I,J,K))
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 
@@ -3621,6 +3630,11 @@ END DO
 
 
 !---------------------------
+!(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
+!the coefficients and oldA), so they are shared among threads; results do not depend on the
+!number of threads. Scalars and the 1-D work arrays set per line are private.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual1,P_X,Q_X,d_X)
 DO J=1,BASE_Y
 !--------------------------Jloop
 
@@ -4228,7 +4242,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (conv501)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (conv501)
 END IF
 
 
@@ -4237,11 +4253,14 @@ END DO
 !the K loop
 
 END DO
+!$OMP END PARALLEL DO
 !the J loop
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MeltFracDikeN2(I,J,K)<0.0) THEN
    MeltFracDikeN2(I,J,K)=0.0
   ELSE IF (MeltFracDikeN2(I,J,K)>1.0) THEN
@@ -4258,6 +4277,7 @@ END IF
   END DO
  END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 
@@ -4294,6 +4314,11 @@ MeltFracDikeN1(2:BASE_X-1,2:BASE_Y-1,2:BASE_Z-1)=MeltFracDikeN2(2:BASE_X-1,2:BAS
 
 
 !---------------------------
+!(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
+!the coefficients and oldA), so they are shared among threads; results do not depend on the
+!number of threads. Scalars and the 1-D work arrays set per line are private.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Y,Q_Y,d_Y)
 DO I=2,BASE_X-1
 !----------I loop
 
@@ -4870,7 +4895,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (conv501)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (conv501)
 END IF
 
 
@@ -4879,6 +4906,7 @@ END DO
 !the I loop
 
 END DO
+!$OMP END PARALLEL DO
 !the K loop
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !NEW ADI FOR Z
@@ -4906,6 +4934,11 @@ JUNK=.TRUE.
 IF (JUNK) THEN
 
 !---------------------------
+!(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
+!the coefficients and oldA), so they are shared among threads; results do not depend on the
+!number of threads. Scalars and the 1-D work arrays set per line are private.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Z,Q_Z,d_Z)
 DO I=2,BASE_X-1
 !----------I loop
 
@@ -5489,7 +5522,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (conv501)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (conv501)
 END IF
 
 
@@ -5498,6 +5533,7 @@ END DO
 !the I loop
 
 END DO
+!$OMP END PARALLEL DO
 !the J loop
 
 END IF
@@ -5508,9 +5544,11 @@ END IF
 
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MaterialSwitch(I,J,K)/=2) THEN            
       kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock
      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock
@@ -5527,11 +5565,14 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
-DO I=2,BASE_X-1
-DO J=2, BASE_Y-1
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
 DO K=2,BASE_Z-1
+DO J=2, BASE_Y-1
+DO I=2,BASE_X-1
 oldA(I,J,K)=newA(I,J,K)
 TEMP(I,J,K)=newA(I,J,K)
 
@@ -5548,14 +5589,15 @@ IF (MeltFracDikeN2(I,J,K)<0.0) THEN
 END DO
 
 END DO
+!$OMP END PARALLEL DO
 
 
 summelt=0.0
 summeltmafic=0.0
 
-DO I=1,BASE_X
+DO K=1,BASE_Z   !order K, J, I (2026-12-15); summelt is reset just below
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   summelt= MeltFracCrockN2(I,J,K)+summelt
   summeltmafic=MeltFracDikeN2(I,J,K)+summeltmafic
  END DO
@@ -5586,9 +5628,11 @@ sum=0.0
 !write(501,*) ConvergeCheck !summeltmafic
 write(502,*) FLUX
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
 
   IF (MAXTEMP(I,J,K)<newA(I,J,K)) THEN
     MAXTEMP(I,J,K)=newA(I,J,K)
@@ -5596,6 +5640,7 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 
@@ -5619,9 +5664,14 @@ write(1144,200)ZZ
 
 
 !Update boundaries
+!(2026-12-15) rows J in parallel; within a row the sum runs in the original order, so W and E are
+!unchanged; the W(J) record is written after the loop, in order.
 TOTAL_TEMP=0.0
 COUNTER=0.0
+!$OMP PARALLEL DO PRIVATE(I,J,K,TOTAL_TEMP,COUNTER)
 DO J=1,BASE_Y
+TOTAL_TEMP=0.0
+COUNTER=0.0
  
  
  DO I=1,BASE_X
@@ -5637,6 +5687,11 @@ E(J)=TOTAL_TEMP/COUNTER
 
 COUNTER=0.0
 TOTAL_TEMP=0.0
+END DO
+!$OMP END PARALLEL DO
+TOTAL_TEMP=0.0
+COUNTER=0.0
+DO J=1,BASE_Y
 write(999909,*) W(J)
 END DO
 

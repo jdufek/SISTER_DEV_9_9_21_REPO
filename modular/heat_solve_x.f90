@@ -5,6 +5,11 @@
 SUBROUTINE heat_solve_x
 USE run
 IMPLICIT NONE
+!(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
+!the coefficients and oldA), so they are shared among threads; results do not depend on the
+!number of threads. Scalars and the 1-D work arrays set per line are private.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual1,P_X,Q_X,d_X)
 DO J=1,BASE_Y
 !--------------------------Jloop
 
@@ -612,7 +617,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (conv501)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (conv501)
 END IF
 
 
@@ -621,11 +628,14 @@ END DO
 !the K loop
 
 END DO
+!$OMP END PARALLEL DO
 !the J loop
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MeltFracDikeN2(I,J,K)<0.0) THEN
    MeltFracDikeN2(I,J,K)=0.0
   ELSE IF (MeltFracDikeN2(I,J,K)>1.0) THEN
@@ -642,6 +652,7 @@ END IF
   END DO
  END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 

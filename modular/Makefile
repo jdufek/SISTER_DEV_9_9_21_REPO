@@ -17,11 +17,13 @@ endif
 ifneq (,$(findstring ifort,$(FC))$(findstring ifx,$(FC)))
   # production flags on Talapas
   MODDIR_FLAG = -module
-  FFLAGS ?= -convert big_endian -parallel
+  # OpenMP (2026-12-15): the heat sweeps are parallel; threads from OMP_NUM_THREADS. -parallel
+  # (auto-parallelization) left them serial and is dropped so the two do not compete.
+  FFLAGS ?= -convert big_endian -qopenmp
   CHECKFLAGS ?= -convert big_endian -O0 -g -check all -traceback -fpe0
 else
   MODDIR_FLAG = -J
-  FFLAGS ?= -O2 -fconvert=big-endian -ffree-line-length-none
+  FFLAGS ?= -O2 -fconvert=big-endian -ffree-line-length-none -fopenmp
   CHECKFLAGS ?= -O0 -g -fconvert=big-endian -ffree-line-length-none \
                 -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
 endif

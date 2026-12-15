@@ -42,9 +42,11 @@ Volume=Volume+REAL((PDIKE*DIKE_LENGTH)*deltaX*deltaY)*1e-6+REAL((SILL_WIDTH*(ran
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
 !set up k,cp and density
-DO I=1,BASE_X         
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MaterialSwitch(I,J,K)/=2) THEN
 !   k(I,J)=kCrock
 !   cp(I,J)=cpCrock
@@ -63,6 +65,7 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 !L=L+1   CHECKPOINT 11_17
 !END DO  ! END OF RANDOM DIKING------------------------------------------------------!
 !-----------------------------------------------------------------------------------!

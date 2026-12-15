@@ -5,6 +5,11 @@
 SUBROUTINE heat_solve_y
 USE run
 IMPLICIT NONE
+!(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
+!the coefficients and oldA), so they are shared among threads; results do not depend on the
+!number of threads. Scalars and the 1-D work arrays set per line are private.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Y,Q_Y,d_Y)
 DO I=2,BASE_X-1
 !----------I loop
 
@@ -581,7 +586,9 @@ END DO
 
 
 IF (ConvergeCheck>1.0) THEN
+!$OMP CRITICAL (conv501)
 write(501,*) ConvergeCheck
+!$OMP END CRITICAL (conv501)
 END IF
 
 
@@ -590,6 +597,7 @@ END DO
 !the I loop
 
 END DO
+!$OMP END PARALLEL DO
 !the K loop
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !NEW ADI FOR Z

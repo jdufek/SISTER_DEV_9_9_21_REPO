@@ -12,9 +12,11 @@ IMPLICIT NONE
 
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   IF (MaterialSwitch(I,J,K)/=2) THEN            
       kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock
      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock
@@ -31,11 +33,14 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
-DO I=2,BASE_X-1
-DO J=2, BASE_Y-1
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
 DO K=2,BASE_Z-1
+DO J=2, BASE_Y-1
+DO I=2,BASE_X-1
 oldA(I,J,K)=newA(I,J,K)
 TEMP(I,J,K)=newA(I,J,K)
 
@@ -52,14 +57,15 @@ IF (MeltFracDikeN2(I,J,K)<0.0) THEN
 END DO
 
 END DO
+!$OMP END PARALLEL DO
 
 
 summelt=0.0
 summeltmafic=0.0
 
-DO I=1,BASE_X
+DO K=1,BASE_Z   !order K, J, I (2026-12-15); summelt is reset just below
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
   summelt= MeltFracCrockN2(I,J,K)+summelt
   summeltmafic=MeltFracDikeN2(I,J,K)+summeltmafic
  END DO
@@ -90,9 +96,11 @@ sum=0.0
 !write(501,*) ConvergeCheck !summeltmafic
 write(502,*) FLUX
 
-DO I=1,BASE_X
+!(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
  DO J=1,BASE_Y
-  DO K=1,BASE_Z
+  DO I=1,BASE_X
 
   IF (MAXTEMP(I,J,K)<newA(I,J,K)) THEN
     MAXTEMP(I,J,K)=newA(I,J,K)
@@ -100,6 +108,7 @@ DO I=1,BASE_X
  END DO
 END DO
 END DO
+!$OMP END PARALLEL DO
 
 
 
@@ -123,9 +132,14 @@ write(1144,200)ZZ
 
 
 !Update boundaries
+!(2026-12-15) rows J in parallel; within a row the sum runs in the original order, so W and E are
+!unchanged; the W(J) record is written after the loop, in order.
 TOTAL_TEMP=0.0
 COUNTER=0.0
+!$OMP PARALLEL DO PRIVATE(I,J,K,TOTAL_TEMP,COUNTER)
 DO J=1,BASE_Y
+TOTAL_TEMP=0.0
+COUNTER=0.0
  
  
  DO I=1,BASE_X
@@ -141,6 +155,11 @@ E(J)=TOTAL_TEMP/COUNTER
 
 COUNTER=0.0
 TOTAL_TEMP=0.0
+END DO
+!$OMP END PARALLEL DO
+TOTAL_TEMP=0.0
+COUNTER=0.0
+DO J=1,BASE_Y
 write(999909,*) W(J)
 END DO
 
