@@ -71,15 +71,15 @@ II=INT(CRITICAL_MELT/.05)
 IF (II<2) II=3
 IF (PRESSURE_3<1) PRESSURE_3=1
 
-ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_2(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction 
+!ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_2(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction 
+ERUPT_RESIDUAL_TEMP=ERUPT_TRES_DIKE   !from the solver's melting curve, in equilibrium with the residue (2026-12-15)
 
 
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1)
-!With compaction the cell keeps only its residue (melt fraction CRITICAL_MELT-.1 of what is left), so the
-!fraction of the cell removed as melt is (f-fres)/(1-fres) (added 2026-12-14)
-IF (ERUPT_COMPACTION>0) ERUPT_DF=ERUPT_DF/(1.0-(CRITICAL_MELT-.1))
+!Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
+!stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +Latentdike*ERUPT_DF)
@@ -115,7 +115,8 @@ II=INT(CRITICAL_MELT/.05)
 IF (II<2) II=3
 IF (PRESSURE_3<1) PRESSURE_3=1
 
-ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_11(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction
+!ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_11(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction
+ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(11)   !from the solver's melting curve (2026-12-15)
 
 !Delta Temp
 Delta_Temp_Erupt_Sum=newA(I,J,K)-ERUPT_RESIDUAL_TEMP
@@ -127,9 +128,8 @@ Delta_Temp_Counter=Delta_Temp_Counter+1.0
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
-!With compaction the cell keeps only its residue (melt fraction CRITICAL_MELT-.1 of what is left), so the
-!fraction of the cell removed as melt is (f-fres)/(1-fres) (added 2026-12-14)
-IF (ERUPT_COMPACTION>0) ERUPT_DF=ERUPT_DF/(1.0-(CRITICAL_MELT-.1))
+!Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
+!stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +LatentCrock*ERUPT_DF)
@@ -157,7 +157,7 @@ END IF
 
 
 !Melted crust erupts too (added 2026-12-14): it counted toward the trigger but was never removed.
-!Same treatment as the sill cells, with the residual temperature from the cell's own table.
+!Same treatment as the sill cells, with the residual temperature from the cell's own melting line.
 IF ((MaterialSwitch(I,J,K)==1 .or. (MaterialSwitch(I,J,K)>=3 .and. MaterialSwitch(I,J,K)<=6)) .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
  IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
 PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
@@ -166,21 +166,11 @@ PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
 IF (II<2) II=3
 IF (PRESSURE_3<1) PRESSURE_3=1
-SELECT CASE (MaterialSwitch(I,J,K))
- CASE (1)
-  ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_1(PRESSURE_3,II-2)
- CASE (3)
-  ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_3(PRESSURE_3,II-2)
- CASE (4)
-  ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_4(PRESSURE_3,II-2)
- CASE (5)
-  ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_5(PRESSURE_3,II-2)
- CASE DEFAULT
-  ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_6(PRESSURE_3,II-2)
-END SELECT
+ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(MaterialSwitch(I,J,K))   !solver's melting line for this material (2026-12-15)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
-IF (ERUPT_COMPACTION>0) ERUPT_DF=ERUPT_DF/(1.0-(CRITICAL_MELT-.1))
+!Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
+!stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +LatentCrock*ERUPT_DF)
