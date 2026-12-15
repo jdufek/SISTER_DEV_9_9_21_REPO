@@ -149,7 +149,8 @@ CHARACTER(10):: date,time2,zone
 INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::MaterialSwitch_B,MaterialSwitchC_B,MaterialSwitch,MaterialSwitchC
 !1=country rock, 2=dike
 INTEGER::I,J,K,L,BASE_Y,BASE_X,BASE_Z,IterationCount,ZZ,M,TIMESTEPS,Widther,kstep
-DOUBLE PRECISION,DIMENSION(10)::fslopedike,fslopecrock,DikeInterv,CrockInterv,DikeMF
+DOUBLE PRECISION,DIMENSION(25)::fslopedike,fslopecrock,DikeInterv,CrockInterv,DikeMF   !10 -> 25: table curve (2026-12-15)
+INTEGER:: NSEGD, ISEGD   !segments of the sill melting curve, segment in use
 DOUBLE PRECISION::TotalSMelt,TotalMMelt,TotalMelt,ExtentMelt,TotalMelt1,TotalMelt2,TotalMelt3,TotalMelt4,TotalMelt5,TotalMelt6,TotalMelt11
 DOUBLE PRECISION::TotalEruptMelt1,TotalEruptMelt2,TotalEruptMelt3,TotalEruptMelt4,TotalEruptMelt5,TotalEruptMelt6,TotalEruptMelt11
 DOUBLE PRECISION::alphaXX,betaXX,aPzero,FLUX,length,Volume,Volume_flux_avg
@@ -1669,30 +1670,59 @@ DikeMF(3)=.411
 fslopedike(4)=0.00115169
 DikeInterv(4)=1100
 DikeMF(4)=.923
+DikeInterv(5)=MeltDikeC
+DikeMF(5)=1.0
+NSEGD=4
+
+!Sill melting curve from the MELTS table (added 2026-12-15). The curve above was fixed (an older
+!basalt) and only cut to the table's solidus and liquidus, so sills jumped in melt fraction at both
+!ends (felsic: 0 -> 0.17 at the solidus, 0.88 -> 1 at the liquidus). Now: piecewise linear through
+!TEMPERATURE_TABLE_2(3,n) at melt fraction 0.05*n (n=1..20; pressure index 3, the pressure already
+!used for the solidus and liquidus), with melt fraction 0 at T(0.05)-(T(0.10)-T(0.05)). Points less
+!than 1 C above the previous one are merged (slope at most 0.05 per C). fslopedike(n) is the slope
+!of segment n (DikeInterv(n),DikeMF(n)) to (DikeInterv(n+1),DikeMF(n+1)), used by the heat sweeps.
+IF (TEMPERATURE_TABLE_2(3,20)>800. .and. TEMPERATURE_TABLE_2(3,1)>500.) THEN
+ DikeInterv=0.0
+ DikeMF=0.0
+ fslopedike=0.0
+ DikeInterv(1)=TEMPERATURE_TABLE_2(3,1)-MAX(TEMPERATURE_TABLE_2(3,2)-TEMPERATURE_TABLE_2(3,1),1.0)
+ DikeMF(1)=0.0
+ NSEGD=1
+ DO ITRES=1,20
+  IF (TEMPERATURE_TABLE_2(3,ITRES)>=DikeInterv(NSEGD)+1.0) THEN
+   NSEGD=NSEGD+1
+   DikeInterv(NSEGD)=TEMPERATURE_TABLE_2(3,ITRES)
+   DikeMF(NSEGD)=0.05*REAL(ITRES)
+  ELSE IF (ITRES==20) THEN
+   DikeMF(NSEGD)=1.0
+  END IF
+ END DO
+ NSEGD=NSEGD-1
+ DO ITRES=1,NSEGD
+  fslopedike(ITRES)=(DikeMF(ITRES+1)-DikeMF(ITRES))/(DikeInterv(ITRES+1)-DikeInterv(ITRES))
+ END DO
+ fslopedike(NSEGD+1)=fslopedike(NSEGD)
+ FreezeDikeC=DikeInterv(1)
+ MeltDikeC=DikeInterv(NSEGD+1)
+ FreezeDike=FreezeDikeC
+ MeltDike=MeltDikeC
+ DikeTemp=MeltDikeC
+END IF
+write(1000011,*) 'Sill melting curve: segments',NSEGD,' solidus',FreezeDikeC,' liquidus',MeltDikeC
+DO ITRES=1,NSEGD+1
+ write(1000011,'(A,I3,F10.2,F8.4,ES14.5)') '  point T f slope',ITRES,DikeInterv(ITRES),DikeMF(ITRES),fslopedike(ITRES)
+END DO
 
 !Residue temperature after an eruption (added 2026-12-15): the temperature at which the solver's own
 !melting curve gives the residual melt fraction CRITICAL_MELT-.1, so the residue is in equilibrium.
 !(It was read from TEMPERATURE_TABLE_m at the cell's pressure, where these curves gave ~0.95 melt.)
-!Sills: the piecewise curve above between FreezeDikeC and MeltDikeC (crust values, as in heat_solve),
-!lowest temperature reaching the residual melt fraction, scanned in 0.01 C steps.
-ERUPT_TRES_DIKE=FreezeDikeC
-DO ITRES=0,INT((MeltDikeC-FreezeDikeC)*100.0)
- ERUPT_TRES_SCAN=FreezeDikeC+REAL(ITRES)*0.01
- ERUPT_FRES_SCAN=0.0
- IF (ERUPT_TRES_SCAN>=DikeInterv(1) .and. ERUPT_TRES_SCAN<DikeInterv(2)) THEN
-  ERUPT_FRES_SCAN=DikeMF(1)+fslopedike(1)*(ERUPT_TRES_SCAN-DikeInterv(1))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(2) .and. ERUPT_TRES_SCAN<DikeInterv(3)) THEN
-  ERUPT_FRES_SCAN=DikeMF(2)+fslopedike(2)*(ERUPT_TRES_SCAN-DikeInterv(2))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(3) .and. ERUPT_TRES_SCAN<DikeInterv(4)) THEN
-  ERUPT_FRES_SCAN=DikeMF(3)+fslopedike(3)*(ERUPT_TRES_SCAN-DikeInterv(3))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(4)) THEN
-  ERUPT_FRES_SCAN=DikeMF(4)+fslopedike(4)*(ERUPT_TRES_SCAN-DikeInterv(4))
- END IF
- IF (ERUPT_FRES_SCAN>=CRITICAL_MELT-.1) THEN
-  ERUPT_TRES_DIKE=ERUPT_TRES_SCAN
+!Sills: the inverse of the sill melting curve above at the residual melt fraction.
+ERUPT_TRES_DIKE=MeltDikeC
+DO ITRES=1,NSEGD
+ IF (CRITICAL_MELT-.1<DikeMF(ITRES+1)) THEN
+  ERUPT_TRES_DIKE=DikeInterv(ITRES)+(CRITICAL_MELT-.1-DikeMF(ITRES))/fslopedike(ITRES)
   EXIT
  END IF
- ERUPT_TRES_DIKE=MeltDikeC
 END DO
 !Crust and mush: straight lines between solidus and liquidus
 ERUPT_TRES_CROCK=0.0
@@ -2166,18 +2196,12 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
          MeltFracDikeN1(I,J,K)=0.0
       ElSE IF (newA(I,J,K)>FreezeDike .and. newA(I,J,K)<MeltDike) Then
 !DUFEK CHECKPOINT
-             IF (newA(I,J,K)>DikeInterv(1) .and. newA(I,J,K)<=DikeInterv(2)) THEN
-              ! MeltFracDikeN1(I,J)=(4.01639e-4*newA(I,J))-.276207
-               MeltFracDikeN1(I,J,K)=(0.0028*newA(I,J,K))-1.818
-             ELSE IF (newA(I,J,K)>DikeInterv(2) .and. newA(I,J,K)<=DikeInterv(3)) THEN
-              !  MeltFracDikeN1(I,J)=(1.05717e-3*newA(I,J))-.87327
-             MeltFracDikeN1(I,J,K)=(0.000830681*newA(I,J,K))-.434822666
-             ELSE IF (newA(I,J,K)>DikeInterv(3) .and. newA(I,J,K)<=DikeInterv(4)) THEN
-              !  MeltFracDikeN1(I,J)=(4.82454e-3*newA(I,J))-4.97382
-             MeltFracDikeN1(I,J,K)=(0.0045920635*newA(I,J,K))-4.1204126984
-             ELSE IF (newA(I,J,K)>DikeInterv(4) .and. newA(I,J,K)<=MeltDike) THEN
-             MeltFracDikeN1(I,J,K)=(0.001138292*newA(I,J,K))-0.3288942
-              END IF
+             ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+             DO WHILE (ISEGD<NSEGD)
+              IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+              ISEGD=ISEGD+1
+             END DO
+             MeltFracDikeN1(I,J,K)=DikeMF(ISEGD)+fslopedike(ISEGD)*(newA(I,J,K)-DikeInterv(ISEGD))
        ELSE IF (newA(I,J,K)>MeltDike)Then
           MeltFracDikeN1(I,J,K)=1.0
      END IF
@@ -3805,41 +3829,19 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
 !DUFEK CHECKPOINT - Piecewise derivative
 
-      IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-        FSLOPEDIKER=fslopedike(1)
+      ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+      DO WHILE (ISEGD<NSEGD)
+       IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+       ISEGD=ISEGD+1
+      END DO
+        FSLOPEDIKER=fslopedike(ISEGD)
         Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
 
         Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
         Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-           *((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1))) 
+           *((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD))) 
 !(MeltFracDikeN2(I,J)+.379)/6.536e-4)
 !Su of the form deltaH*dF/dT*F-1*V where F-1 is the inverse mf reltionship (equation for T after Voller and Swaminathan)      
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-               *((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))           
-!*(MeltFracDikeN2(I,J)+1.778)/2.0e-3)
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)<DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-               *((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))         
-!  *(MeltFracDikeN2(I,J)+3.9655)/3.879e-3)
-        ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)<MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-               *((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
- 
-     END IF
 
 ELSE IF (newA(I,J,K)>=MeltDike)Then
     Su(I,J,K)=0.0             
@@ -4153,25 +4155,14 @@ MeltFracCrockN3(I,J,K)=MeltFracCrockN2(I,J,K)+relax*FSLOPECROCKER*(newA(I,J,K)-(
     IF (newA(I,J,K)<=FreezeDike) Then
      MeltFracDikeN3(I,J,K)=0.0
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
-      IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-        FSLOPEDIKER=fslopedike(1)
-        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1)))
+      ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+      DO WHILE (ISEGD<NSEGD)
+       IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+       ISEGD=ISEGD+1
+      END DO
+        FSLOPEDIKER=fslopedike(ISEGD)
+        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD)))
 
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))
-
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)< DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))
-      
-       ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)< MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
-
-
-      END IF
 
   
     
@@ -4527,42 +4518,19 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
    Sp(I,J,K)=0.0
    Su(I,J,K)=0.0
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
-      IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-        FSLOPEDIKER=fslopedike(1)
+      ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+      DO WHILE (ISEGD<NSEGD)
+       IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+       ISEGD=ISEGD+1
+      END DO
+        FSLOPEDIKER=fslopedike(ISEGD)
         Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
 
         Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
         Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1)))         
+*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD)))         
 !  *(MeltFracDikeN2(I,J)+.379)/6.536e-4)
 
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))         
- ! *(MeltFracDikeN2(I,J)+1.778)/2.0e-3)
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)<DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))
-!           *(MeltFracDikeN2(I,J)+3.9655)/3.879e-3)
-     
-       ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)<MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
-
- END IF
 
 ELSE IF (newA(I,J,K)>=MeltDike)Then
     Su(I,J,K)=0.0             
@@ -4861,35 +4829,18 @@ END IF
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
 !DUFEK CHECKPOINT
 
-    IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-        FSLOPEDIKER=fslopedike(1)
-        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1)))
+    ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+    DO WHILE (ISEGD<NSEGD)
+     IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+     ISEGD=ISEGD+1
+    END DO
+        FSLOPEDIKER=fslopedike(ISEGD)
+        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD)))
 
 !((MeltFracDikeN2(I,J)&
            !  +.379)/6.536e-4))
 
 
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))
-
-!((MeltFracDikeN2(I,J)&
-             !+1.778)/2.0e-3))
-
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)<DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))
-
-!((MeltFracDikeN2(I,J)&
-!             +3.9655)/3.879e-3))
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)<MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
-
-
-      END IF
 
 
 !MeltFracDikeN3(I,J)=MeltFracDikeN2(I,J)+relax*FSLOPEDIKER*(newA(I,J)-(MeltFracDikeN2(I,J)*(MeltDike-FreezeDike)+FreezeDike))
@@ -5184,42 +5135,19 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
    Sp(I,J,K)=0.0
    Su(I,J,K)=0.0
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
-      IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-        FSLOPEDIKER=fslopedike(1)
+      ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+      DO WHILE (ISEGD<NSEGD)
+       IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+       ISEGD=ISEGD+1
+      END DO
+        FSLOPEDIKER=fslopedike(ISEGD)
         Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
 
         Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
         Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1)))
+*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD)))
 !  *(MeltFracDikeN2(I,J)+.379)/6.536e-4)
 
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))
- ! *(MeltFracDikeN2(I,J)+1.778)/2.0e-3)
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)<DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
- Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))
-!           *(MeltFracDikeN2(I,J)+3.9655)/3.879e-3)
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)<MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-        Sp(I,J,K)=-1*(LatentDike*density(I,J,K)*FSLOPEDIKER*deltaX*deltaY*deltaZ)/(deltaTime)
-
-        Su(I,J,K)=(LatentDike*density(I,J,K)*deltaX*deltaY*deltaZ)/(deltaTime)
-        Su(I,J,K)=Su(I,J,K)*((MeltFracDikeN1(I,J,K)-MeltFracDikeN2(I,J,K))+FSLOPEDIKER&
-*((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
-
- END IF
 
 ELSE IF (newA(I,J,K)>=MeltDike)Then
     Su(I,J,K)=0.0
@@ -5520,35 +5448,18 @@ END IF
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
 !DUFEK CHECKPOINT
 
-    IF (newA(I,J,K)>=DikeInterv(1) .and. newA(I,J,K)<DikeInterv(2)) THEN
-    FSLOPEDIKER=fslopedike(1)
-        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(1))+DikeInterv(1)))
+    ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+    DO WHILE (ISEGD<NSEGD)
+     IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+     ISEGD=ISEGD+1
+    END DO
+    FSLOPEDIKER=fslopedike(ISEGD)
+        MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(ISEGD))+DikeInterv(ISEGD)))
 
 !((MeltFracDikeN2(I,J)&
            !  +.379)/6.536e-4))
 
 
-      ELSE IF (newA(I,J,K)>=DikeInterv(2) .and. newA(I,J,K)<DikeInterv(3)) THEN
-        FSLOPEDIKER=fslopedike(2)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(2))+DikeInterv(2)))
-
-!((MeltFracDikeN2(I,J)&
-             !+1.778)/2.0e-3))
-
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(3) .and. newA(I,J,K)<DikeInterv(4)) THEN
-        FSLOPEDIKER=fslopedike(3)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(3))+DikeInterv(3)))
-
-!((MeltFracDikeN2(I,J)&
-!             +3.9655)/3.879e-3))
-
-       ELSE IF (newA(I,J,K)>=DikeInterv(4) .and. newA(I,J,K)<MeltDike) THEN
-        FSLOPEDIKER=fslopedike(4)
-         MeltFracDikeN3(I,J,K)=MeltFracDikeN2(I,J,K)+relax*FSLOPEDIKER*(newA(I,J,K)-((1./FSLOPEDIKER)*(MeltFracDikeN2(I,J,K)-DikeMF(4))+DikeInterv(4)))
-
-
-      END IF
 
 
 !MeltFracDikeN3(I,J)=MeltFracDikeN2(I,J)+relax*FSLOPEDIKER*(newA(I,J)-(MeltFracDikeN2(I,J)*(MeltDike-FreezeDike)+FreezeDike))

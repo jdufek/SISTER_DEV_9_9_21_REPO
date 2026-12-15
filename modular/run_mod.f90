@@ -145,7 +145,8 @@ CHARACTER(10):: date,time2,zone
 INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::MaterialSwitch_B,MaterialSwitchC_B,MaterialSwitch,MaterialSwitchC
 !1=country rock, 2=dike
 INTEGER::I,J,K,L,BASE_Y,BASE_X,BASE_Z,IterationCount,ZZ,M,TIMESTEPS,Widther,kstep
-DOUBLE PRECISION,DIMENSION(10)::fslopedike,fslopecrock,DikeInterv,CrockInterv,DikeMF
+DOUBLE PRECISION,DIMENSION(25)::fslopedike,fslopecrock,DikeInterv,CrockInterv,DikeMF   !10 -> 25: table curve (2026-12-15)
+INTEGER:: NSEGD, ISEGD   !segments of the sill melting curve, segment in use
 DOUBLE PRECISION::TotalSMelt,TotalMMelt,TotalMelt,ExtentMelt,TotalMelt1,TotalMelt2,TotalMelt3,TotalMelt4,TotalMelt5,TotalMelt6,TotalMelt11
 DOUBLE PRECISION::TotalEruptMelt1,TotalEruptMelt2,TotalEruptMelt3,TotalEruptMelt4,TotalEruptMelt5,TotalEruptMelt6,TotalEruptMelt11
 DOUBLE PRECISION::alphaXX,betaXX,aPzero,FLUX,length,Volume,Volume_flux_avg

@@ -134,18 +134,12 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
          MeltFracDikeN1(I,J,K)=0.0
       ElSE IF (newA(I,J,K)>FreezeDike .and. newA(I,J,K)<MeltDike) Then
 !DUFEK CHECKPOINT
-             IF (newA(I,J,K)>DikeInterv(1) .and. newA(I,J,K)<=DikeInterv(2)) THEN
-              ! MeltFracDikeN1(I,J)=(4.01639e-4*newA(I,J))-.276207
-               MeltFracDikeN1(I,J,K)=(0.0028*newA(I,J,K))-1.818
-             ELSE IF (newA(I,J,K)>DikeInterv(2) .and. newA(I,J,K)<=DikeInterv(3)) THEN
-              !  MeltFracDikeN1(I,J)=(1.05717e-3*newA(I,J))-.87327
-             MeltFracDikeN1(I,J,K)=(0.000830681*newA(I,J,K))-.434822666
-             ELSE IF (newA(I,J,K)>DikeInterv(3) .and. newA(I,J,K)<=DikeInterv(4)) THEN
-              !  MeltFracDikeN1(I,J)=(4.82454e-3*newA(I,J))-4.97382
-             MeltFracDikeN1(I,J,K)=(0.0045920635*newA(I,J,K))-4.1204126984
-             ELSE IF (newA(I,J,K)>DikeInterv(4) .and. newA(I,J,K)<=MeltDike) THEN
-             MeltFracDikeN1(I,J,K)=(0.001138292*newA(I,J,K))-0.3288942
-              END IF
+             ISEGD=1   !segment of the sill melting curve containing newA (table curve, 2026-12-15)
+             DO WHILE (ISEGD<NSEGD)
+              IF (newA(I,J,K)<DikeInterv(ISEGD+1)) EXIT
+              ISEGD=ISEGD+1
+             END DO
+             MeltFracDikeN1(I,J,K)=DikeMF(ISEGD)+fslopedike(ISEGD)*(newA(I,J,K)-DikeInterv(ISEGD))
        ELSE IF (newA(I,J,K)>MeltDike)Then
           MeltFracDikeN1(I,J,K)=1.0
      END IF

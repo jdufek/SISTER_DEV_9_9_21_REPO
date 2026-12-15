@@ -234,30 +234,59 @@ DikeMF(3)=.411
 fslopedike(4)=0.00115169
 DikeInterv(4)=1100
 DikeMF(4)=.923
+DikeInterv(5)=MeltDikeC
+DikeMF(5)=1.0
+NSEGD=4
+
+!Sill melting curve from the MELTS table (added 2026-12-15). The curve above was fixed (an older
+!basalt) and only cut to the table's solidus and liquidus, so sills jumped in melt fraction at both
+!ends (felsic: 0 -> 0.17 at the solidus, 0.88 -> 1 at the liquidus). Now: piecewise linear through
+!TEMPERATURE_TABLE_2(3,n) at melt fraction 0.05*n (n=1..20; pressure index 3, the pressure already
+!used for the solidus and liquidus), with melt fraction 0 at T(0.05)-(T(0.10)-T(0.05)). Points less
+!than 1 C above the previous one are merged (slope at most 0.05 per C). fslopedike(n) is the slope
+!of segment n (DikeInterv(n),DikeMF(n)) to (DikeInterv(n+1),DikeMF(n+1)), used by the heat sweeps.
+IF (TEMPERATURE_TABLE_2(3,20)>800. .and. TEMPERATURE_TABLE_2(3,1)>500.) THEN
+ DikeInterv=0.0
+ DikeMF=0.0
+ fslopedike=0.0
+ DikeInterv(1)=TEMPERATURE_TABLE_2(3,1)-MAX(TEMPERATURE_TABLE_2(3,2)-TEMPERATURE_TABLE_2(3,1),1.0)
+ DikeMF(1)=0.0
+ NSEGD=1
+ DO ITRES=1,20
+  IF (TEMPERATURE_TABLE_2(3,ITRES)>=DikeInterv(NSEGD)+1.0) THEN
+   NSEGD=NSEGD+1
+   DikeInterv(NSEGD)=TEMPERATURE_TABLE_2(3,ITRES)
+   DikeMF(NSEGD)=0.05*REAL(ITRES)
+  ELSE IF (ITRES==20) THEN
+   DikeMF(NSEGD)=1.0
+  END IF
+ END DO
+ NSEGD=NSEGD-1
+ DO ITRES=1,NSEGD
+  fslopedike(ITRES)=(DikeMF(ITRES+1)-DikeMF(ITRES))/(DikeInterv(ITRES+1)-DikeInterv(ITRES))
+ END DO
+ fslopedike(NSEGD+1)=fslopedike(NSEGD)
+ FreezeDikeC=DikeInterv(1)
+ MeltDikeC=DikeInterv(NSEGD+1)
+ FreezeDike=FreezeDikeC
+ MeltDike=MeltDikeC
+ DikeTemp=MeltDikeC
+END IF
+write(1000011,*) 'Sill melting curve: segments',NSEGD,' solidus',FreezeDikeC,' liquidus',MeltDikeC
+DO ITRES=1,NSEGD+1
+ write(1000011,'(A,I3,F10.2,F8.4,ES14.5)') '  point T f slope',ITRES,DikeInterv(ITRES),DikeMF(ITRES),fslopedike(ITRES)
+END DO
 
 !Residue temperature after an eruption (added 2026-12-15): the temperature at which the solver's own
 !melting curve gives the residual melt fraction CRITICAL_MELT-.1, so the residue is in equilibrium.
 !(It was read from TEMPERATURE_TABLE_m at the cell's pressure, where these curves gave ~0.95 melt.)
-!Sills: the piecewise curve above between FreezeDikeC and MeltDikeC (crust values, as in heat_solve),
-!lowest temperature reaching the residual melt fraction, scanned in 0.01 C steps.
-ERUPT_TRES_DIKE=FreezeDikeC
-DO ITRES=0,INT((MeltDikeC-FreezeDikeC)*100.0)
- ERUPT_TRES_SCAN=FreezeDikeC+REAL(ITRES)*0.01
- ERUPT_FRES_SCAN=0.0
- IF (ERUPT_TRES_SCAN>=DikeInterv(1) .and. ERUPT_TRES_SCAN<DikeInterv(2)) THEN
-  ERUPT_FRES_SCAN=DikeMF(1)+fslopedike(1)*(ERUPT_TRES_SCAN-DikeInterv(1))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(2) .and. ERUPT_TRES_SCAN<DikeInterv(3)) THEN
-  ERUPT_FRES_SCAN=DikeMF(2)+fslopedike(2)*(ERUPT_TRES_SCAN-DikeInterv(2))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(3) .and. ERUPT_TRES_SCAN<DikeInterv(4)) THEN
-  ERUPT_FRES_SCAN=DikeMF(3)+fslopedike(3)*(ERUPT_TRES_SCAN-DikeInterv(3))
- ELSE IF (ERUPT_TRES_SCAN>=DikeInterv(4)) THEN
-  ERUPT_FRES_SCAN=DikeMF(4)+fslopedike(4)*(ERUPT_TRES_SCAN-DikeInterv(4))
- END IF
- IF (ERUPT_FRES_SCAN>=CRITICAL_MELT-.1) THEN
-  ERUPT_TRES_DIKE=ERUPT_TRES_SCAN
+!Sills: the inverse of the sill melting curve above at the residual melt fraction.
+ERUPT_TRES_DIKE=MeltDikeC
+DO ITRES=1,NSEGD
+ IF (CRITICAL_MELT-.1<DikeMF(ITRES+1)) THEN
+  ERUPT_TRES_DIKE=DikeInterv(ITRES)+(CRITICAL_MELT-.1-DikeMF(ITRES))/fslopedike(ITRES)
   EXIT
  END IF
- ERUPT_TRES_DIKE=MeltDikeC
 END DO
 !Crust and mush: straight lines between solidus and liquidus
 ERUPT_TRES_CROCK=0.0
