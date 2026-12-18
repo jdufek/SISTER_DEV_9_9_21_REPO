@@ -23,15 +23,18 @@ CALL open_output_files
 CALL set_material_constants
 CALL init_properties
 CALL init_melt_fraction
+CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (2026-12-18)
 CALL init_coefficients
 CALL init_diking
 
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
+  IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
   CALL intrude_dikes_sills
   CALL eruption
+  END IF
   CALL record_intrusion_flux
   CALL prepare_heat_solve
   CALL heat_solve_x
@@ -41,6 +44,7 @@ DO ZZ=1,TIMESTEPS
   CALL write_output
   CALL melt_statistics
   CALL hf_output
+  IF (SPHERE) CALL sphere_output(ZZ)
 END DO
 
 CALL finalize_run

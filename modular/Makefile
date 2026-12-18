@@ -44,7 +44,7 @@ MODS = run_mod.f90 utilities.f90
 SETUP = open_run_files.f90 read_thermo_tables.f90 read_input.f90 \
         setup_intrusion_schedule.f90 allocate_arrays.f90 open_output_files.f90 \
         set_material_constants.f90 init_properties.f90 init_melt_fraction.f90 \
-        init_coefficients.f90 init_diking.f90
+        init_coefficients.f90 init_diking.f90 sphere.f90
 
 # one time step, in the order they are called
 STEP  = step_random_numbers.f90 tectonic_adjustment.f90 intrude_dikes_sills.f90 \
