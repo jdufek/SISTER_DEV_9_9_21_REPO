@@ -295,18 +295,7 @@ DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
      END IF
     END DO
    END IF
-   MaterialSwitch(ICMP,:,KCMP)=MaterialSwitch(ICMP,CMP_SRC,KCMP)
-   MaterialSwitch_B(ICMP,:,KCMP)=MaterialSwitch_B(ICMP,CMP_SRC,KCMP)
-   oldA(ICMP,:,KCMP)=oldA(ICMP,CMP_SRC,KCMP)
-   newA(ICMP,:,KCMP)=newA(ICMP,CMP_SRC,KCMP)
-   Temp(ICMP,:,KCMP)=Temp(ICMP,CMP_SRC,KCMP)
-   MAXTEMP(ICMP,:,KCMP)=MAXTEMP(ICMP,CMP_SRC,KCMP)
-   MeltFracDikeN1(ICMP,:,KCMP)=MeltFracDikeN1(ICMP,CMP_SRC,KCMP)
-   MeltFracDikeN2(ICMP,:,KCMP)=MeltFracDikeN2(ICMP,CMP_SRC,KCMP)
-   MeltFracDikeN3(ICMP,:,KCMP)=MeltFracDikeN3(ICMP,CMP_SRC,KCMP)
-   MeltFracCrockN1(ICMP,:,KCMP)=MeltFracCrockN1(ICMP,CMP_SRC,KCMP)
-   MeltFracCrockN2(ICMP,:,KCMP)=MeltFracCrockN2(ICMP,CMP_SRC,KCMP)
-   MeltFracCrockN3(ICMP,:,KCMP)=MeltFracCrockN3(ICMP,CMP_SRC,KCMP)
+   CALL shift_column(ICMP,KCMP,CMP_SRC)   ! the same arrays as before, now in shift.f90 (2026-12-18)
   END IF
   ERUPT_MARK(ICMP,:,KCMP)=.FALSE.
  END DO

@@ -1,0 +1,7 @@
+shift_column check (2026-12-18). Each case run with the build before shift.f90 (c1138d1) and after; all
+outputs must be byte-identical. ERUPT_COMPACTION is a compile-time parameter (run_mod.f90): build both
+codes with 1 and with 2 for the eruption cases. INPUT overrides (awk, see run.sh):
+  def  40 steps, ''
+  er   150 steps, 'NR==14{print "3";next} NR==84{print "1";next} NR==86{print "100000000.";next}'
+       (no eruption check on an intrusion step, so intrusions every 3 steps)
+  tup  40 steps, 'NR==44{print "-2.0";next}'   tdn 'NR==44{print "2.0";next}'   sed 'NR==54{print "2.0";next}'

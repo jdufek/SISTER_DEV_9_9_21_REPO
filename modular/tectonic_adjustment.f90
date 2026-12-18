@@ -5,6 +5,8 @@
 SUBROUTINE tectonic_adjustment
 USE run
 IMPLICIT NONE
+INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
+!(2026-12-18) MAXTEMP now moves with the strip too (shift_column); it stayed in place before.
 
 
 TectonicZone=int(TECTONIC_REGION/deltaX)
@@ -19,61 +21,33 @@ IF (TectonicWidth>TectonicZone) THEN
  TectonicWidth=TectonicZone
 END IF
 
-   DO II=1,BASE_X
-    DO JJ=1,BASE_Y
-     DO KK=1,BASE_Z
-     MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
-     MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
-     oldAC(II,JJ,KK)=oldA(II,JJ,KK)
-     newAC(II,JJ,KK)=newA(II,JJ,KK)
-     TempC(II,JJ,KK)=Temp(II,JJ,KK)
-     MeltFracDikeN1C(II,JJ,KK)=MeltFracDikeN1(II,JJ,KK)
-     MeltFracCrockN1C(II,JJ,KK)=MeltFracCrockN1(II,JJ,KK)
-     MeltFracDikeN2C(II,JJ,KK)=MeltFracDikeN2(II,JJ,KK)
-     MeltFracCrockN2C(II,JJ,KK)=MeltFracCrockN2(II,JJ,KK)
-     MeltFracDikeN3C(II,JJ,KK)=MeltFracDikeN3(II,JJ,KK)
-     MeltFracCrockN3C(II,JJ,KK)=MeltFracCrockN3(II,JJ,KK)
-   END DO
-END DO
-END DO
+!(2026-12-18) no whole-domain copy: the strip columns are shifted by shift_column (shift.f90)
 
 IF (TECTONIC_RATE<0.0) THEN
+!Strip moves up one cell: row J takes row J-1 (row 1 keeps its contents)
 DO II=(BASE_X/2)-(TectonicWidth/2),(BASE_X/2)+(TectonicWidth/2)
- DO JJ=2,BASE_Y
-  DO KK=1,BASE_Z
-     MaterialSwitch(II,JJ,KK)=MaterialSwitchC(II,JJ-1,KK)
-     MaterialSwitch_B(II,JJ,KK)=MaterialSwitchC_B(II,JJ-1,KK)
-     oldA(II,JJ,KK)=oldAC(II,JJ-1,KK)
-     newA(II,JJ,KK)=newAC(II,JJ-1,KK)
-     Temp(II,JJ,KK)=TempC(II,JJ-1,KK)
-     MeltFracDikeN1(II,JJ,KK)=MeltFracDikeN1C(II,JJ-1,KK)
-     MeltFracCrockN1(II,JJ,KK)=MeltFracCrockN1C(II,JJ-1,KK)
-     MeltFracDikeN2(II,JJ,KK)=MeltFracDikeN2C(II,JJ-1,KK)
-     MeltFracCrockN2(II,JJ,KK)=MeltFracCrockN2C(II,JJ-1,KK)
-     MeltFracDikeN3(II,JJ,KK)=MeltFracDikeN3C(II,JJ-1,KK)
-     MeltFracCrockN3(II,JJ,KK)=MeltFracCrockN3C(II,JJ-1,KK)
+ DO KK=1,BASE_Z
+  SH_SRC(1)=1
+  DO JJ=2,BASE_Y
+   SH_SRC(JJ)=JJ-1
+  END DO
+  CALL shift_column(II,KK,SH_SRC)
  END DO
-END DO
 END DO
 END IF
 
 
 IF (TECTONIC_RATE>0.0) THEN
+!Strip moves down one cell: row J takes row J+1 for J=2..BASE_Y-1 (rows 1 and BASE_Y keep their contents)
 DO II=(BASE_X/2)-(TectonicWidth/2),(BASE_X/2)+(TectonicWidth/2)
- DO JJ=2,BASE_Y-1
-   DO KK=1,BASE_Z
-     MaterialSwitch(II,JJ,KK)=MaterialSwitchC(II,JJ+1,KK)
-    MaterialSwitch_B(II,JJ,KK)=MaterialSwitchC_B(II,JJ+1,KK)
-      oldA(II,JJ,KK)=oldAC(II,JJ+1,KK)
-     newA(II,JJ,KK)=newAC(II,JJ+1,KK)
-     Temp(II,JJ,KK)=TempC(II,JJ+1,KK)
-     MeltFracDikeN1(II,JJ,KK)=MeltFracDikeN1C(II,JJ+1,KK)
-     MeltFracCrockN1(II,JJ,KK)=MeltFracCrockN1C(II,JJ+1,KK)
-     MeltFracDikeN2(II,JJ,KK)=MeltFracDikeN2C(II,JJ+1,KK)
-     MeltFracCrockN2(II,JJ,KK)=MeltFracCrockN2C(II,JJ+1,KK)
-     MeltFracDikeN3(II,JJ,KK)=MeltFracDikeN3C(II,JJ+1,KK)
-     MeltFracCrockN3(II,JJ,KK)=MeltFracCrockN3C(II,JJ+1,KK)
- END DO
+ DO KK=1,BASE_Z
+  DO JJ=1,BASE_Y
+   SH_SRC(JJ)=JJ
+  END DO
+  DO JJ=2,BASE_Y-1
+   SH_SRC(JJ)=JJ+1
+  END DO
+  CALL shift_column(II,KK,SH_SRC)
  END DO
 END DO
 END IF
@@ -98,41 +72,20 @@ IF (SedWidth>SedZone) THEN
 END IF
 
 
-   DO II=1,BASE_X
-    DO JJ=1,BASE_Y
-     DO KK=1,BASE_Z
-     MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
-    MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
-     oldAC(II,JJ,KK)=oldA(II,JJ,KK)
-     newAC(II,JJ,KK)=newA(II,JJ,KK)
-     TempC(II,JJ,KK)=Temp(II,JJ,KK)
-     MeltFracDikeN1C(II,JJ,KK)=MeltFracDikeN1(II,JJ,KK)
-     MeltFracCrockN1C(II,JJ,KK)=MeltFracCrockN1(II,JJ,KK)
-     MeltFracDikeN2C(II,JJ,KK)=MeltFracDikeN2(II,JJ,KK)
-     MeltFracCrockN2C(II,JJ,KK)=MeltFracCrockN2(II,JJ,KK)
-     MeltFracDikeN3C(II,JJ,KK)=MeltFracDikeN3(II,JJ,KK)
-     MeltFracCrockN3C(II,JJ,KK)=MeltFracCrockN3(II,JJ,KK)
-   END DO
- END DO
-END DO
+!(2026-12-18) no whole-domain copy: the strip columns are shifted by shift_column (shift.f90)
 
 IF (SED_RATE>0.0) THEN
+!Strip moves down one cell: row J takes row J+1 for J=2..BASE_Y-1 (rows 1 and BASE_Y keep their contents)
 DO II=(BASE_X/2)-(SedWidth/2),(BASE_X/2)+(SedWidth/2)
- DO JJ=2,BASE_Y-1
-   DO KK=1,BASE_Z
-     MaterialSwitch(II,JJ,KK)=MaterialSwitchC(II,JJ+1,KK)
-    MaterialSwitch_B(II,JJ,KK)=MaterialSwitchC_B(II,JJ+1,KK)
-      oldA(II,JJ,KK)=oldAC(II,JJ+1,KK)
-     newA(II,JJ,KK)=newAC(II,JJ+1,KK)
-     Temp(II,JJ,KK)=TempC(II,JJ+1,KK)
-     MeltFracDikeN1(II,JJ,KK)=MeltFracDikeN1C(II,JJ+1,KK)
-     MeltFracCrockN1(II,JJ,KK)=MeltFracCrockN1C(II,JJ+1,KK)
-     MeltFracDikeN2(II,JJ,KK)=MeltFracDikeN2C(II,JJ+1,KK)
-     MeltFracCrockN2(II,JJ,KK)=MeltFracCrockN2C(II,JJ+1,KK)
-     MeltFracDikeN3(II,JJ,KK)=MeltFracDikeN3C(II,JJ+1,KK)
-     MeltFracCrockN3(II,JJ,KK)=MeltFracCrockN3C(II,JJ+1,KK)
+ DO KK=1,BASE_Z
+  DO JJ=1,BASE_Y
+   SH_SRC(JJ)=JJ
+  END DO
+  DO JJ=2,BASE_Y-1
+   SH_SRC(JJ)=JJ+1
+  END DO
+  CALL shift_column(II,KK,SH_SRC)
  END DO
-END DO
 END DO
 END IF
 

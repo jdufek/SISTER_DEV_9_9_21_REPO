@@ -6,6 +6,7 @@ SUBROUTINE intrude_dikes_sills
 USE run
 USE utilities
 IMPLICIT NONE
+INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
@@ -285,23 +286,7 @@ END DO  !J
 
 !put in sills
 
-  DO KK=1,BASE_Z   !loop order KK, JJ, II: first index fastest (2026-12-15)
-    DO JJ=1,BASE_Y
-      DO II=1,BASE_X
-     MaterialSwitchC(II,JJ,KK)=MaterialSwitch(II,JJ,KK)
-     MaterialSwitchC_B(II,JJ,KK)=MaterialSwitch_B(II,JJ,KK)
-     oldAC(II,JJ,KK)=oldA(II,JJ,KK)
-     newAC(II,JJ,KK)=newA(II,JJ,KK)
-     TempC(II,JJ,KK)=Temp(II,JJ,KK)
-     MeltFracDikeN1C(II,JJ,KK)=MeltFracDikeN1(II,JJ,KK)
-     MeltFracCrockN1C(II,JJ,KK)=MeltFracCrockN1(II,JJ,KK)
-     MeltFracDikeN2C(II,JJ,KK)=MeltFracDikeN2(II,JJ,KK)
-     MeltFracCrockN2C(II,JJ,KK)=MeltFracCrockN2(II,JJ,KK)
-     MeltFracDikeN3C(II,JJ,KK)=MeltFracDikeN3(II,JJ,KK)
-     MeltFracCrockN3C(II,JJ,KK)=MeltFracCrockN3(II,JJ,KK)
-   END DO
-END DO
-END DO
+!(2026-12-18) no whole-domain copy here: each sill column is shifted by shift_column (shift.f90)
 
 !J=BASE_Y-randomL
 !!!CHECK1   J=randomL
@@ -355,24 +340,16 @@ DO KK=KSL1,KSL1+SILL_NZ-1
 DO II=ISL1,ISL1+SILL_NX-1
 IF (II>1) THEN
 IF (KK>1) THEN
- DO JJ=SILL_WIDTH+1,J+SILL_WIDTH
-     MaterialSwitch(II,JJ-SILL_WIDTH,KK)=MaterialSwitchC(II,JJ,KK)
-     MaterialSwitch_B(II,JJ-SILL_WIDTH,KK)=MaterialSwitchC_B(II,JJ,KK)
-   !oldA(II,JJ-1)=oldA(II,JJ)
-   newA(II,JJ-SILL_WIDTH,KK)=newAC(II,JJ,KK)
-oldA(II,JJ-SILL_WIDTH,KK)=oldAC(II,JJ,KK)   
-Temp(II,JJ-SILL_WIDTH,KK)=TempC(II,JJ,KK)   !was TempC(..)=TempC(..), which left Temp unshifted (2026-12-14)
-!Temp(II-1,J)=TempC(II,JJ)
-   MeltFracDikeN1(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN1C(II,JJ,KK)
-!The rest of the column state moves too (added 2026-12-14): the crustal melt fractions were left in place,
-!so shifted crust took the melt fractions of the cells that had been there
-   MeltFracDikeN2(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN2C(II,JJ,KK)
-   MeltFracDikeN3(II,JJ-SILL_WIDTH,KK)=MeltFracDikeN3C(II,JJ,KK)
-   MeltFracCrockN1(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN1C(II,JJ,KK)
-   MeltFracCrockN2(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN2C(II,JJ,KK)
-   MeltFracCrockN3(II,JJ-SILL_WIDTH,KK)=MeltFracCrockN3C(II,JJ,KK)
-   MAXTEMP(II,JJ-SILL_WIDTH,KK)=MAXTEMP(II,JJ,KK)   !JJ ascending, so the source is not yet overwritten
+!Push the column below the sill down by SILL_WIDTH cells (rows 1..J take rows 1+SILL_WIDTH..J+SILL_WIDTH;
+!the lowest SILL_WIDTH rows leave the domain). Done by shift_column (2026-12-18), which moves the same arrays
+!as the loop it replaces (MaterialSwitch(_B), oldA, newA, Temp, MAXTEMP, all six melt fractions).
+ DO JJ=1,BASE_Y
+  SH_SRC(JJ)=JJ
  END DO
+ DO JJ=1,J
+  SH_SRC(JJ)=JJ+SILL_WIDTH
+ END DO
+ CALL shift_column(II,KK,SH_SRC)
 
 
 
