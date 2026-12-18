@@ -17,7 +17,7 @@ IF (ZZ==1) THEN
 
 
 write(124323,*) 'I',int((START_WIDTH)/(WIDTH/BASE_X)),int((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/BASE_X))
-write(124323,*) 'J',int((HEIGHT-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((HEIGHT-START_DEPTH)/(HEIGHT/BASE_Y))
+write(124323,*) 'J',int((ZSURF-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((ZSURF-START_DEPTH)/(HEIGHT/BASE_Y))
 write(124323,*) 'K',int((START_WIDTHZ)/(WIDTHZ/BASE_Z)),int((START_WIDTHZ+INTRUSION_WIDTHZ)/(WIDTHZ/BASE_Z))
 write(124323,*) 'T:',INTRUSION_TEMPERATURE
 write(124323,*) 'MF:',(INTRUSION_TEMPERATURE-FreezeCrock11)/(MeltCrock11-FreezeCrock11)
@@ -27,7 +27,7 @@ IF (FLAG_TEMPCONT==1) THEN
 
 
 DO I=int((START_WIDTH)/(WIDTH/BASE_X)),int((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/BASE_X))
- DO J=int((HEIGHT-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((HEIGHT-START_DEPTH)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((ZSURF-START_DEPTH)/(HEIGHT/BASE_Y))
   DO K=int((START_WIDTHZ)/(WIDTHZ/BASE_Z)),int((START_WIDTHZ+INTRUSION_WIDTHZ)/(WIDTHZ/BASE_Z))
    oldA(I,J,K)=INTRUSION_TEMPERATURE
    Temp(I,J,K)=INTRUSION_TEMPERATURE
@@ -132,7 +132,7 @@ random_input=rand2
 Jsill=INTRUDE_J1+INT(ran2(random_input)*REAL(INTRUDE_J2-INTRUDE_J1+1))
 IF (Jsill>INTRUDE_J2) Jsill=INTRUDE_J2
 !the dike loops below end at J=BASE_Y-randomL; the sill goes at the next cell, Jsill
-randomL=BASE_Y+1-Jsill
+randomL=JSURF+1-Jsill
 !dike line: I(J)=basestart-(J-1)*lean/(BASE_Y-1); +0.5 so INT() returns Icen at Jsill
 basestart=REAL(Icen)+REAL(Jsill-1)*REAL(leanX)/REAL(BASE_Y-1)+0.5
 baseend=basestart+REAL(leanX)
@@ -164,12 +164,12 @@ basestartZ=basestartZ+1
 END IF
 
 random_input=rand2
-randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((HEIGHT-BASE_CRUST)/(int(HEIGHT)/BASE_Y))   
+randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((ZSURF-BASE_CRUST)/(int(HEIGHT)/BASE_Y))   
 
-DO WHILE (randomL>((int(HEIGHT)/(int(HEIGHT)/BASE_Y))-int(INJECT_HEIGHT/deltaY)))
+DO WHILE (randomL>((int(ZSURF)/(int(HEIGHT)/BASE_Y))-int(INJECT_HEIGHT/deltaY)))
  rand2=rand2-1
  random_input=rand2
- randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((HEIGHT-BASE_CRUST)/(int(HEIGHT)/BASE_Y))
+ randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((ZSURF-BASE_CRUST)/(int(HEIGHT)/BASE_Y))
 END DO
 
 END IF !FLAG_MUSH_INTRUSION placement
@@ -183,7 +183,7 @@ randomM=randomL
 
 !write(997,*) 2
 
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+15,(BASE_Y-randomL)
+DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+15,(JSURF-randomL)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  I=int(((REAL(J)-(Bterm))/Mterm))
@@ -198,7 +198,7 @@ DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+15,(BASE_Y-randomL)
 
 
 IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
+ randomM=JSURF-J
 ! write(8211,*) 2,randomM,randomL
 ! write(8211,*) MeltFracCrockN1(I,J,K)
  EXIT
@@ -206,7 +206,7 @@ END IF
 
 
 IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
+ randomM=JSURF-J
  !write(8211,*)3,randomM,randomL
  !write(8211,*) MeltFracDikeN1(I,J,K)
  EXIT
@@ -215,14 +215,14 @@ END IF
 
 END DO !J loop
 
-IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
+IF ((JSURF-randomM)<(JSURF-randomL)) THEN
   randomL=randomM
   !write(8211,*) 4
 END IF
 
 
 !write(10001,*)randomL
-DIKE_LENGTH=randomL-INT((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y))
+DIKE_LENGTH=randomL-INT((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 !write(10001,*)basestart,baseend,randomL,DIKE_LENGTH
 
 
@@ -231,9 +231,9 @@ INTRUSION=1
 
 
 IF (INTRUSION==1) THEN
-!write(10002,*)int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),randomL
+!write(10002,*)int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),randomL
 
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),BASE_Y-randomL !DUFEK4_19
+DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),JSURF-randomL !DUFEK4_19
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  
@@ -295,7 +295,7 @@ END DO  !J
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
 
-IF (J>int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))) THEN
+IF (J>int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))) THEN
 
 !Sill lengths (changed 2026-12-14): each horizontal length is drawn uniformly between DIKE_WIDTH and
 !SILL_LENGTH and rounded to whole cells (at least 1). The old rule, half-width int(ran2*SILL_P1) redrawn

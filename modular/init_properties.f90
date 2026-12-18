@@ -57,25 +57,25 @@ cp_melt_crock2=1100 !1000
 cp_solid_crock2=cp_metased
 
 
-DO J=1,int((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y))
+DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 rho(J)=rho_mantle   !upper mantle
 k0(J)=k_mantle
 cp0(J)=cp_dike
 END DO
 
-DO J=int((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y)),int((HEIGHT-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
+DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_amphibolite !lower crust, amphibolite.
 k0(J)=k_amphibolite
 cp0(J)=cp_amphibolite
 END DO
 
-DO J=int((HEIGHT-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)), int((HEIGHT-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
+DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)), int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_metased !metasedimentary layer (Fuis et al., 1984)
 k0(J)=k_metased
 cp0(J)=cp_metased
 END DO
 
-DO J=int((HEIGHT-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),BASE_Y
+DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),BASE_Y
 rho(J)=rho_sed     !unconsolidated sediments (Fuis et al., 1984)
 k0(J)=k_sed
 cp0(J)=cp_sed
@@ -106,9 +106,9 @@ PRESSURE(I,J,K)=0.0
 MELT_ZR(I,J,K)=0.0
 
 y=REAL(J)*deltaY
-term1=rho(J)*LL*LL*H0*exp(-1.*(HEIGHT-y)/LL)/k0(J)    !(16000.0**2)*2900.0*6.22e-10/k0(J)
-term2=qm*(HEIGHT-y)/k0(J)    !(16000.0**2)*2900.0*6.22e-10*exp(-1.*(60000.-REAL(J)*DELTAY)/16000.)/k0(J)
-term3=rho(J)*LL*H0*exp(-BASE_CRUST/LL)*(HEIGHT-y)/k0(J)    !(gradient+(2900.0*6.22e-10*16000.0))/k0(J)*(60000.-REAL(J)*DELTAY)
+term1=rho(J)*LL*LL*H0*exp(-1.*(ZSURF-y)/LL)/k0(J)    !(16000.0**2)*2900.0*6.22e-10/k0(J)
+term2=qm*(ZSURF-y)/k0(J)    !(16000.0**2)*2900.0*6.22e-10*exp(-1.*(60000.-REAL(J)*DELTAY)/16000.)/k0(J)
+term3=rho(J)*LL*H0*exp(-BASE_CRUST/LL)*(ZSURF-y)/k0(J)    !(gradient+(2900.0*6.22e-10*16000.0))/k0(J)*(60000.-REAL(J)*DELTAY)
 term4=rho(J)*LL*LL*H0/k0(J)
 
 
@@ -120,8 +120,8 @@ newA(I,J,K)=-term1-term2-term3+term4!-1.0*deltaY*gradient*REAL(J)+gradient*HEIGH
 
 MaterialSwitchReal(I,J,K)=1.0
 !Initial Porosity
-IF ((HEIGHT-y)>0.1) THEN
-POROSITY(I,J,K)=(3.557E-2)*((HEIGHT-y)/1000.)**(-1.067E0)
+IF ((ZSURF-y)>0.1) THEN
+POROSITY(I,J,K)=(3.557E-2)*((ZSURF-y)/1000.)**(-1.067E0)
 ELSE
 POROSITY(I,J,K)=.30
 END IF
@@ -192,7 +192,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=1,int((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y))
+ DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=2     ! mantle peridotite
   MaterialSwitch_B(I,J,K)=2
  END DO
@@ -201,7 +201,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y)),int((HEIGHT-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
    MaterialSwitch(I,J,K)=1     ! 
    MaterialSwitch_B(I,J,K)=1   ! 
  END DO
@@ -210,7 +210,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((HEIGHT-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)),int((HEIGHT-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=3
   MaterialSwitch_B(I,J,K)=3  ! 
  END DO
@@ -219,7 +219,7 @@ END DO
 
 DO I=1,BASE_X
 DO K=1,BASE_Z
- DO J=int((HEIGHT-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),int((HEIGHT-META_VOLCANICS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=4
   MaterialSwitch_B(I,J,K)=4  ! 
  END DO
@@ -228,7 +228,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((HEIGHT-META_VOLCANICS)/(HEIGHT/BASE_Y)),int((HEIGHT-NEO_VOLCANICS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=5
   MaterialSwitch_B(I,J,K)=5  ! 
  END DO
@@ -238,7 +238,7 @@ END DO
 
 DO I=1,BASE_X
 DO K=1,BASE_Z
- DO J=int((HEIGHT-NEO_VOLCANICS)/(HEIGHT/BASE_Y)),int((HEIGHT)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=6
   MaterialSwitch_B(I,J,K)=6  ! 
  END DO

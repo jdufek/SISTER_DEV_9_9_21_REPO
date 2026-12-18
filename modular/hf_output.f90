@@ -588,7 +588,7 @@ write(700071002) DENSITY_2D
 !write(70015) PRESSURECHANGE_2D
 !write(70016) MU_2D
 !write(70019) MELT_TIO2_2D
-deptha=INT((randomL+((HEIGHT-BASE_CRUST)/(HEIGHT/BASE_Y)))/2)+1-SILL_WIDTH
+deptha=INT((randomL+((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)))/2)+1-SILL_WIDTH
 depthb=randomL-INT(SILL_WIDTH/2)
 horiza=dikelocation !+PDIKE/2
 

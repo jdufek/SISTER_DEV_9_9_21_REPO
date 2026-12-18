@@ -50,7 +50,7 @@ DO K=1,BASE_Z
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((HEIGHT-BASE_CRUST)/deltaY)) THEN
+IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -281,6 +281,10 @@ END IF
 DO K=2,BASE_Z-1
 P_Z(K)=alphaZ(I,J,K)/(d_Z(K)-betaZ(I,J,K)*P_Z(K-1))
 Q_Z(K)=((betaZ(I,J,K)*(Q_Z(K-1))+Su(I,J,K)+ap0(I,J,K)*Temp(I,J,K))/(d_Z(K)-betaZ(I,J,K)*P_Z(K-1)))
+IF (MaterialSwitch(I,J,K)==AIR_MAT) THEN   ! air: fixed at AIR_TEMP (2026-12-18)
+ P_Z(K)=0.0
+ Q_Z(K)=AIR_TEMP
+END IF
 END DO
 
 !write(9812,*) ZZ,'Kloop'
@@ -310,7 +314,7 @@ DO K=2,BASE_Z-1
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((HEIGHT-BASE_CRUST)/deltaY)) THEN
+IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE

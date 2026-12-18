@@ -29,7 +29,7 @@ ERUPT_REMOVED_HEAT=0.0
 ERUPT_MELT_ENTHALPY=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),BASE_Y-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
+ DO J=JSURF+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),JSURF-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
 
@@ -53,7 +53,7 @@ Delta_Temp_Counter=0.0
 Temp_Erupt_Avg=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=BASE_Y+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),BASE_Y
+ DO J=JSURF+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),JSURF
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
 
@@ -65,7 +65,7 @@ IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -111,7 +111,7 @@ IF (MaterialSwitch(I,J,K)==11 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -164,7 +164,7 @@ END IF
 !Same treatment as the sill cells, with the residual temperature from the cell's own melting line.
 IF ((MaterialSwitch(I,J,K)==1 .or. (MaterialSwitch(I,J,K)>=3 .and. MaterialSwitch(I,J,K)<=6)) .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
  IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -365,10 +365,10 @@ basestartZ=basestartZ+1
 END IF
 
 random_input=rand2
-     randomL=INT((HEIGHT-(10000.0*ran2(random_input)))/DY)
+     randomL=INT((ZSURF-(10000.0*ran2(random_input)))/DY)
 
 
-DIKE_LENGTH=randomL-INT((HEIGHT-50000.)/(HEIGHT/BASE_Y))
+DIKE_LENGTH=randomL-INT((ZSURF-50000.)/(HEIGHT/BASE_Y))
 write(99987,*) DIKE_LENGTH
 
 
@@ -382,7 +382,7 @@ write(99987,*) DIKE_LENGTH
 randomL=0  !CHanged 9_8_23
 randomM=randomL
 
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+200,(BASE_Y-randomL)
+DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+200,(JSURF-randomL)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  I=int(((REAL(J)-(Bterm))/Mterm))
@@ -394,7 +394,7 @@ BtermZ=1.0-((BASE_Z-1.0)/(basestartZ-baseendZ))*basestartZ
 
 
 IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
+ randomM=JSURF-J
  !write(8211,*) 2,randomM,randomL
  !write(8211,*) MeltFracCrockN1(I,J,K)
  EXIT
@@ -402,7 +402,7 @@ END IF
 
 
 IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
- randomM=BASE_Y-J
+ randomM=JSURF-J
  !write(8211,*)3,randomM,randomL
  !write(8211,*) MeltFracDikeN1(I,J,K)
  EXIT
@@ -411,7 +411,7 @@ END IF
 
 END DO !J
 
-IF ((BASE_Y-randomM)<(BASE_Y-randomL)) THEN
+IF ((JSURF-randomM)<(JSURF-randomL)) THEN
   randomL=randomM
  ! write(8211,*) 4
 END IF
@@ -422,7 +422,7 @@ END IF
 
 randomL=0 !Modified 9_8_23
 
-DO J=int((HEIGHT-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+1,(BASE_Y-randomL)
+DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+1,(JSURF-randomL)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  I=int(((REAL(J)-(Bterm))/Mterm))
@@ -437,7 +437,7 @@ END DO
 
 
 
-J=BASE_Y-1 ! To keep just below the boundary! -Random_l  !modified this for all to surface...check
+J=JSURF-1 ! To keep just below the boundary! -Random_l  !modified this for all to surface...check
 write(99987,*) 3
 write(99987,*) BASE_Y
 

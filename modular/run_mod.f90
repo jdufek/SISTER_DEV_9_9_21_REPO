@@ -218,6 +218,13 @@ INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 !  GEOTHERM   0: starting geotherm from the layer-wise formula in init_properties (original; jumps at layer
 !                boundaries, capped at 900 C); 1: continuous steady state of the solver (boundaries.f90, init_geotherm)
 INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0,GEOTHERM=0
+! Air layer (added 2026-12-18; air.f90). Optional INPUT lines AIR_THICKNESS (m) and AIR_TEMPERATURE (C) after
+! GEOTHERM. The top NAIR=NINT(AIR_THICKNESS/dy) rows are air (material AIR_MAT), held at AIR_TEMP in all three
+! sweeps. ZSURF is the height of the ground surface above the bottom (m) and JSURF the top rock row; every depth
+! in the model is measured from ZSURF. With no air, ZSURF=HEIGHT and JSURF=BASE_Y (the original top row).
+INTEGER,PARAMETER::AIR_MAT=20
+INTEGER::NAIR=0,JSURF
+DOUBLE PRECISION::AIR_THICKNESS=0.0,AIR_TEMP=0.0,ZSURF
 DOUBLE PRECISION::BOTTOM_FLUX=0.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: TB_BOT,TB_XLO,TB_XHI,TB_ZLO,TB_ZHI
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: HRAD

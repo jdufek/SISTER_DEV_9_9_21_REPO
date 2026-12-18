@@ -46,7 +46,7 @@ DO J=1,BASE_Y
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((HEIGHT-BASE_CRUST)/deltaY)) THEN
+IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -284,9 +284,14 @@ DO J=2,BASE_Y-1
 ! coefficients alpha/beta (k*dx*dz/dy); it used alphaX/betaX (k*dy*dz/dx, the x ones), the same only when dx = dy
 P_Y(J)=alpha(I,J,K)/(d_Y(J)-beta(I,J,K)*P_Y(J-1))
 Q_Y(J)=((beta(I,J,K)*(Q_Y(J-1))+Su(I,J,K)+ap0(I,J,K)*Temp(I,J,K))/(d_Y(J)-beta(I,J,K)*P_Y(J-1)))
+IF (MaterialSwitch(I,J,K)==AIR_MAT) THEN   ! air: fixed at AIR_TEMP (2026-12-18)
+ P_Y(J)=0.0
+ Q_Y(J)=AIR_TEMP
+END IF
 END DO
 
 Q_Y(BASE_Y)=0.0!E(I) !MARK
+IF (NAIR>0) Q_Y(BASE_Y)=AIR_TEMP   ! top row is air (2026-12-18)
 newA(I,BASE_Y,K)=Q_Y(BASE_Y)
 
 
@@ -305,7 +310,7 @@ DO J=2,BASE_Y-1
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((HEIGHT-BASE_CRUST)/deltaY)) THEN
+IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE

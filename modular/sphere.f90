@@ -51,7 +51,7 @@ IF (SPHERE_EVERY<1) SPHERE_EVERY=1
 
 SPHERE_I=BASE_X/2
 SPHERE_K=BASE_Z/2
-SPHERE_J=NINT((HEIGHT-SPHERE_DEPTH)/deltaY+0.5)
+SPHERE_J=NINT((ZSURF-SPHERE_DEPTH)/deltaY+0.5)
 
 sp_r2=SPHERE_RADIUS**2
 IF (SPHERE_RADIUS<=0.0) sp_r2=-1.0   ! (2026-12-18) radius <= 0: no sphere cells (a run with no intrusions)
@@ -77,7 +77,7 @@ END DO
 
 OPEN(UNIT=987656,FILE='SPHERE_INFO')
 write(987656,'(A,3I6)') 'center cell I J K',SPHERE_I,SPHERE_J,SPHERE_K
-write(987656,'(A,3F12.1)') 'center x, depth, z (m)',(REAL(SPHERE_I)-0.5)*deltaX,HEIGHT-(REAL(SPHERE_J)-0.5)*deltaY, &
+write(987656,'(A,3F12.1)') 'center x, depth, z (m)',(REAL(SPHERE_I)-0.5)*deltaX,ZSURF-(REAL(SPHERE_J)-0.5)*deltaY, &
      (REAL(SPHERE_K)-0.5)*deltaZ
 write(987656,'(A,F12.1)') 'radius asked (m)',SPHERE_RADIUS
 write(987656,'(A,I10)') 'sphere cells',sp_ncell
@@ -100,7 +100,7 @@ INTEGER::sp_i,sp_j,sp_k,sp_jmantle
 DOUBLE PRECISION::sp_vmagma,sp_vhost,sp_dv
 
 sp_dv=deltaX*deltaY*deltaZ
-sp_jmantle=INT((HEIGHT-BASE_CRUST)/deltaY)
+sp_jmantle=INT((ZSURF-BASE_CRUST)/deltaY)
 sp_vmagma=0.0
 sp_vhost=0.0
 DO sp_k=1,BASE_Z

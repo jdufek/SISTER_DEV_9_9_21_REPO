@@ -167,6 +167,16 @@ IF (opt_ios/=0) RADIOGENIC=0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) GEOTHERM
 IF (opt_ios/=0) GEOTHERM=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) AIR_THICKNESS
+IF (opt_ios/=0) AIR_THICKNESS=0.0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) AIR_TEMP
+IF (opt_ios/=0) AIR_TEMP=0.0
+! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
+NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
+JSURF=BASE_Y-NAIR
+ZSURF=HEIGHT-REAL(NAIR)*(HEIGHT/REAL(BASE_Y))
 
 
 

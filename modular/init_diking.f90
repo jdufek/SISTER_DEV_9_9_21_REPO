@@ -44,7 +44,7 @@ K=BASE_Z/2
 !write(4234777,*) 'ZZ=0'
 !write(4234777,*) 'J TEMP DENSITY POROSITY'
 DO J=1,BASE_Y
-write(4234777,801) HEIGHT-REAL(J)*deltaY,newA(I,J,K),density(I,J,K),POROSITY(I,J,K)
+write(4234777,801) ZSURF-REAL(J)*deltaY,newA(I,J,K),density(I,J,K),POROSITY(I,J,K)
 
 END DO
 

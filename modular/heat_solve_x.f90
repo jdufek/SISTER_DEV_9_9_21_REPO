@@ -17,7 +17,7 @@ DO K=2,BASE_Z-1
 !--------------------------Kloop
 
   
-  IF (J>INT((HEIGHT-BASE_CRUST)/deltaY)) Then  
+  IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) Then  
   MeltDike=MeltDikeC
   FreezeDike=FreezeDikeC
   ELSE
@@ -261,6 +261,10 @@ DO I=2,BASE_X-1
 ! coefficients alphaX/betaX (k*dy*dz/dx); it used alpha/beta (k*dx*dz/dy, the y ones), the same only when dx = dy
 P_X(I)=alphaX(I,J,K)/(d_X(I)-betaX(I,J,K)*P_X(I-1))
 Q_X(I)=((betaX(I,J,K)*(Q_X(I-1))+Su(I,J,K)+ap0(I,J,K)*oldA(I,J,K))/(d_X(I)-betaX(I,J,K)*P_X(I-1)))
+IF (MaterialSwitch(I,J,K)==AIR_MAT) THEN   ! air: fixed at AIR_TEMP (2026-12-18)
+ P_X(I)=0.0
+ Q_X(I)=AIR_TEMP
+END IF
 END DO
 
 !write(9812,*) ZZ,'Iloop'

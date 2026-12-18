@@ -57,7 +57,8 @@ END DO
 ! radiogenic heat production (W/m3) with the depth convention of the starting geotherm (y=J*deltaY)
 DO bJ=1,BASE_Y
  by=REAL(bJ)*deltaY
- HRAD(bJ)=rho(bJ)*H0*exp(-1.*(HEIGHT-by)/LL)
+ HRAD(bJ)=rho(bJ)*H0*exp(-1.*(ZSURF-by)/LL)
+ IF (bJ>JSURF) HRAD(bJ)=0.0   ! no heat production in air (2026-12-18)
 END DO
 
 OPEN(987660,FILE='BOUNDARY_INFO')
@@ -120,11 +121,18 @@ DO gJ=1,BASE_Y
  ELSE
   gcond(gJ)=k_solid_crock
  END IF
- gheat(gJ)=rho(gJ)*H0*exp(-1.*(HEIGHT-REAL(gJ)*deltaY)/LL)
+ gheat(gJ)=rho(gJ)*H0*exp(-1.*(ZSURF-REAL(gJ)*deltaY)/LL)
+ IF (gJ>JSURF) gheat(gJ)=0.0
 END DO
-gtemp(BASE_Y)=0.0
-gtemp(BASE_Y-1)=-qs*deltaY/gcond(BASE_Y-1)
-DO gJ=BASE_Y-1,2,-1
+IF (NAIR==0) THEN
+ gtemp(BASE_Y)=0.0
+ gtemp(BASE_Y-1)=-qs*deltaY/gcond(BASE_Y-1)
+ELSE
+!(2026-12-18) with air, the first air row (JSURF+1) plays the part of the fixed top row; air rows stay at AIR_TEMP
+ gtemp(JSURF+1:BASE_Y)=AIR_TEMP
+ gtemp(JSURF)=AIR_TEMP-qs*deltaY/gcond(JSURF)
+END IF
+DO gJ=MIN(JSURF,BASE_Y-1),2,-1
  gtemp(gJ-1)=2.0*gtemp(gJ)-gtemp(gJ+1)-gheat(gJ)*deltaY**2/gcond(gJ)
 END DO
 DO gK=1,BASE_Z
@@ -143,7 +151,7 @@ END DO
 OPEN(987661,FILE='GEOTHERM_START')
 WRITE(987661,'(A)') 'J  depth(m)  T(C)  k(W/m/K)  H(W/m3)   (GEOTHERM=1, continuous steady state)'
 DO gJ=BASE_Y,1,-1
- WRITE(987661,'(I5,F12.1,F10.3,F7.2,ES12.4)') gJ,HEIGHT-(REAL(gJ)-0.5)*deltaY,gtemp(gJ),gcond(gJ),gheat(gJ)
+ WRITE(987661,'(I5,F12.1,F10.3,F7.2,ES12.4)') gJ,ZSURF-(REAL(gJ)-0.5)*deltaY,gtemp(gJ),gcond(gJ),gheat(gJ)
 END DO
 CLOSE(987661)
 DEALLOCATE(gtemp,gcond,gheat)

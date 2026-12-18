@@ -148,7 +148,7 @@ END IF
 
 IF (TotalCount>1) THEN
 JAVG=DepthVar/TotalCount
-DEPTHAVG=(REAL(BASE_Y-JAVG))*DY
+DEPTHAVG=(REAL(JSURF-JAVG))*DY
 ELSE
 DEPTHAVG=0.0
 END IF
@@ -181,7 +181,7 @@ write(311005,300) TotalEruptMelt5*deltaX*deltaY*deltaZ
 write(311006,300) TotalEruptMelt6*deltaX*deltaY*deltaZ
 write(311011,300) TotalEruptMelt11*deltaX*deltaY*deltaZ
 
-write(400001,300) kcond(BASE_X/2,BASE_Y,BASE_Z/2)*(newA(BASE_X/2,BASE_Y-3,BASE_Z/2)-newA(BASE_X/2,BASE_Y-2,BASE_Z/2))/DeltaY
+write(400001,300) kcond(BASE_X/2,JSURF,BASE_Z/2)*(newA(BASE_X/2,JSURF-3,BASE_Z/2)-newA(BASE_X/2,JSURF-2,BASE_Z/2))/DeltaY
 
 !write(506,*) AreaInterface
 
