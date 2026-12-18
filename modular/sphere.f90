@@ -54,6 +54,7 @@ SPHERE_K=BASE_Z/2
 SPHERE_J=NINT((HEIGHT-SPHERE_DEPTH)/deltaY+0.5)
 
 sp_r2=SPHERE_RADIUS**2
+IF (SPHERE_RADIUS<=0.0) sp_r2=-1.0   ! (2026-12-18) radius <= 0: no sphere cells (a run with no intrusions)
 sp_ncell=0
 DO K=1,BASE_Z
  DO J=1,BASE_Y

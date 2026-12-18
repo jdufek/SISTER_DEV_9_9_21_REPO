@@ -5,6 +5,7 @@
 SUBROUTINE read_input
 USE run
 IMPLICIT NONE
+INTEGER::opt_ios   ! (2026-12-18) status of the optional boundary lines
 OPEN(400001,FILE='HEAT_FLOW')
 
 REWIND(1000)
@@ -148,6 +149,21 @@ READ(1000,200) HF_END
 !HF_END
 READ(1000,400) DUMMY_CHAR
 READ(1000,200) HF_FREQUENCY
+
+! (2026-12-18) Optional boundary settings, each a label line then a value (see run_mod.f90).
+! Older INPUT files end above and keep the original boundaries.
+READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_BC
+IF (opt_ios/=0) BOTTOM_BC=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_FLUX
+IF (opt_ios/=0) BOTTOM_FLUX=0.0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SIDE_BC
+IF (opt_ios/=0) SIDE_BC=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) RADIOGENIC
+IF (opt_ios/=0) RADIOGENIC=0
 
 
 

@@ -244,8 +244,17 @@ END DO
 
 !write(3,*) Sp(50,50)
 
+! radiogenic heat (2026-12-18, RADIOGENIC=1): the starting geotherm's heat production, added in this sweep only
+IF (RADIOGENIC==1) THEN
 DO J=2,BASE_Y-1
- d_Y(J)=ap0(I,J,K)+alphaX(I,J,K)+betaX(I,J,K)-Sp(I,J,K)
+ Su(I,J,K)=Su(I,J,K)+HRAD(J)*deltaX*deltaY*deltaZ
+END DO
+END IF
+
+DO J=2,BASE_Y-1
+! x/y fix (2026-12-13, ported 2026-12-18 from conduction-validation ccd29b0): the y sweep uses the y-face
+! coefficients alpha/beta (k*dx*dz/dy); it used alphaX/betaX (k*dy*dz/dx, the x ones), the same only when dx = dy
+ d_Y(J)=ap0(I,J,K)+alpha(I,J,K)+beta(I,J,K)-Sp(I,J,K)
 END DO
 d_Y(1)=1.
 d_Y(BASE_Y)=1.
@@ -258,6 +267,12 @@ d_Y(BASE_Y)=1.
 P_Y(1)=0.0
 !Q(1)=oldA(I,1)+oldA(I,2)
 Q_Y(1)=1000.0 !bottom_mark  !MARK1  W(I)
+! bottom options (2026-12-18): 1 starting temperature; 2 fixed heat flux, cell 1 = cell 2 + q*dy/k (TB_BOT)
+IF (BOTTOM_BC==1) Q_Y(1)=TB_BOT(I,K)
+IF (BOTTOM_BC==2) THEN
+ P_Y(1)=1.0
+ Q_Y(1)=TB_BOT(I,K)
+END IF
 
 
 !P(1)=(1.0/((aP0(1,1))+alpha(1,1)))*alpha(1,1)
@@ -265,8 +280,10 @@ Q_Y(1)=1000.0 !bottom_mark  !MARK1  W(I)
 
 
 DO J=2,BASE_Y-1
-P_Y(J)=alphaX(I,J,K)/(d_Y(J)-betaX(I,J,K)*P_Y(J-1))
-Q_Y(J)=((betaX(I,J,K)*(Q_Y(J-1))+Su(I,J,K)+ap0(I,J,K)*Temp(I,J,K))/(d_Y(J)-betaX(I,J,K)*P_Y(J-1)))
+! x/y fix (2026-12-13, ported 2026-12-18 from conduction-validation ccd29b0): the y sweep uses the y-face
+! coefficients alpha/beta (k*dx*dz/dy); it used alphaX/betaX (k*dy*dz/dx, the x ones), the same only when dx = dy
+P_Y(J)=alpha(I,J,K)/(d_Y(J)-beta(I,J,K)*P_Y(J-1))
+Q_Y(J)=((beta(I,J,K)*(Q_Y(J-1))+Su(I,J,K)+ap0(I,J,K)*Temp(I,J,K))/(d_Y(J)-beta(I,J,K)*P_Y(J-1)))
 END DO
 
 Q_Y(BASE_Y)=0.0!E(I) !MARK

@@ -208,4 +208,15 @@ INTEGER,PARAMETER::MUSH_SILL_MATERIAL=2
 LOGICAL::SPHERE=.FALSE.
 DOUBLE PRECISION::SPHERE_RADIUS,SPHERE_DEPTH
 INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
+! Boundary options (boundaries.f90), added 2026-12-18. Read from optional lines at the end of INPUT;
+! an INPUT without them keeps the original boundaries (all 0).
+!  BOTTOM_BC  0: bottom row fixed at 1000 C (original); 1: fixed at its starting (geotherm) temperature;
+!             2: fixed heat flux BOTTOM_FLUX (W/m2) into the base; BOTTOM_FLUX<=0 uses the starting geotherm's flux
+!  SIDE_BC    0: side value of each row = average temperature of the row, every step (original);
+!             1: each side cell fixed at its starting temperature; 2: zero flux (insulating)
+!  RADIOGENIC 0: no heat source in the solver (original); 1: the crustal heat production of the starting geotherm
+INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0
+DOUBLE PRECISION::BOTTOM_FLUX=0.0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: TB_BOT,TB_XLO,TB_XHI,TB_ZLO,TB_ZHI
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: HRAD
 END MODULE run

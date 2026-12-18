@@ -227,7 +227,9 @@ END DO
 !write(3,*) Sp(50,50)
 
 DO I=2,BASE_X-1
- d_X(I)=ap0(I,J,K)+alpha(I,J,K)+beta(I,J,K)-Sp(I,J,K)
+! x/y fix (2026-12-13, ported 2026-12-18 from conduction-validation ccd29b0): the x sweep uses the x-face
+! coefficients alphaX/betaX (k*dy*dz/dx); it used alpha/beta (k*dx*dz/dy, the y ones), the same only when dx = dy
+ d_X(I)=ap0(I,J,K)+alphaX(I,J,K)+betaX(I,J,K)-Sp(I,J,K)
 END DO
 d_X(1)=1.
 d_X(BASE_X)=1.
@@ -239,6 +241,12 @@ d_X(BASE_X)=1.
 
 P_X(1)=0.0!(1.0/((aP0(1,1))+alpha(1,1)))*alpha(1,1)
 Q_X(1)=E(J)!aP0(1,1)*(1.0/((aP0(1,1))+alpha(1,1)))*E(J)!oldA(1,J)
+! side options (2026-12-18): 1 starting temperature, 2 zero flux (cell 1 = cell 2)
+IF (SIDE_BC==1) Q_X(1)=TB_XLO(J,K)
+IF (SIDE_BC==2) THEN
+ P_X(1)=1.0
+ Q_X(1)=0.0
+END IF
 
 !difference in P1Q1
 
@@ -249,8 +257,10 @@ Q_X(1)=E(J)!aP0(1,1)*(1.0/((aP0(1,1))+alpha(1,1)))*E(J)!oldA(1,J)
 
 
 DO I=2,BASE_X-1
-P_X(I)=alpha(I,J,K)/(d_X(I)-beta(I,J,K)*P_X(I-1))
-Q_X(I)=((beta(I,J,K)*(Q_X(I-1))+Su(I,J,K)+ap0(I,J,K)*oldA(I,J,K))/(d_X(I)-beta(I,J,K)*P_X(I-1)))
+! x/y fix (2026-12-13, ported 2026-12-18 from conduction-validation ccd29b0): the x sweep uses the x-face
+! coefficients alphaX/betaX (k*dy*dz/dx); it used alpha/beta (k*dx*dz/dy, the y ones), the same only when dx = dy
+P_X(I)=alphaX(I,J,K)/(d_X(I)-betaX(I,J,K)*P_X(I-1))
+Q_X(I)=((betaX(I,J,K)*(Q_X(I-1))+Su(I,J,K)+ap0(I,J,K)*oldA(I,J,K))/(d_X(I)-betaX(I,J,K)*P_X(I-1)))
 END DO
 
 !write(9812,*) ZZ,'Iloop'
@@ -263,6 +273,9 @@ END DO
 !Difference in base terms
 
 newA(BASE_X,J,K)=W(J)!(alpha(1,1)*Q_X(BASE_X-1)+oldA(BASE_X,J)*ap0(BASE_X,J))/(ap0(BASE_X,J)+alpha(1,1)-alpha(1,1)*P_X(BASE_X-1))
+! side options (2026-12-18): 1 starting temperature, 2 zero flux (cell BASE_X = cell BASE_X-1)
+IF (SIDE_BC==1) newA(BASE_X,J,K)=TB_XHI(J,K)
+IF (SIDE_BC==2) newA(BASE_X,J,K)=Q_X(BASE_X-1)/(1.0-P_X(BASE_X-1))
 
 
 DO I=BASE_X-1,1,-1

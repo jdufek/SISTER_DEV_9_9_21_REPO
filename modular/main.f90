@@ -25,6 +25,7 @@ CALL init_properties
 CALL init_melt_fraction
 CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (2026-12-18)
 CALL init_coefficients
+CALL init_boundaries     ! boundary options (2026-12-18); the original boundaries unless INPUT sets them
 CALL init_diking
 
 !---------------------------- time steps -----------------------------------!
@@ -40,6 +41,7 @@ DO ZZ=1,TIMESTEPS
   CALL heat_solve_x
   CALL heat_solve_y
   CALL heat_solve_z
+  CALL set_edges          ! edge cells with SIDE_BC>0 (2026-12-18)
   CALL update_properties
   CALL write_output
   CALL melt_statistics

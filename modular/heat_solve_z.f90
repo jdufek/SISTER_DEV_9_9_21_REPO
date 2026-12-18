@@ -267,6 +267,12 @@ d_Z(BASE_Z)=1.
 P_Z(1)=0.0
 !Q(1)=oldA(I,1)+oldA(I,2)
 Q_Z(1)=E(J) !bottom_mark  !MARK1  W(I)
+! side options (2026-12-18): 1 starting temperature, 2 zero flux (cell 1 = cell 2)
+IF (SIDE_BC==1) Q_Z(1)=TB_ZLO(I,J)
+IF (SIDE_BC==2) THEN
+ P_Z(1)=1.0
+ Q_Z(1)=0.0
+END IF
 
 
 !P(1)=(1.0/((aP0(1,1))+alpha(1,1)))*alpha(1,1)
@@ -284,6 +290,9 @@ END DO
 
 !Q_Z(BASE_Z)=W(J)!E(I) !MARK
 newA(I,J,BASE_Z)=W(J) !Q_Y(BASE_Z)
+! side options (2026-12-18): 1 starting temperature, 2 zero flux (cell BASE_Z = cell BASE_Z-1)
+IF (SIDE_BC==1) newA(I,J,BASE_Z)=TB_ZHI(I,J)
+IF (SIDE_BC==2) newA(I,J,BASE_Z)=Q_Z(BASE_Z-1)/(1.0-P_Z(BASE_Z-1))
 
 
 DO K=BASE_Z-1,1,-1
