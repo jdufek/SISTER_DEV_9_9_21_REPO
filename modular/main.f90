@@ -22,6 +22,7 @@ CALL allocate_arrays
 CALL open_output_files
 CALL set_material_constants
 CALL init_properties
+CALL init_geotherm       ! GEOTHERM=1: continuous steady starting geotherm (2026-12-18)
 CALL init_melt_fraction
 CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (2026-12-18)
 CALL init_coefficients

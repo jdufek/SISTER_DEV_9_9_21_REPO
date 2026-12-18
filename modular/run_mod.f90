@@ -215,7 +215,9 @@ INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 !  SIDE_BC    0: side value of each row = average temperature of the row, every step (original);
 !             1: each side cell fixed at its starting temperature; 2: zero flux (insulating)
 !  RADIOGENIC 0: no heat source in the solver (original); 1: the crustal heat production of the starting geotherm
-INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0
+!  GEOTHERM   0: starting geotherm from the layer-wise formula in init_properties (original; jumps at layer
+!                boundaries, capped at 900 C); 1: continuous steady state of the solver (boundaries.f90, init_geotherm)
+INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0,GEOTHERM=0
 DOUBLE PRECISION::BOTTOM_FLUX=0.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: TB_BOT,TB_XLO,TB_XHI,TB_ZLO,TB_ZHI
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: HRAD

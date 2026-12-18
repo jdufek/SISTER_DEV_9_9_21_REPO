@@ -164,6 +164,9 @@ IF (opt_ios/=0) SIDE_BC=0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) RADIOGENIC
 IF (opt_ios/=0) RADIOGENIC=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) GEOTHERM
+IF (opt_ios/=0) GEOTHERM=0
 
 
 

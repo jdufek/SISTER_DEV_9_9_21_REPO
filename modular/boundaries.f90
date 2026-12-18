@@ -15,9 +15,10 @@ IMPLICIT NONE
 INTEGER::bI,bJ,bK
 DOUBLE PRECISION::by
 
-IF (BOTTOM_BC<0 .OR. BOTTOM_BC>2 .OR. SIDE_BC<0 .OR. SIDE_BC>2 .OR. RADIOGENIC<0 .OR. RADIOGENIC>1) THEN
- WRITE(*,*) 'init_boundaries: BOTTOM_BC must be 0-2, SIDE_BC 0-2, RADIOGENIC 0-1; INPUT has', &
-   BOTTOM_BC,SIDE_BC,RADIOGENIC
+IF (BOTTOM_BC<0 .OR. BOTTOM_BC>2 .OR. SIDE_BC<0 .OR. SIDE_BC>2 .OR. RADIOGENIC<0 .OR. RADIOGENIC>1 &
+    .OR. GEOTHERM<0 .OR. GEOTHERM>1) THEN
+ WRITE(*,*) 'init_boundaries: BOTTOM_BC must be 0-2, SIDE_BC 0-2, RADIOGENIC 0-1, GEOTHERM 0-1; INPUT has', &
+   BOTTOM_BC,SIDE_BC,RADIOGENIC,GEOTHERM
  STOP 1
 END IF
 
@@ -66,6 +67,9 @@ IF (BOTTOM_BC==2) WRITE(987660,'(A,F12.6,A)') 'bottom heat flux ', &
 WRITE(987660,'(A,F10.3)') 'bottom temperature at start (center) ',Temp(BASE_X/2,1,BASE_Z/2)
 WRITE(987660,'(A,I2,A)') 'SIDE_BC ',SIDE_BC,'  (0 row average, 1 starting temperature, 2 zero flux)'
 WRITE(987660,'(A,I2,A,ES12.4,A)') 'RADIOGENIC ',RADIOGENIC,'  (surface heat production ',HRAD(BASE_Y),' W/m3)'
+WRITE(987660,'(A,I2,A)') 'GEOTHERM ',GEOTHERM,'  (0 layer-wise formula, 1 continuous steady state)'
+WRITE(987660,'(A,F10.3,A,F10.3)') 'starting T at mid-depth row and bottom (center) ', &
+   Temp(BASE_X/2,BASE_Y/2,BASE_Z/2),'  ',Temp(BASE_X/2,1,BASE_Z/2)
 CLOSE(987660)
 END SUBROUTINE init_boundaries
 
@@ -86,3 +90,61 @@ DO bJ=1,BASE_Y
  Temp(BASE_X,bJ,BASE_Z)=newA(BASE_X,bJ,BASE_Z)
 END DO
 END SUBROUTINE set_edges
+
+
+!----------------------------------------------------------------------------!
+! init_geotherm (2026-12-18): GEOTHERM=1 replaces the starting geotherm of
+!   init_properties by the steady state of the solver, so that a run with no
+!   intrusions, RADIOGENIC=1 and BOTTOM_BC=1 keeps it exactly:
+!     k_J*(T(J+1)-2T(J)+T(J-1))/dy**2 + H_J = 0,  T(BASE_Y)=0,
+!   with the surface heat flow -qs (init_properties, 65 mW/m2) leaving the
+!   top cell, H_J the same heat production as HRAD (rho(J)*H0*exp(-depth/LL),
+!   y=J*deltaY) and k_J the solid conductivity init_coefficients gives the
+!   material of row J (k_solid_crock2 for material 3; k_solid_basalt for 2 and
+!   5; k_solid_crock otherwise). Continuous across layers; no 900 C cap.
+!   Called after init_properties, before the melt fractions are set.
+!----------------------------------------------------------------------------!
+SUBROUTINE init_geotherm
+USE run
+IMPLICIT NONE
+INTEGER::gI,gJ,gK,gM
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: gtemp,gcond,gheat
+IF (GEOTHERM/=1) RETURN
+ALLOCATE(gtemp(BASE_Y),gcond(BASE_Y),gheat(BASE_Y))
+DO gJ=1,BASE_Y
+ gM=MaterialSwitch(BASE_X/2,gJ,BASE_Z/2)
+ IF (gM==3) THEN
+  gcond(gJ)=k_solid_crock2
+ ELSE IF (gM==2 .OR. gM==5) THEN
+  gcond(gJ)=k_solid_basalt
+ ELSE
+  gcond(gJ)=k_solid_crock
+ END IF
+ gheat(gJ)=rho(gJ)*H0*exp(-1.*(HEIGHT-REAL(gJ)*deltaY)/LL)
+END DO
+gtemp(BASE_Y)=0.0
+gtemp(BASE_Y-1)=-qs*deltaY/gcond(BASE_Y-1)
+DO gJ=BASE_Y-1,2,-1
+ gtemp(gJ-1)=2.0*gtemp(gJ)-gtemp(gJ+1)-gheat(gJ)*deltaY**2/gcond(gJ)
+END DO
+DO gK=1,BASE_Z
+ DO gJ=1,BASE_Y
+  DO gI=1,BASE_X
+   oldA(gI,gJ,gK)=gtemp(gJ)
+   Temp(gI,gJ,gK)=gtemp(gJ)
+   newA(gI,gJ,gK)=gtemp(gJ)
+  END DO
+ END DO
+END DO
+DO gJ=1,BASE_Y
+ W(gJ)=gtemp(gJ)
+ E(gJ)=gtemp(gJ)
+END DO
+OPEN(987661,FILE='GEOTHERM_START')
+WRITE(987661,'(A)') 'J  depth(m)  T(C)  k(W/m/K)  H(W/m3)   (GEOTHERM=1, continuous steady state)'
+DO gJ=BASE_Y,1,-1
+ WRITE(987661,'(I5,F12.1,F10.3,F7.2,ES12.4)') gJ,HEIGHT-(REAL(gJ)-0.5)*deltaY,gtemp(gJ),gcond(gJ),gheat(gJ)
+END DO
+CLOSE(987661)
+DEALLOCATE(gtemp,gcond,gheat)
+END SUBROUTINE init_geotherm
