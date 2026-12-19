@@ -4,7 +4,9 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE heat_solve_z
 USE run
+USE melt_curve, ONLY: mc_has,mc_source,mc_update   ! table melting curves (2026-12-19)
 IMPLICIT NONE
+DOUBLE PRECISION::HS_PK,HS_COEF   ! cell pressure (kbar), density*volume/dt (2026-12-19)
 JUNK=.TRUE.
 IF (JUNK) THEN
 
@@ -13,7 +15,7 @@ IF (JUNK) THEN
 !the coefficients and oldA), so they are shared among threads; results do not depend on the
 !number of threads. Scalars and the 1-D work arrays set per line are private.
 !$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
-!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Z,Q_Z,d_Z)
+!$OMP PRIVATE(HS_PK,HS_COEF,I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Z,Q_Z,d_Z)
 DO I=2,BASE_X-1
 !----------I loop
 
@@ -47,6 +49,22 @@ END IF
 !DO WHILE (MeltDifference>.00001)
 
 DO K=1,BASE_Z
+!(2026-12-19) MELT_LINEAR=0: latent heat from the table melting curve of the material at the cell's pressure
+!(melt_curve.f90); MELT_LINEAR=1: the per-material linear blocks below
+IF (MELT_LINEAR==0) THEN
+ IF (mc_has(MaterialSwitch(I,J,K))) THEN
+  HS_PK=LITHO_P(I,J,K)/1.0e8   ! Pa to kbar
+  HS_COEF=density(I,J,K)*deltaX*deltaY*deltaZ/deltaTime
+  IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+   CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracDikeN1(I,J,K),MeltFracDikeN2(I,J,K), &
+        LatentDike*HS_COEF,Su(I,J,K),Sp(I,J,K))
+  ELSE
+   CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN1(I,J,K),MeltFracCrockN2(I,J,K), &
+        LatentCrock*HS_COEF,Su(I,J,K),Sp(I,J,K))
+  END IF
+ END IF
+ CYCLE
+END IF
 
 
 !Determine if in Crust or refractory mantle
@@ -310,6 +328,18 @@ END DO
 !
 
 DO K=2,BASE_Z-1
+!(2026-12-19) MELT_LINEAR=0: melt fraction from the table melting curve at the cell's pressure (melt_curve.f90)
+IF (MELT_LINEAR==0) THEN
+ IF (mc_has(MaterialSwitch(I,J,K))) THEN
+  HS_PK=LITHO_P(I,J,K)/1.0e8   ! Pa to kbar
+  IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+   MeltFracDikeN3(I,J,K)=mc_update(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracDikeN2(I,J,K),relax)
+  ELSE
+   MeltFracCrockN3(I,J,K)=mc_update(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN2(I,J,K),relax)
+  END IF
+ END IF
+ CYCLE
+END IF
 
 
 

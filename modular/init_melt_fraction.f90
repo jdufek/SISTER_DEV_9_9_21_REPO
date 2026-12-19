@@ -4,6 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE init_melt_fraction
 USE run
+USE melt_curve, ONLY: mc_has,mc_frac   ! table melting curves (2026-12-19)
 IMPLICIT NONE
 !Initialize melt fraction------------------------------------------------------------------------!
 !It is important to accurately reflect the melt fracion diagram here-----------------------------!
@@ -11,6 +12,22 @@ IMPLICIT NONE
 
 
 
+!(2026-12-19) MELT_LINEAR=0: melt fraction of each material from its table curve at the cell's pressure
+IF (MELT_LINEAR==0) THEN
+DO I=1,BASE_X
+ DO J=1,BASE_Y
+  DO K=1,BASE_Z
+   IF (mc_has(MaterialSwitch(I,J,K))) THEN
+    IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+     MeltFracDikeN1(I,J,K)=mc_frac(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,newA(I,J,K))
+    ELSE
+     MeltFracCrockN1(I,J,K)=mc_frac(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,newA(I,J,K))
+    END IF
+   END IF
+  END DO
+ END DO
+END DO
+ELSE
 DO I=1,BASE_X
  DO J=1,BASE_Y
   DO K=1,BASE_Z
@@ -161,6 +178,7 @@ END DO
 
 
 
+END IF   ! MELT_LINEAR
 DO I=1,BASE_X
  DO J=1,BASE_Y
   DO K=1,BASE_Z

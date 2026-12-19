@@ -11,6 +11,7 @@ PROGRAM MM_2
 ! variables through MODULE run (run_mod.f90). Build with make (see Makefile).
 !----------------------------------------------------------------------------!
 USE run
+USE melt_curve, ONLY: init_melt_curves   ! table melting curves (2026-12-19)
 IMPLICIT NONE
 
 !---------------------------- set-up ---------------------------------------!
@@ -21,6 +22,7 @@ CALL setup_intrusion_schedule
 CALL allocate_arrays
 CALL open_output_files
 CALL set_material_constants
+CALL init_melt_curves   ! melting curves from the tables, SOLIDUS_INFO (2026-12-19)
 CALL init_surface       ! ground surface and Moho row of each column; TOPO file (2026-12-18)
 CALL init_properties
 CALL init_air           ! air rows above JSURF (2026-12-18); nothing without air

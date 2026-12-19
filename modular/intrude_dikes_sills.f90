@@ -4,8 +4,10 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE intrude_dikes_sills
 USE run
+USE melt_curve, ONLY: mc_temp,mc_frac   ! table melting curves (2026-12-19)
 USE utilities
 IMPLICIT NONE
+DOUBLE PRECISION::IN_TLIQ,IN_TSILL   ! mush sill and sill temperatures (2026-12-19)
 INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
 INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
 INTEGER::DK_I0,DK_K0,DK_J0,DK_JTOP,DK_JCOL   ! (2026-12-18) dike start column and row, sill top row, sill row of a column
@@ -42,6 +44,7 @@ MaterialSwitch(I,J,K)=11
    MeltFracCrockN1(I,J,K)=(INTRUSION_TEMPERATURE-FreezeCrock11)/(MeltCrock11-FreezeCrock11)
 IF (MeltFracCrockN1(I,J,K)>1.0) MeltFracCrockN1(I,J,K)=1.0
 IF (MeltFracCrockN1(I,J,K)<0.0) MeltFracCrockN1(I,J,K)=0.0
+IF (MELT_LINEAR==0) MeltFracCrockN1(I,J,K)=mc_frac(11,LITHO_P(I,J,K)/1.0e8,INTRUSION_TEMPERATURE)   ! table curve (2026-12-19)
   MeltFracCrockN2(I,J,K)=MeltFracCrockN1(I,J,K)
   MeltFracCrockN3(I,J,K)=MeltFracCrockN1(I,J,K)
   !COMPT(I,J,K)=7.0
@@ -466,10 +469,15 @@ ROOM_SIDE_MAP(II,KK)=ROOM_SIDE_MAP(II,KK)+RM_NS
 
    DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
+   !(2026-12-19) sills come in molten at the liquidus: DikeTemp (the 3 kbar liquidus of the sill table), or with
+   !MELT_LINEAR=0 the liquidus of the material 2 table at the pressure of the cell, so a deep sill is not below
+   !its own liquidus with melt fraction 1
+   IN_TSILL=DikeTemp
+   IF (MELT_LINEAR==0) IN_TSILL=mc_temp(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0)
    MaterialSwitch(II,RM_SB-1+JJ,KK)=2
-   oldA(II,RM_SB-1+JJ,KK)=DikeTemp
-   newA(II,RM_SB-1+JJ,KK)=DikeTemp
-   Temp(II,RM_SB-1+JJ,KK)=DikeTemp
+   oldA(II,RM_SB-1+JJ,KK)=IN_TSILL
+   newA(II,RM_SB-1+JJ,KK)=IN_TSILL
+   Temp(II,RM_SB-1+JJ,KK)=IN_TSILL
    MeltFracDikeN1(II,RM_SB-1+JJ,KK)=1.0
    MeltFracDikeN2(II,RM_SB-1+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
    MeltFracDikeN3(II,RM_SB-1+JJ,KK)=1.0
@@ -477,19 +485,23 @@ IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell cou
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   !thermal energy brought in, relative to 0 C: fully molten at DikeTemp (added 2026-12-15)
-  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*DikeTemp+Latentdike)
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*IN_TSILL+Latentdike)
 END IF
 !END IF
 
 IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
+   !(2026-12-19) mush sills come in at the liquidus: MeltCrock11, or with MELT_LINEAR=0 the liquidus of the
+   !material 11 table at the pressure of the cell
+   IN_TLIQ=MeltCrock11
+   IF (MELT_LINEAR==0) IN_TLIQ=mc_temp(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0)
    MaterialSwitch(II,RM_SB-1+JJ,KK)=11
-   oldA(II,RM_SB-1+JJ,KK)=MeltCrock11
-   newA(II,RM_SB-1+JJ,KK)=MeltCrock11
-   Temp(II,RM_SB-1+JJ,KK)=MeltCrock11
+   oldA(II,RM_SB-1+JJ,KK)=IN_TLIQ
+   newA(II,RM_SB-1+JJ,KK)=IN_TLIQ
+   Temp(II,RM_SB-1+JJ,KK)=IN_TLIQ
    MeltFracCrockN1(II,RM_SB-1+JJ,KK)=1.0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
-  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*IN_TLIQ+LatentCrock)
 END IF
 
     END DO !SILL_WIDTH

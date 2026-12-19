@@ -7,7 +7,8 @@
 #   make clean           remove objects, module files and executables
 #
 # Every subroutine shares the model variables through MODULE run (run_mod.f90),
-# and ran2 through MODULE utilities, so those two are compiled first.
+# and ran2 through MODULE utilities, so those two are compiled first; the melting curves are in MODULE
+# melt_curve (2026-12-19).
 
 # ---------------------------------------------------------------- compiler
 ifeq ($(origin FC),default)
@@ -38,7 +39,7 @@ BUILD ?= build
 
 # ---------------------------------------------------------------- sources
 # modules first
-MODS = run_mod.f90 utilities.f90
+MODS = run_mod.f90 utilities.f90 melt_curve.f90
 
 # set-up, in the order they are called
 SETUP = open_run_files.f90 read_thermo_tables.f90 read_input.f90 \
@@ -56,7 +57,7 @@ OTHER = finalize_run.f90 dike_writer.f90 main.f90
 
 SRCS = $(MODS) $(SETUP) $(STEP) $(OTHER)
 OBJS = $(addprefix $(BUILD)/,$(SRCS:.f90=.o))
-MODOBJS = $(BUILD)/run_mod.o $(BUILD)/utilities.o
+MODOBJS = $(BUILD)/run_mod.o $(BUILD)/utilities.o $(BUILD)/melt_curve.o
 SUBOBJS = $(filter-out $(MODOBJS),$(OBJS))
 
 # ---------------------------------------------------------------- rules
@@ -73,6 +74,7 @@ $(BUILD):
 
 # module dependencies: every subroutine uses run (and some use utilities)
 $(SUBOBJS): $(MODOBJS)
+$(BUILD)/melt_curve.o: $(BUILD)/run_mod.o
 
 # debug build, with its own object folder
 check:

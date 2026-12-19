@@ -1,0 +1,20 @@
+../room/s_n_def vs m1_n_def: 205 files, differ: INPUT
+../room/s_n_er vs m1_n_er: 207 files, differ: INPUT
+../room/s_n_sed vs m1_n_sed: 205 files, differ: INPUT
+../room/s_n_tup vs m1_n_tup: 205 files, differ: INPUT
+../room/s_n_dist vs m1_n_dist: 205 files, differ: INPUT
+../room/s_n_dair vs m1_n_dair: 206 files, differ: INPUT
+../room/s_d_flat vs m1_d_flat: 206 files, differ: INPUT
+../room/s_d_step vs m1_d_step: 207 files, differ: INPUT
+../room/s_d_cone vs m1_d_cone: 207 files, differ: INPUT
+../room/s_d_cone_lr1 vs m1_d_cone_lr1: 207 files, differ: INPUT
+n_def        total melt at the end (km3): linear     0.05  table     0.06   run time 3 s / 4 s
+n_er         total melt at the end (km3): linear     0.07  table     0.03   run time 9 s / 12 s
+n_sed        total melt at the end (km3): linear     0.05  table     0.06   run time 3 s / 4 s
+n_tup        total melt at the end (km3): linear     0.07  table     0.09   run time 3 s / 4 s
+n_dist       total melt at the end (km3): linear    21.88  table     6.41   run time 24 s / 37 s
+n_dair       total melt at the end (km3): linear    19.18  table     5.98   run time 26 s / 39 s
+d_flat       total melt at the end (km3): linear    19.18  table     5.98   run time 25 s / 40 s
+d_step       total melt at the end (km3): linear    13.32  table     5.06   run time 29 s / 44 s
+d_cone       total melt at the end (km3): linear    12.96  table     5.33   run time 30 s / 42 s
+d_cone_lr1   total melt at the end (km3): linear     8.96  table     4.45   run time 26 s / 33 s

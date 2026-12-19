@@ -1,0 +1,7 @@
+m0_d_flat: 40x255x40, last snapshot
+  mat  2:    9592 cells,   1085 with melt or in the melting range; |f out - f(T,P)| max 0.0020, mean 0.00006, > 0.01: 0
+  mat  3:  105431 cells,   5626 with melt or in the melting range; |f out - f(T,P)| max 0.0002, mean 0.00000, > 0.01: 0
+  mat  4:  128000 cells,    153 with melt or in the melting range; |f out - f(T,P)| max 0.0003, mean 0.00003, > 0.01: 0
+  mat  5:   57600 cells,      0 with melt or in the melting range; |f out - f(T,P)| max 0.0000, mean 0.00000, > 0.01: 0
+  mat  6:   28800 cells,      0 with melt or in the melting range; |f out - f(T,P)| max 0.0000, mean 0.00000, > 0.01: 0
+  mat  7:   62577 cells,      0 with melt or in the melting range; |f out - f(T,P)| max 0.0000, mean 0.00000, > 0.01: 0

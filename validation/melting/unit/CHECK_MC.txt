@@ -1,0 +1,2 @@
+MC_GRID: 572520 points, |f python - f fortran| max 3.61e-08, slope rel. diff max 9.57e-07 (away from corners), points off by > 1e-6: 0
+table rows used: 1328, off the curve: 0

@@ -4,6 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE eruption
 USE run
+USE melt_curve, ONLY: mc_temp,mc_frac   ! table melting curves (2026-12-19)
 USE utilities
 IMPLICIT NONE
 INTEGER::ER_M,ER_NF,ER_NR,ER_NS,ER_T,ER_C,ER_LIST(BASE_Y),ER_SRCX(BASE_X)   ! (2026-12-18) eruption room
@@ -85,6 +86,7 @@ IF (PRESSURE_3<1) PRESSURE_3=1
 
 !ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_2(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction 
 ERUPT_RESIDUAL_TEMP=ERUPT_TRES_DIKE   !from the solver's melting curve, in equilibrium with the residue (2026-12-15)
+IF (MELT_LINEAR==0) ERUPT_RESIDUAL_TEMP=mc_temp(MaterialSwitch(I,J,K),PRESSURE_2,CRITICAL_MELT-.1)   ! table curve at this pressure (2026-12-19)
 
 
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
@@ -133,6 +135,7 @@ IF (PRESSURE_3<1) PRESSURE_3=1
 
 !ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_11(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction
 ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(11)   !from the solver's melting curve (2026-12-15)
+IF (MELT_LINEAR==0) ERUPT_RESIDUAL_TEMP=mc_temp(11,PRESSURE_2,CRITICAL_MELT-.1)   ! table curve at this pressure (2026-12-19)
 
 !Delta Temp (2026-12-18: now the melt-weighted temperature of all erupted cells, accumulated below where
 !ERUPT_DF is set in each branch; this was Delta_Temp_Erupt_Sum=newA-ERUPT_RESIDUAL_TEMP, the last sill cell
@@ -184,6 +187,7 @@ II=INT(CRITICAL_MELT/.05)
 IF (II<2) II=3
 IF (PRESSURE_3<1) PRESSURE_3=1
 ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(MaterialSwitch(I,J,K))   !solver's melting line for this material (2026-12-15)
+IF (MELT_LINEAR==0) ERUPT_RESIDUAL_TEMP=mc_temp(MaterialSwitch(I,J,K),PRESSURE_2,CRITICAL_MELT-.1)   ! table curve at this pressure (2026-12-19)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
 Delta_Temp_Erupt_Sum=Delta_Temp_Erupt_Sum+ERUPT_DF*newA(I,J,K)   ! melt-weighted (2026-12-18)
@@ -242,6 +246,9 @@ II=II+1
 IF (II>=19) II=20
 
 Erupt_Avg_MF=REAL(II)/20.0
+!(2026-12-19) MELT_LINEAR=0: melt fraction of the erupted mush (material 11) at its temperature, from the table
+!curve at the ground (lowest pressure column), where the deposit is placed
+IF (MELT_LINEAR==0) Erupt_Avg_MF=mc_frac(11,0.0D0,Temp_Erupt_Avg)
 
 !END IF
 

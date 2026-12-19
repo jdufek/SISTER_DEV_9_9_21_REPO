@@ -4,12 +4,14 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE heat_solve_x
 USE run
+USE melt_curve, ONLY: mc_has,mc_source,mc_update   ! table melting curves (2026-12-19)
 IMPLICIT NONE
+DOUBLE PRECISION::HS_PK,HS_COEF   ! cell pressure (kbar), density*volume/dt (2026-12-19)
 !(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
 !the coefficients and oldA), so they are shared among threads; results do not depend on the
 !number of threads. Scalars and the 1-D work arrays set per line are private.
 !$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
-!$OMP PRIVATE(I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual1,P_X,Q_X,d_X)
+!$OMP PRIVATE(HS_PK,HS_COEF,I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual1,P_X,Q_X,d_X)
 DO J=1,BASE_Y
 !--------------------------Jloop
 
@@ -40,6 +42,22 @@ END IF
 
 
 DO I=1,BASE_X
+!(2026-12-19) MELT_LINEAR=0: latent heat from the table melting curve of the material at the cell's pressure
+!(melt_curve.f90); MELT_LINEAR=1: the per-material linear blocks below
+IF (MELT_LINEAR==0) THEN
+ IF (mc_has(MaterialSwitch(I,J,K))) THEN
+  HS_PK=LITHO_P(I,J,K)/1.0e8   ! Pa to kbar
+  HS_COEF=density(I,J,K)*deltaX*deltaY*deltaZ/deltaTime
+  IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+   CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracDikeN1(I,J,K),MeltFracDikeN2(I,J,K), &
+        LatentDike*HS_COEF,Su(I,J,K),Sp(I,J,K))
+  ELSE
+   CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN1(I,J,K),MeltFracCrockN2(I,J,K), &
+        LatentCrock*HS_COEF,Su(I,J,K),Sp(I,J,K))
+  END IF
+ END IF
+ CYCLE
+END IF
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
 IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
  MeltDike=MeltDikeC
@@ -301,6 +319,18 @@ END DO
 !
 
 DO I=2,BASE_X-1
+!(2026-12-19) MELT_LINEAR=0: melt fraction from the table melting curve at the cell's pressure (melt_curve.f90)
+IF (MELT_LINEAR==0) THEN
+ IF (mc_has(MaterialSwitch(I,J,K))) THEN
+  HS_PK=LITHO_P(I,J,K)/1.0e8   ! Pa to kbar
+  IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+   MeltFracDikeN3(I,J,K)=mc_update(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracDikeN2(I,J,K),relax)
+  ELSE
+   MeltFracCrockN3(I,J,K)=mc_update(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN2(I,J,K),relax)
+  END IF
+ END IF
+ CYCLE
+END IF
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
 IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
  MeltDike=MeltDikeC

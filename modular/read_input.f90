@@ -202,6 +202,30 @@ IF (opt_ios/=0) THEN
  EROOM_ROOF=1.0
  EROOM_SIDE=0.0
 END IF
+! (2026-12-19) MELT_LINEAR: linearization of the melt fraction-temperature relationship (0, default: off, the
+! MELTS table curves at the pressure of each cell; 1: the earlier straight lines)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MELT_LINEAR
+IF (opt_ios/=0) MELT_LINEAR=0
+! SOLIDUS_MIN, SOLIDUS_DT_MAX (C): limits on the solidus below the lowest table point (default 650 100)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SOLIDUS_MIN,SOLIDUS_DT_MAX
+IF (opt_ios/=0) THEN
+ SOLIDUS_MIN=650.0
+ SOLIDUS_DT_MAX=100.0
+END IF
+! TABLE_P1 (kbar): pressure of table column 1 for materials 1,2,3,4,5,6,11 (default 6 1 1 1 1 1 1)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TABLE_P1
+IF (opt_ios/=0) TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
+IF (MELT_LINEAR/=0 .AND. MELT_LINEAR/=1) THEN
+ WRITE(*,*) 'read_input: MELT_LINEAR must be 0 or 1:',MELT_LINEAR
+ STOP
+END IF
+IF (SOLIDUS_MIN<=0.0 .OR. SOLIDUS_DT_MAX<=0.0) THEN
+ WRITE(*,*) 'read_input: SOLIDUS_MIN and SOLIDUS_DT_MAX must be positive:',SOLIDUS_MIN,SOLIDUS_DT_MAX
+ STOP
+END IF
 ! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
 NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 JSURF=BASE_Y-NAIR

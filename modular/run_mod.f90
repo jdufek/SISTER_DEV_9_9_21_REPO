@@ -258,6 +258,14 @@ INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
 ! DEP_ACC(I,K): carried fraction of a deposit cell. EROOM_SIDE_LOST: side cells closed from the roof (air in the
 ! row); EROOM_DEP_LOST: deposit cells that did not fit below the top of the grid.
 DOUBLE PRECISION::EROOM_FLOOR=0.0,EROOM_ROOF=1.0,EROOM_SIDE=0.0
+! (2026-12-19) Melting curves (melt_curve.f90). MELT_LINEAR: 0 (default) melt fraction from the MELTS tables at
+! the pressure of each cell; 1 the linearized relationships used before (crust: straight line between table rows
+! 1 and 20 of the 3 kbar column; sills: the 3 kbar table curve). SOLIDUS_MIN (C): no solidus or table point below
+! it; SOLIDUS_DT_MAX (C): the solidus at most this far below the lowest table point used. TABLE_P1 (kbar):
+! pressure of table column 1 for materials 1,2,3,4,5,6,11 (columns 1 kbar apart).
+INTEGER::MELT_LINEAR=0
+DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=100.0
+DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC
