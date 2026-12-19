@@ -37,3 +37,18 @@ effusive: lava up to 2 rows on the ground, hot where fresh. The ring of subsidin
 is which columns erupt: identical per-column totals in the old floor-up run (ERUPTION_SHIFT_MAP of room/c_n_er).
 Tephra: 0.18 km3 per eruption, 6 km3 in all, over 45 x 45 km is 9 cm per eruption, 3 m in all, against cells of
 225-562 m, so explosive eruptions keep removing it.
+
+Sills up + down with eruptions roof down (2026-12-19). erupt_run.sh now takes env SROOM (sill room weights),
+NSTEP and NOUT. 1500 steps (75 kyr), 40 air rows, explosive, ERUPT_ROOM 0 1 0:
+ u_ud_roof   SROOM "1 1 0"  (u_ud_roof_f: the same with a writeout every 20 steps; identical physics)
+ u_d_roof    SROOM "0 1 0"  (current defaults)
+CHECK_UPDOWN.txt (check_erupt.py now adds the sill up cells: ground change = sill up + deposit - roof): all exact.
+fig_updown_time.png: u_ud_roof sections every 15 kyr (material, T, melt fraction).
+fig_updown_melt.png: u_ud_roof_f melt every 1 kyr: intrusion-zone melt 0-0.65 km3 (fresh sills; eruptions take
+ melt above 0.4 at once and 562 m sills freeze within a few kyr); basal melt grows from 10 kyr to 460 km3: the
+ n_er test's bottom boundary (BOTTOM_BC 0, 1000 C under 1 mantle row) melts the base of the crust (design item 8).
+fig_updown_compare.png: at 75 kyr. Sills down + roof down: a 5 km deep, 3 km wide air pit over the eruption zone
+ (539 sill cells went down, 216 erupted cells came out of the roof, nothing comes back up); by 60-75 kyr its floor
+ is 2 rows above the top sills, which then fall in the excluded upper 2 km below the local ground, so eruptions
+ slow (40 km3 vs 60 km3), and hot rock sits against 0 C air. Up + down: sill uplift (265) nearly offsets the roof
+ subsidence (325), ground -1.3 km.

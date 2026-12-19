@@ -1,0 +1,12 @@
+u_ud_roof: weights ['0.0000', '1.0000', '0.0000']; removed 325 = floor 0 + roof 325 + side 0 (325); deposit 0
+  2. columns where ground change != sill up + deposit - roof: 0; ground change -5..0 rows
+  3. rock cells (start, flat) 512000 -> 511940: change -60, sill up + deposit - roof -60
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 59940.2 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 5 COMPOSITION records
+u_d_roof: weights ['0.0000', '1.0000', '0.0000']; removed 216 = floor 0 + roof 216 + side 0 (216); deposit 0
+  2. columns where ground change != sill up + deposit - roof: 0; ground change -10..0 rows
+  3. rock cells (start, flat) 512000 -> 511784: change -216, sill up + deposit - roof -216
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 39967.7 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 5 COMPOSITION records
