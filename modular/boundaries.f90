@@ -13,8 +13,8 @@
 SUBROUTINE init_boundaries
 USE run
 IMPLICIT NONE
-INTEGER::bI,bJ,bK
-DOUBLE PRECISION::by
+INTEGER::bI,bJ,bK,bNMELT
+DOUBLE PRECISION::by,bFMAX,bF
 
 IF (BOTTOM_BC<0 .OR. BOTTOM_BC>2 .OR. SIDE_BC<0 .OR. SIDE_BC>2 .OR. RADIOGENIC<0 .OR. RADIOGENIC>1 &
     .OR. GEOTHERM<0 .OR. GEOTHERM>1) THEN
@@ -89,7 +89,28 @@ WRITE(987660,'(A,I2,A,ES12.4,A)') 'RADIOGENIC ',RADIOGENIC,'  (surface heat prod
 WRITE(987660,'(A,I2,A)') 'GEOTHERM ',GEOTHERM,'  (0 layer-wise formula, 1 continuous steady state)'
 WRITE(987660,'(A,F10.3,A,F10.3)') 'starting T at mid-depth row and bottom (center) ', &
    Temp(BASE_X/2,BASE_Y/2,BASE_Z/2),'  ',Temp(BASE_X/2,1,BASE_Z/2)
+! (2026-12-19) cells that start with melt: the starting geotherms assume none, so such a start is not steady
+bNMELT=0
+bFMAX=0.0
+DO bK=1,BASE_Z
+ DO bJ=1,BASE_Y
+  DO bI=1,BASE_X
+   IF (MaterialSwitch(bI,bJ,bK)==AIR_MAT) CYCLE
+   IF (MaterialSwitch(bI,bJ,bK)==2 .OR. MaterialSwitch(bI,bJ,bK)==MANTLE_MAT) THEN
+    bF=MeltFracDikeN1(bI,bJ,bK)
+   ELSE
+    bF=MeltFracCrockN1(bI,bJ,bK)
+   END IF
+   IF (bF>0.0) bNMELT=bNMELT+1
+   bFMAX=MAX(bFMAX,bF)
+  END DO
+ END DO
+END DO
+WRITE(987660,'(A,F8.3,A)') 'mantle heat flow (base) ',1000.0*MANTLE_HEAT_FLOW,' mW/m2 (GEOTHERM=1)'
+WRITE(987660,'(A,I10,A,F7.3)') 'cells with melt at the start ',bNMELT,'   largest melt fraction ',bFMAX
 CLOSE(987660)
+IF (bNMELT>0) WRITE(*,'(A,I10,A,F7.3,A)') 'init_boundaries: NOTE ',bNMELT,' cells start with melt (largest fraction ', &
+   bFMAX,'); the starting geotherm is not steady there (BOUNDARY_INFO)'
 END SUBROUTINE init_boundaries
 
 
@@ -127,8 +148,9 @@ END SUBROUTINE set_edges
 !   init_properties by the steady state of the solver, so that a run with no
 !   intrusions, RADIOGENIC=1 and BOTTOM_BC=1 keeps it exactly:
 !     k_J*(T(J+1)-2T(J)+T(J-1))/dy**2 + H_J = 0,  T(BASE_Y)=0,
-!   with the surface heat flow -qs (init_properties, 65 mW/m2) leaving the
-!   top cell, H_J the same heat production as HRAD (rho(J)*H0*exp(-depth/LL),
+!   with the surface heat flow leaving the top cell (2026-12-19: MANTLE_HEAT_FLOW
+!   through the base plus the heat produced in the column; it was the fixed
+!   -qs of init_properties, 65 mW/m2), H_J the same heat production as HRAD (rho(J)*H0*exp(-depth/LL),
 !   y=J*deltaY) and k_J the solid conductivity init_coefficients gives the
 !   material of row J, from rock_conductivity (run_mod.f90), the rule the solver
 !   uses (2026-12-19; before, its own list, which differed from the solver's).
@@ -142,42 +164,67 @@ END SUBROUTINE set_edges
 SUBROUTINE init_geotherm
 USE run
 IMPLICIT NONE
-INTEGER::gI,gJ,gK,gM,gS,gSLOW
-DOUBLE PRECISION::gQB
+INTEGER::gI,gJ,gK,gM,gS,gIT
+DOUBLE PRECISION::gQB,gOLD,gQS
+INTEGER,ALLOCATABLE,DIMENSION(:)::gmat
 LOGICAL::gRELIEF
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: gtemp,gcond,gheat
 IF (GEOTHERM/=1) RETURN
-gSLOW=BASE_Y+1
 gQB=0.0
-ALLOCATE(gtemp(BASE_Y),gcond(BASE_Y),gheat(BASE_Y))
+ALLOCATE(gtemp(BASE_Y),gcond(BASE_Y),gheat(BASE_Y),gmat(BASE_Y))
 !(2026-12-18) solved column by column: each column has its own ground (JSRF), layering (JLOFF) and depth
 DO gK=1,BASE_Z
 DO gI=1,BASE_X
 gS=JSRF(gI,gK)
 DO gJ=1,BASE_Y
  gM=MaterialSwitch(gI,gJ,gK)
- gcond(gJ)=rock_conductivity(gM,0.0D0,0.0D0)   ! the solver's conductivity of this material, solid (2026-12-19)
+ gmat(gJ)=gM
+ gcond(gJ)=rock_conductivity(gM,0.0D0,AIR_TEMP)   ! the solver's conductivity of this material, solid (2026-12-19);
+ ! (2026-12-19) it depends on temperature: set again below as each row's temperature is found
  gheat(gJ)=rho(MIN(gJ+JLOFF(gI,gK),BASE_Y))*H0*exp(-1.*(ZSRF(gI,gK)-REAL(gJ)*deltaY)/LL)
  IF (gJ>gS) gheat(gJ)=0.0
 END DO
+! (2026-12-19) surface heat flow of this column: the mantle heat flow through the base (face between rows 1 and 2)
+! plus the heat produced in rows 2 to the top rock row
+gQS=MANTLE_HEAT_FLOW
+DO gJ=2,MIN(gS,BASE_Y-1)
+ gQS=gQS+gheat(gJ)*deltaY
+END DO
 IF (NAIR==0) THEN
  gtemp(BASE_Y)=0.0
- gtemp(BASE_Y-1)=-qs*deltaY/face_k(gcond(BASE_Y-1),gcond(BASE_Y))
+ gcond(BASE_Y)=rock_conductivity(gmat(BASE_Y),0.0D0,0.0D0)
+ DO gIT=1,100
+  gOLD=gtemp(BASE_Y-1)
+  gtemp(BASE_Y-1)=gQS*deltaY/face_kc(gcond(BASE_Y-1),gmat(BASE_Y-1),gcond(BASE_Y),gmat(BASE_Y))
+  gcond(BASE_Y-1)=rock_conductivity(gmat(BASE_Y-1),0.0D0,gtemp(BASE_Y-1))
+  IF (gIT>1 .AND. ABS(gtemp(BASE_Y-1)-gOLD)<1.0D-11) EXIT
+ END DO
 ELSE
 !(2026-12-18) with air, the first air row (gS+1) plays the part of the fixed top row; air rows stay at AIR_TEMP
  gtemp(gS+1:BASE_Y)=AIR_TEMP
- gtemp(gS)=AIR_TEMP-qs*deltaY/face_k(gcond(gS),gcond(gS+1))
+ DO gIT=1,100
+  gOLD=gtemp(gS)
+  gtemp(gS)=AIR_TEMP+gQS*deltaY/face_kc(gcond(gS),gmat(gS),gcond(gS+1),gmat(gS+1))
+  gcond(gS)=rock_conductivity(gmat(gS),0.0D0,gtemp(gS))
+  IF (gIT>1 .AND. ABS(gtemp(gS)-gOLD)<1.0D-11) EXIT
+ END DO
 END IF
+! (2026-12-19) row J-1 from the balance of row J; the face below J depends on the conductivity of row J-1 at its
+! own temperature, so each row is iterated (the conductivity changes slowly with temperature: a few passes)
 DO gJ=MIN(gS,BASE_Y-1),2,-1
- gtemp(gJ-1)=gtemp(gJ)-(face_k(gcond(gJ),gcond(gJ+1))*(gtemp(gJ+1)-gtemp(gJ))+gheat(gJ)*deltaY**2) &
-             /face_k(gcond(gJ),gcond(gJ-1))
+ gcond(gJ-1)=gcond(gJ)
+ gtemp(gJ-1)=gtemp(gJ)
+ DO gIT=1,100
+  gOLD=gtemp(gJ-1)
+  gtemp(gJ-1)=gtemp(gJ)-(face_kc(gcond(gJ),gmat(gJ),gcond(gJ+1),gmat(gJ+1))*(gtemp(gJ+1)-gtemp(gJ))+gheat(gJ)*deltaY**2) &
+              /face_kc(gcond(gJ),gmat(gJ),gcond(gJ-1),gmat(gJ-1))
+  gcond(gJ-1)=rock_conductivity(gmat(gJ-1),0.0D0,gtemp(gJ-1))
+  IF (gIT>1 .AND. ABS(gtemp(gJ-1)-gOLD)<1.0D-11) EXIT
+ END DO
 END DO
-! (2026-12-19) the heat flow up through the base (face between rows 1 and 2) of the column with the lowest ground
-IF (gS<gSLOW) THEN
- gSLOW=gS
- gQB=face_k(gcond(1),gcond(2))*(gtemp(1)-gtemp(2))/deltaY
- GEO_QB=gQB
-END IF
+! (2026-12-19) the heat flow up through the base, the same in every column
+gQB=MANTLE_HEAT_FLOW
+GEO_QB=gQB
 DO gJ=1,BASE_Y
  oldA(gI,gJ,gK)=gtemp(gJ)
  Temp(gI,gJ,gK)=gtemp(gJ)
@@ -197,7 +244,7 @@ CLOSE(987661)
 END IF
 END DO
 END DO
-DEALLOCATE(gtemp,gcond,gheat)
+DEALLOCATE(gtemp,gcond,gheat,gmat)
 ! (2026-12-19) with relief the columns above are not a steady state together (heat flows sideways under the
 ! slopes): solve the 3-D steady state. Flat ground: every column is the same and the columns are exact.
 gRELIEF=.FALSE.
@@ -220,9 +267,9 @@ END SUBROUTINE init_geotherm
 !   - top: air cells held at AIR_TEMP (no air: the top row at 0 C), also where
 !     air is beside a rock cell under a slope;
 !   - base: the same upward heat flow qb through the face between rows 1 and 2
-!     in every column, the value of the column with the lowest ground (whose
-!     surface heat flow is -qs, 65 mW/m2, as in the column solution); row 1 is
-!     then T(2)+qb*dy/k, and BOTTOM_BC=1 keeps it;
+!     in every column, MANTLE_HEAT_FLOW (2026-12-19; before, the value of the
+!     column with the lowest ground under a 65 mW/m2 surface heat flow); row 1
+!     is then T(2)+qb*dy/k, and BOTTOM_BC=1 keeps it;
 !   - domain sides: no flux; the side cells are part of the solution, so
 !     SIDE_BC=1 (side cells held at their start) keeps the steady state.
 !   Under the peaks the surface heat flow is lower and in the valleys higher;
@@ -236,7 +283,8 @@ SUBROUTINE geotherm_3d(g3_qb)
 USE run
 IMPLICIT NONE
 DOUBLE PRECISION,INTENT(IN)::g3_qb
-INTEGER::g3i_,g3j_,g3k_,g3n_,g3it_,g3top_
+INTEGER::g3i_,g3j_,g3k_,g3n_,g3it_,g3top_,g3outer_,g3itall_
+DOUBLE PRECISION::g3chg_
 DOUBLE PRECISION::g3ax_,g3ay_,g3az_,g3tf_,g3rz_,g3rz0_,g3rzn_,g3pq_,g3al_,g3r0_,g3rn_,g3qs_,g3qmin_,g3qmax_
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::g3k3_,g3x_,g3b_,g3r_,g3z_,g3p_,g3q_,g3d_
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::g3gxp_,g3gxm_,g3gyp_,g3gym_,g3gzp_,g3gzm_
@@ -253,17 +301,23 @@ IF (NAIR>0) THEN
 ELSE
  g3tf_=0.0
 END IF
-DO g3k_=1,BASE_Z
- DO g3j_=1,BASE_Y
-  DO g3i_=1,BASE_X
-   g3k3_(g3i_,g3j_,g3k_)=rock_conductivity(MaterialSwitch(g3i_,g3j_,g3k_),0.0D0,0.0D0)
-  END DO
- END DO
-END DO
 ! unknowns: rows 2..g3jt_(I,K) of every column (the top rock row; with no air the row below the fixed top row)
 DO g3k_=1,BASE_Z
  DO g3i_=1,BASE_X
   g3jt_(g3i_,g3k_)=MIN(JSRF(g3i_,g3k_),BASE_Y-1)
+ END DO
+END DO
+! (2026-12-19) the conductivity depends on temperature: solve with k from the current temperatures, update k, and
+! repeat (Picard) until the temperatures change by less than 1e-9 C
+g3outer_=0
+g3itall_=0
+DO
+g3outer_=g3outer_+1
+DO g3k_=1,BASE_Z
+ DO g3j_=1,BASE_Y
+  DO g3i_=1,BASE_X
+   g3k3_(g3i_,g3j_,g3k_)=rock_conductivity(MaterialSwitch(g3i_,g3j_,g3k_),0.0D0,Temp(g3i_,g3j_,g3k_))
+  END DO
  END DO
 END DO
 ! face conductances (W/K) and the right-hand side: heat production, fixed neighbors, heat flow from the base
@@ -272,12 +326,12 @@ DO g3k_=1,BASE_Z
  DO g3i_=1,BASE_X
   g3top_=g3jt_(g3i_,g3k_)
   DO g3j_=2,g3top_
-   IF (g3i_<BASE_X) g3gxp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_+1,g3j_,g3k_))*g3ax_
-   IF (g3i_>1)      g3gxm_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_-1,g3j_,g3k_))*g3ax_
-   IF (g3k_<BASE_Z) g3gzp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_+1))*g3az_
-   IF (g3k_>1)      g3gzm_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_-1))*g3az_
-   g3gyp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_+1,g3k_))*g3ay_
-   IF (g3j_>2) g3gym_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_-1,g3k_))*g3ay_
+   IF (g3i_<BASE_X) g3gxp_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_+1,g3j_,g3k_),MaterialSwitch(g3i_+1,g3j_,g3k_))*g3ax_
+   IF (g3i_>1)      g3gxm_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_-1,g3j_,g3k_),MaterialSwitch(g3i_-1,g3j_,g3k_))*g3ax_
+   IF (g3k_<BASE_Z) g3gzp_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_+1),MaterialSwitch(g3i_,g3j_,g3k_+1))*g3az_
+   IF (g3k_>1)      g3gzm_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_-1),MaterialSwitch(g3i_,g3j_,g3k_-1))*g3az_
+   g3gyp_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_+1,g3k_),MaterialSwitch(g3i_,g3j_+1,g3k_))*g3ay_
+   IF (g3j_>2) g3gym_(g3i_,g3j_,g3k_)=face_kc(g3k3_(g3i_,g3j_,g3k_),MaterialSwitch(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_-1,g3k_),MaterialSwitch(g3i_,g3j_-1,g3k_))*g3ay_
    g3d_(g3i_,g3j_,g3k_)=g3gxp_(g3i_,g3j_,g3k_)+g3gxm_(g3i_,g3j_,g3k_)+g3gzp_(g3i_,g3j_,g3k_)+g3gzm_(g3i_,g3j_,g3k_)+g3gyp_(g3i_,g3j_,g3k_)+g3gym_(g3i_,g3j_,g3k_)
    g3b_(g3i_,g3j_,g3k_)=rho(MIN(g3j_+JLOFF(g3i_,g3k_),BASE_Y))*H0* &
        exp(-1.*(ZSRF(g3i_,g3k_)-REAL(g3j_)*deltaY)/LL)*deltaX*deltaY*deltaZ
@@ -321,20 +375,40 @@ DO WHILE (g3rn_>1.0D-12*MAX(g3r0_,1.0D-300) .AND. g3it_<20000)
  g3p_=g3z_+(g3rzn_/g3rz_)*g3p_
  g3rz_=g3rzn_
 END DO
+g3itall_=g3itall_+g3it_
+g3chg_=0.0
+DO g3k_=1,BASE_Z
+ DO g3i_=1,BASE_X
+  DO g3j_=2,g3jt_(g3i_,g3k_)
+   g3chg_=MAX(g3chg_,ABS(g3x_(g3i_,g3j_,g3k_)-Temp(g3i_,g3j_,g3k_)))
+   Temp(g3i_,g3j_,g3k_)=g3x_(g3i_,g3j_,g3k_)
+  END DO
+  DO g3n_=1,20   ! row 1 from the base heat flow; its conductivity depends on its temperature
+   g3k3_(g3i_,1,g3k_)=rock_conductivity(MaterialSwitch(g3i_,1,g3k_),0.0D0,Temp(g3i_,1,g3k_))
+   Temp(g3i_,1,g3k_)=Temp(g3i_,2,g3k_)+g3_qb*deltaY/face_kc(g3k3_(g3i_,1,g3k_),MaterialSwitch(g3i_,1,g3k_), &
+      rock_conductivity(MaterialSwitch(g3i_,2,g3k_),0.0D0,Temp(g3i_,2,g3k_)),MaterialSwitch(g3i_,2,g3k_))
+  END DO
+ END DO
+END DO
+IF (g3chg_<1.0D-9 .OR. g3outer_>=60) EXIT
+END DO
+DO g3k_=1,BASE_Z   ! conductivities at the final temperatures, for the surface heat flow below
+ DO g3j_=1,BASE_Y
+  DO g3i_=1,BASE_X
+   g3k3_(g3i_,g3j_,g3k_)=rock_conductivity(MaterialSwitch(g3i_,g3j_,g3k_),0.0D0,Temp(g3i_,g3j_,g3k_))
+  END DO
+ END DO
+END DO
 ! the solution, row 1 from the base heat flow, the fixed cells
 g3qmin_=1.0D30
 g3qmax_=-1.0D30
 DO g3k_=1,BASE_Z
  DO g3i_=1,BASE_X
   g3top_=g3jt_(g3i_,g3k_)
-  DO g3j_=2,g3top_
-   Temp(g3i_,g3j_,g3k_)=g3x_(g3i_,g3j_,g3k_)
-  END DO
-  Temp(g3i_,1,g3k_)=g3x_(g3i_,2,g3k_)+g3_qb*deltaY/face_k(g3k3_(g3i_,1,g3k_),g3k3_(g3i_,2,g3k_))
   DO g3j_=g3top_+1,BASE_Y
    Temp(g3i_,g3j_,g3k_)=g3tf_
   END DO
-  g3qs_=face_k(g3k3_(g3i_,g3top_,g3k_),g3k3_(g3i_,g3top_+1,g3k_))*(Temp(g3i_,g3top_,g3k_)-g3tf_)/deltaY
+  g3qs_=face_kc(g3k3_(g3i_,g3top_,g3k_),MaterialSwitch(g3i_,g3top_,g3k_),g3k3_(g3i_,g3top_+1,g3k_),MaterialSwitch(g3i_,g3top_+1,g3k_))*(Temp(g3i_,g3top_,g3k_)-g3tf_)/deltaY
   g3qmin_=MIN(g3qmin_,g3qs_)
   g3qmax_=MAX(g3qmax_,g3qs_)
   DO g3j_=1,BASE_Y
@@ -349,7 +423,8 @@ DO g3j_=1,BASE_Y
 END DO
 OPEN(987663,FILE='GEOTHERM_3D')
 WRITE(987663,'(A)') '3-D steady starting geotherm under relief (geotherm_3d, boundaries.f90)'
-WRITE(987663,'(A,I8,A,ES12.4)') 'conjugate-gradient iterations ',g3it_,'  residual / start ',g3rn_/MAX(g3r0_,1.0D-300)
+WRITE(987663,'(A,I8,A,I4,A,ES12.4)') 'conjugate-gradient iterations ',g3itall_,' in ',g3outer_,' conductivity updates; last residual / start ',g3rn_/MAX(g3r0_,1.0D-300)
+WRITE(987663,'(A,ES12.4)') 'largest temperature change in the last update (C) ',g3chg_
 WRITE(987663,'(A,F10.3,A)') 'heat flow up through the base, every column ',1000.0*g3_qb,' mW/m2'
 WRITE(987663,'(A,2F10.3,A)') 'surface heat flow, lowest and highest column ',1000.0*g3qmin_,1000.0*g3qmax_,' mW/m2'
 WRITE(987663,'(A,F10.3)') 'center column: T at the base row (C) ',Temp(BASE_X/2,1,BASE_Z/2)
@@ -463,7 +538,7 @@ BOTTOM_BC=2
 SIDE_BC=2
 DO sK=1,BASE_Z
  DO sI=1,BASE_X
-  TB_BOT(sI,sK)=GEO_QB*deltaY/face_k(kcond(sI,1,sK),kcond(sI,2,sK))
+  TB_BOT(sI,sK)=GEO_QB*deltaY/face_kc(kcond(sI,1,sK),MaterialSwitch(sI,1,sK),kcond(sI,2,sK),MaterialSwitch(sI,2,sK))
  END DO
 END DO
 deltaTime=sDT
@@ -478,6 +553,11 @@ DO sN=1,sNSTEP
   END DO
  END DO
  !$OMP END PARALLEL DO
+ DO sK=1,BASE_Z   ! (2026-12-19) the base heat flow with this step's conductivity
+  DO sI=1,BASE_X
+   TB_BOT(sI,sK)=GEO_QB*deltaY/face_kc(kcond(sI,1,sK),MaterialSwitch(sI,1,sK),kcond(sI,2,sK),MaterialSwitch(sI,2,sK))
+  END DO
+ END DO
  CALL set_face_coefficients
  CALL heat_solve_x
  CALL heat_solve_y

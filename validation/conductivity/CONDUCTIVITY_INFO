@@ -1,0 +1,99 @@
+Solid conductivity from the MELTS mineral modes (init_conductivity, conductivity.f90)
+k(T) = k0/(1.007+T(0.0036-0.0072/k0)), T capped at  600.0 C; melt  1.500 W/m/K
+material  1  k0  2.909   k at 200, 400, 600 C   2.361  1.997  1.730
+     ALBITE        0.310  k   2.31
+     ANORTHITE     0.214  k   1.68
+     SANIDINE      0.021  k   2.31
+     QUARTZ        0.061  k   7.69
+     DIOPSIDE      0.139  k   4.66
+     HEDENBERGITE  0.042  k   3.82
+     ENSTATITE     0.046  k   4.47
+     FERROSILITE   0.044  k   3.95
+     PYROPE        0.046  k   3.18
+     ALMANDINE     0.050  k   3.31
+     GROSSULAR     0.019  k   5.48
+     SPINEL        0.003  k   9.48
+     ILMENITE      0.003  k   2.38
+     PHLOGOPITE    0.002  k   2.02
+material  2  k0  2.862   k at 200, 400, 600 C   2.338  1.986  1.727
+     ALBITE        0.209  k   2.31
+     ANORTHITE     0.300  k   1.68
+     SANIDINE      0.006  k   2.31
+     DIOPSIDE      0.259  k   4.66
+     HEDENBERGITE  0.059  k   3.82
+     ENSTATITE     0.033  k   4.47
+     FERROSILITE   0.026  k   3.95
+     FORSTERITE    0.008  k   5.03
+     FAYALITE      0.026  k   3.16
+     PYROPE        0.033  k   3.18
+     ALMANDINE     0.016  k   3.31
+     GROSSULAR     0.008  k   5.48
+     SPINEL        0.019  k   9.48
+material  3  k0  3.735   k at 200, 400, 600 C   2.784  2.229  1.858
+     ALBITE        0.284  k   2.31
+     ANORTHITE     0.190  k   1.68
+     SANIDINE      0.024  k   2.31
+     QUARTZ        0.417  k   7.69
+     ENSTATITE     0.023  k   4.47
+     FERROSILITE   0.002  k   3.95
+     PYROPE        0.023  k   3.18
+     ALMANDINE     0.023  k   3.31
+     GROSSULAR     0.004  k   5.48
+     SPINEL        0.003  k   9.48
+     ILMENITE      0.008  k   2.38
+material  4  k0  2.754   k at 200, 400, 600 C   2.287  1.965  1.723
+     ALBITE        0.387  k   2.31
+     ANORTHITE     0.279  k   1.68
+     SANIDINE      0.035  k   2.31
+     QUARTZ        0.092  k   7.69
+     DIOPSIDE      0.080  k   4.66
+     HEDENBERGITE  0.017  k   3.82
+     ENSTATITE     0.015  k   4.47
+     FERROSILITE   0.016  k   3.95
+     PYROPE        0.015  k   3.18
+     ALMANDINE     0.010  k   3.31
+     GROSSULAR     0.004  k   5.48
+     SPINEL        0.042  k   9.48
+     ILMENITE      0.006  k   2.38
+     PHLOGOPITE    0.003  k   2.02
+material  5  k0  3.802   k at 200, 400, 600 C   2.820  2.250  1.872
+     ALBITE        0.305  k   2.31
+     ANORTHITE     0.171  k   1.68
+     SANIDINE      0.024  k   2.31
+     QUARTZ        0.424  k   7.69
+     DIOPSIDE      0.023  k   4.66
+     HEDENBERGITE  0.007  k   3.82
+     ENSTATITE     0.006  k   4.47
+     FERROSILITE   0.013  k   3.95
+     PYROPE        0.006  k   3.18
+     ALMANDINE     0.006  k   3.31
+     GROSSULAR     0.002  k   5.48
+     SPINEL        0.004  k   9.48
+     ILMENITE      0.008  k   2.38
+material  6  k0  2.683   k at 200, 400, 600 C   2.254  1.953  1.723
+     ALBITE        0.426  k   2.31
+     ANORTHITE     0.216  k   1.68
+     SANIDINE      0.096  k   2.31
+     QUARTZ        0.097  k   7.69
+     DIOPSIDE      0.087  k   4.66
+     HEDENBERGITE  0.061  k   3.82
+     FERROSILITE   0.001  k   3.95
+     SPINEL        0.006  k   9.48
+     ILMENITE      0.010  k   2.38
+material 11  k0  3.099   k at 200, 400, 600 C   2.455  2.042  1.748
+     ALBITE        0.429  k   2.31
+     ANORTHITE     0.149  k   1.68
+     SANIDINE      0.039  k   2.31
+     QUARTZ        0.192  k   7.69
+     DIOPSIDE      0.025  k   4.66
+     HEDENBERGITE  0.015  k   3.82
+     ENSTATITE     0.021  k   4.47
+     FERROSILITE   0.022  k   3.95
+     PYROPE        0.021  k   3.18
+     ALMANDINE     0.045  k   3.31
+     GROSSULAR     0.015  k   5.48
+     SPINEL        0.017  k   9.48
+     ILMENITE      0.005  k   2.38
+     PHLOGOPITE    0.006  k   2.02
+material  7  k0  4.695   k at 200, 400, 600 C   3.306  2.561  2.090
+     spinel lherzolite: olivine 0.60 (Fo90), orthopyroxene 0.25, clinopyroxene 0.15 (assumed)

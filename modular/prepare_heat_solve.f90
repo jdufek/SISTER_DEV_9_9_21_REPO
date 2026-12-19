@@ -97,7 +97,7 @@ END SUBROUTINE prepare_heat_solve
 !   conductivity and never again (also in the original code), so a change of
 !   conductivity during a run (melt, new sills, moved material) never reached
 !   the solver. alpha* is the face toward the +1 neighbor, beta* toward the -1
-!   neighbor; each face takes the harmonic mean of its two cells, the same
+!   neighbor; each face takes the harmonic mean of its two cells (face_kc; next to air the rock's own value), the same
 !   value from both sides, so the heat leaving one cell enters the other. A
 !   face on the domain boundary keeps the cell's own conductivity. With one
 !   conductivity everywhere this is the same as before.
@@ -118,12 +118,12 @@ DO fK=1,BASE_Z
    betaX(fI,fJ,fK)=alphaX(fI,fJ,fK)
    alphaZ(fI,fJ,fK)=fc_own*deltaX*deltaY/deltaZ
    betaZ(fI,fJ,fK)=alphaZ(fI,fJ,fK)
-   IF (fJ<BASE_Y) alpha(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ+1,fK))*deltaX*deltaZ/deltaY
-   IF (fJ>1)      beta(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ-1,fK))*deltaX*deltaZ/deltaY
-   IF (fI<BASE_X) alphaX(fI,fJ,fK)=face_k(fc_own,kcond(fI+1,fJ,fK))*deltaY*deltaZ/deltaX
-   IF (fI>1)      betaX(fI,fJ,fK)=face_k(fc_own,kcond(fI-1,fJ,fK))*deltaY*deltaZ/deltaX
-   IF (fK<BASE_Z) alphaZ(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ,fK+1))*deltaX*deltaY/deltaZ
-   IF (fK>1)      betaZ(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ,fK-1))*deltaX*deltaY/deltaZ
+   IF (fJ<BASE_Y) alpha(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI,fJ+1,fK),MaterialSwitch(fI,fJ+1,fK))*deltaX*deltaZ/deltaY
+   IF (fJ>1)      beta(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI,fJ-1,fK),MaterialSwitch(fI,fJ-1,fK))*deltaX*deltaZ/deltaY
+   IF (fI<BASE_X) alphaX(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI+1,fJ,fK),MaterialSwitch(fI+1,fJ,fK))*deltaY*deltaZ/deltaX
+   IF (fI>1)      betaX(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI-1,fJ,fK),MaterialSwitch(fI-1,fJ,fK))*deltaY*deltaZ/deltaX
+   IF (fK<BASE_Z) alphaZ(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI,fJ,fK+1),MaterialSwitch(fI,fJ,fK+1))*deltaX*deltaY/deltaZ
+   IF (fK>1)      betaZ(fI,fJ,fK)=face_kc(fc_own,MaterialSwitch(fI,fJ,fK),kcond(fI,fJ,fK-1),MaterialSwitch(fI,fJ,fK-1))*deltaX*deltaY/deltaZ
   END DO
  END DO
 END DO

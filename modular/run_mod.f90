@@ -267,20 +267,33 @@ DOUBLE PRECISION::EROOM_FLOOR=0.0,EROOM_ROOF=1.0,EROOM_SIDE=0.0
 ! it; SOLIDUS_DT_MAX (C): the solidus at most this far below the lowest table point used. TABLE_P1 (kbar):
 ! pressure of table column 1 for materials 1,2,3,4,5,6,11 (columns 1 kbar apart).
 INTEGER::MELT_LINEAR=0
-! (2026-12-19) Thermal conductivity, set once: K_ROCK (W/m/K) for solid rock of every material (INPUT
-! CONDUCTIVITY, default 3.0) and K_MELT for melt of every material (INPUT MELT_CONDUCTIVITY, default 1.5;
+! (2026-12-19) Thermal conductivity, set once (rock_conductivity below, the only place it is chosen).
+! Solid rock: INPUT CONDUCTIVITY = K_ROCK. 0 (default): composition and temperature dependent (conductivity.f90):
+!   k0 of each material at room temperature from its MELTS solid mineral mode (geometric mean of mineral
+!   conductivities; K0_MAT), then k(T) = k0/(1.007+T*(0.0036-0.0072/k0)) (Sass et al. 1992; T in C), held
+!   constant above K_T_CAP (600 C: crustal diffusivity is nearly constant above the quartz alpha-beta transition,
+!   Whittington et al. 2009). Range about 1.7-3.8 W/m/K. K_ROCK>0: that one value for every solid, any temperature.
+! Melt: K_MELT for every material (INPUT MELT_CONDUCTIVITY, default 1.5;
 ! measured silicate melts 1.0-1.8, basaltic about 1.4: Hofmeister et al. 2016, JVGR 327; rhyolite about 1.5:
-! Whittington et al. 2012, Bull. Volcanol.), mixed linearly by melt fraction. rock_conductivity (below) is the only place a conductivity is chosen: the solver
+! Whittington et al. 2012, Bull. Volcanol.), mixed linearly by melt fraction.
+! Air cells (fixed temperature) get a placeholder 1.0; a face between rock and air takes the rock's value (face_kc). rock_conductivity (below) is the only place a conductivity is chosen: the solver
 ! (init_coefficients, update_properties, record_intrusion_flux, init_properties) and the starting geotherms
 ! (GEOTHERM 0 and 1) all use it. Its arguments (material, melt fraction, temperature) are there for a later
 ! dependence on composition, melt and temperature; they are not used yet.
-DOUBLE PRECISION::K_ROCK=3.0,K_MELT=1.5
+DOUBLE PRECISION::K_ROCK=0.0,K_MELT=1.5,K_T_CAP=600.0
+DOUBLE PRECISION::K0_MAT(0:99)=3.0
 ! (2026-12-19) Starting geotherm under relief (boundaries.f90). SPINUP_YEARS=0 (default): the 3-D steady state
 ! (geotherm_3d), solved directly. SPINUP_YEARS>0: start from the depth-built columns and let heat conduct for
 ! SPINUP_YEARS with the run's own solver, steps of SPINUP_DT years (0: the run's step), before step 1: the
 ! thermal state of relief of that age (spinup_geotherm). INPUT SPINUP_YEARS and SPINUP_DT after
 ! MELT_CONDUCTIVITY. GEO_QB: heat flow up through the base (W/m2) used by both, set in init_geotherm.
 DOUBLE PRECISION::SPINUP_YEARS=0.0,SPINUP_DT=0.0,GEO_QB=0.0
+! (2026-12-19) MANTLE_HEAT_FLOW (W/m2, INPUT after SPINUP_DT, default 0.030): the heat flow up through the bottom of
+! the domain (in the mantle) that anchors the starting geotherm (GEOTHERM=1) in every column; the surface heat flow
+! of a column is this plus the heat produced in it. Before, the surface heat flow was fixed at 65 mW/m2 (qs), which
+! with conductivity of hot rock (about 1.9 W/m/K) put 45 mW/m2 through the base and melted the lower crust and
+! mantle at the start. Typical continental mantle heat flow is 20-35 mW/m2 (higher in arcs).
+DOUBLE PRECISION::MANTLE_HEAT_FLOW=0.030
 DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=50.0
 DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 LOGICAL::ERUPT_CLOSE=.TRUE.
@@ -293,16 +306,42 @@ INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 ! again after every move (update_surface); 0 if the column has no mantle left. The Moho moves with the material.
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 CONTAINS
-! (2026-12-19) conductivity (W/m/K) of material rk_mat with melt fraction rk_f at temperature rk_t (C): K_ROCK and
-! K_MELT mixed linearly by melt fraction, the same for every material and temperature for now
+! (2026-12-19) conductivity (W/m/K) of material rk_mat with melt fraction rk_f at temperature rk_t (C): the solid
+! value (K_ROCK, or K0_MAT with the temperature law) and K_MELT mixed linearly by melt fraction
 PURE DOUBLE PRECISION FUNCTION rock_conductivity(rk_mat,rk_f,rk_t)
 INTEGER,INTENT(IN)::rk_mat
 DOUBLE PRECISION,INTENT(IN)::rk_f,rk_t
-rock_conductivity=(1.0D0-MIN(MAX(rk_f,0.0D0),1.0D0))*K_ROCK+MIN(MAX(rk_f,0.0D0),1.0D0)*K_MELT
+DOUBLE PRECISION::rk_s,rk_k0,rk_tc,rk_w
+IF (rk_mat==AIR_MAT) THEN
+ rock_conductivity=1.0D0   ! placeholder: faces next to air use the rock value (face_kc)
+ RETURN
+END IF
+IF (K_ROCK>0.0D0) THEN
+ rk_s=K_ROCK
+ELSE
+ rk_k0=K0_MAT(MIN(MAX(rk_mat,0),99))
+ rk_tc=MIN(MAX(rk_t,0.0D0),K_T_CAP)
+ rk_s=rk_k0/(1.007D0+rk_tc*(0.0036D0-0.0072D0/rk_k0))
+END IF
+rk_w=MIN(MAX(rk_f,0.0D0),1.0D0)
+rock_conductivity=(1.0D0-rk_w)*rk_s+rk_w*K_MELT
 END FUNCTION rock_conductivity
 ! (2026-12-19) conductivity of the face between two cells: the harmonic mean (series conduction over two half cells)
 PURE DOUBLE PRECISION FUNCTION face_k(fk_a,fk_b)
 DOUBLE PRECISION,INTENT(IN)::fk_a,fk_b
 face_k=2.0D0*fk_a*fk_b/(fk_a+fk_b)
 END FUNCTION face_k
+! (2026-12-19) face between a cell of material fm_a (conductivity fk_a) and one of fm_b: the harmonic mean, or the
+! rock's own value next to air (the air cell only holds the surface temperature)
+PURE DOUBLE PRECISION FUNCTION face_kc(fk_a,fm_a,fk_b,fm_b)
+DOUBLE PRECISION,INTENT(IN)::fk_a,fk_b
+INTEGER,INTENT(IN)::fm_a,fm_b
+IF (fm_b==AIR_MAT) THEN
+ face_kc=fk_a
+ELSE IF (fm_a==AIR_MAT) THEN
+ face_kc=fk_b
+ELSE
+ face_kc=2.0D0*fk_a*fk_b/(fk_a+fk_b)
+END IF
+END FUNCTION face_kc
 END MODULE run

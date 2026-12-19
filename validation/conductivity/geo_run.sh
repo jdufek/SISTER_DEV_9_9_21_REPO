@@ -1,0 +1,20 @@
+#!/bin/bash
+# geo_run.sh NAME GEOTHERM BOTTOM_BC SIDE_BC RADIOGENIC AIR_M [NSTEP NOUT] -- the d_flat test (40x255x40, 225 m rows)
+# with the given starting-geotherm and boundary options and NSTEP steps (default 1), writeout every NOUT.
+# No intrusions (sphere test mode, radius -1 m; center profile every 100 steps in SPHERE_PROFILES). Env TOPO: a TOPO file.
+set -eu
+W=$HOME/Magma_Dynamics_Work; R=$(cd "$(dirname "$0")" && pwd)
+d=$1; g=$2; bb=$3; sb=$4; rg=$5; air=$6; ns=${7:-1}; no=${8:-1}
+rm -rf "$R/$d"; mkdir -p "$R/$d"; cd "$R/$d"
+topo=none; [ -n "${TOPO:-}" ] && { cp "$TOPO" TOPO; topo=TOPO; }
+awk -v topo=$topo -v g=$g -v bb=$bb -v sb=$sb -v rg=$rg -v air=$air -v ns=$ns -v no=$no '
+ NR==18{print ns;next} NR==20{print no;next}
+ prev~/^GEOTHERM/{print g;prev=$0;next} prev~/^BOTTOM_BC/{print bb;prev=$0;next} prev~/^SIDE_BC/{print sb;prev=$0;next}
+ prev~/^RADIOGENIC/{print rg;prev=$0;next} prev~/^AIR_THICKNESS/{print air;prev=$0;next}
+ prev~/^TOPO_FILE/{print topo;prev=$0;next} {print;prev=$0}' \
+ $W/SURFACE_DEV/melt/m0_d_flat/INPUT > INPUT
+# env SPIN="YEARS DT" (and COND, default 0 = mineral/temperature model): append the optional lines through SPINUP_YEARS and SPINUP_DT (defaults for the others)
+if [ -n "${SPIN:-}" ]; then set -- $SPIN; printf 'SOLIDUS_MIN SOLIDUS_DT_MAX\n650.0 50.0\nTABLE_P1\n6.0 1.0 1.0 1.0 1.0 1.0 1.0\nCONDUCTIVITY\n%s\nMELT_CONDUCTIVITY\n1.5\nSPINUP_YEARS\n%s\nSPINUP_DT\n%s\nMANTLE_HEAT_FLOW (W/m2)\n%s\n' ${COND:-0} $1 $2 ${QM:-0.030} >> INPUT; fi
+printf 'radius (m)\n-1.0\ndepth of the center below the surface (m)\n8000.0\nprofile output every N steps\n100\n' > SPHERE
+for f in $W/talapas_repo_tables/*; do case ${f##*/} in MAXTEMP_*) continue;; esac; ln -s "$f" .; done
+OMP_NUM_THREADS=4 ${EXE:-$W/SISTERS_surface/modular/melting.exe} > stdout 2> stderr || true

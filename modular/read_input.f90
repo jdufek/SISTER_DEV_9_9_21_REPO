@@ -220,10 +220,11 @@ END IF
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TABLE_P1
 IF (opt_ios/=0) TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
-! (2026-12-19) CONDUCTIVITY (W/m/K): K_ROCK, the one conductivity of every material (default 3.0)
+! (2026-12-19) CONDUCTIVITY (W/m/K): K_ROCK; 0 (default) composition and temperature dependent from the MELTS
+! mineral modes (conductivity.f90), >0 that one value for every solid
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_ROCK
-IF (opt_ios/=0) K_ROCK=3.0
+IF (opt_ios/=0) K_ROCK=0.0
 ! (2026-12-19) MELT_CONDUCTIVITY (W/m/K): K_MELT, the conductivity of melt of every material (default 1.5)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_MELT
@@ -235,12 +236,20 @@ IF (opt_ios/=0) SPINUP_YEARS=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SPINUP_DT
 IF (opt_ios/=0) SPINUP_DT=0.0
+! (2026-12-19) MANTLE_HEAT_FLOW (W/m2): heat flow up through the base that anchors the starting geotherm (default 0.030)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MANTLE_HEAT_FLOW
+IF (opt_ios/=0) MANTLE_HEAT_FLOW=0.030
+IF (MANTLE_HEAT_FLOW<0.0) THEN
+ WRITE(*,*) 'read_input: MANTLE_HEAT_FLOW must not be negative:',MANTLE_HEAT_FLOW
+ STOP
+END IF
 IF (SPINUP_YEARS<0.0 .OR. SPINUP_DT<0.0) THEN
  WRITE(*,*) 'read_input: SPINUP_YEARS and SPINUP_DT must not be negative:',SPINUP_YEARS,SPINUP_DT
  STOP
 END IF
-IF (K_ROCK<=0.0 .OR. K_MELT<=0.0) THEN
- WRITE(*,*) 'read_input: CONDUCTIVITY and MELT_CONDUCTIVITY must be positive:',K_ROCK,K_MELT
+IF (K_ROCK<0.0 .OR. K_MELT<=0.0) THEN
+ WRITE(*,*) 'read_input: CONDUCTIVITY must be >= 0 and MELT_CONDUCTIVITY positive:',K_ROCK,K_MELT
  STOP
 END IF
 IF (MELT_LINEAR/=0 .AND. MELT_LINEAR/=1) THEN

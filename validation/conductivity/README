@@ -1,0 +1,42 @@
+Conductivity by composition and temperature; geotherm anchored on the mantle heat flow (2026-12-19, surface-dev)
+
+Model (rock_conductivity, run_mod.f90; init_conductivity, conductivity.f90). INPUT CONDUCTIVITY 0 (default):
+- k0 (room temperature) of materials 1-6 and 11 from the MELTS mineral tables (mass fractions of the whole system
+  with LIQUID_n): first row with melt, solid part renormalized, geometric mean of mineral conductivities weighted
+  by the mode, averaged over the 10 pressure columns. Mantle 7: assumed spinel lherzolite (olivine Fo90 0.60,
+  orthopyroxene 0.25, clinopyroxene 0.15). Values in CONDUCTIVITY_INFO.
+- Mineral conductivities (W/m/K): albite 2.31, anorthite 1.68, sanidine 2.31, quartz 7.69, diopside 4.66,
+  hedenbergite 3.82 (augite value), enstatite 4.47, ferrosilite 3.95 (hypersthene value), forsterite 5.03,
+  fayalite 3.16, pyrope 3.18, almandine 3.31, grossular 5.48, spinel 9.48, ilmenite 2.38, hornblende and pargasite
+  2.81, phlogopite 2.02: the Horai (1971) / Clauser and Huenges (1995) compilation as I know it; NOT checked against
+  the originals (a web check found other compilations with quartz 6.5, diopside 5.4). Quartz dominates the silicic
+  rocks: with 6.5 instead of 7.69, materials 3 and 5 drop from 3.7-3.8 to about 3.4.
+- k(T) = k0 / (1.007 + T (0.0036 - 0.0072/k0)), T in C (Sass, Lachenbruch and Moses 1992, crystalline rocks; the
+  coefficients are as I know them, not checked against the original), held constant above 600 C (crustal
+  diffusivity is nearly constant above the quartz alpha-beta transition: Whittington, Hofmeister and Nabelek 2009,
+  Nature 458). The law compresses the range at depth: 2.7-3.8 W/m/K at room temperature, 1.72-1.87 at 600 C
+  (mantle 2.09). At 600 C it agrees with Whittington et al. (diffusivity about 0.61 mm2/s x rho x cp, about 1.9).
+- Melt: K_MELT 1.5 W/m/K, mixed linearly by melt fraction. Air: placeholder; a face next to air takes the rock's
+  value (face_kc). Left out on purpose: per-mineral temperature laws (quartz alone varies strongly), radiative
+  transfer, porosity and water.
+- CONDUCTIVITY > 0: one value for every solid, any temperature; CONDUCTIVITY 3.0 reproduces the previous build
+  exactly (checked: no-intrusion runs flat, air, cone identical).
+
+Geotherm anchor (INPUT MANTLE_HEAT_FLOW after SPINUP_DT, W/m2, default 0.030): the heat flow up through the base of
+every column; surface heat flow = that + the heat produced in the column. With the fixed 65 mW/m2 surface heat flow,
+k(T) put 45 mW/m2 through the base: plutons up to 25 % molten at 30-45 km and the mantle at 1343 C at the base before
+any intrusion. Flat d_flat column (1-D estimate): surface 65 / 60 / 55 / 50 / 45 mW/m2 gives the Moho (45 km) at
+1070 / 946 / 821 / 695 / 568 C. Mantle 30 mW/m2 (= surface about 50) gives about 700 C at the Moho, 863 C at 57 km.
+init_boundaries now reports the cells that start with melt (BOUNDARY_INFO; a NOTE on stdout if any).
+Both geotherm builders handle k(T): the column build iterates each row; geotherm_3d iterates the conductivity
+(Picard, 12 updates to 3e-10 C).
+
+Tests (geo_run.sh, the d_flat domain, no intrusions, 100 kyr):
+- flat no air, flat with air: no change (0.0000 C); no cells with melt at the start
+- cone relief, direct solve: 0.0036 C (GEOTHERM_3D_u_cone)
+- cone relief, 2 Myr spin-up at 2000-yr steps: 0.14 C after it (SPINUP_INFO_u_spin)
+- regression (REG_kT.txt, against REG_geo3d.txt): no case starts with melt. Table curves: flat cases nearly the
+  same melt (6.1-6.3 vs 6.2-6.4 km3); linear curves about 30 % less (the crust is cooler near the base). n_er
+  (GEOTHERM 0, formula geotherm) 50 -> 0.07 km3: its formula now uses the room-temperature k0.
+- CHECK_ERUPT_kT.txt: eruption room checks all hold (e_def0, e_eff0 as before).
+fig_conductivity.png: k(T) of every material; the flat starting geotherm, new against previous; k along it.

@@ -23,6 +23,7 @@ CALL allocate_arrays
 CALL open_output_files
 CALL set_material_constants
 CALL init_melt_curves   ! melting curves from the tables, SOLIDUS_INFO (2026-12-19)
+CALL init_conductivity  ! rock conductivity from the MELTS mineral modes, CONDUCTIVITY_INFO (2026-12-19)
 CALL init_surface       ! ground surface and Moho row of each column; TOPO file (2026-12-18)
 CALL init_properties
 CALL init_air           ! air rows above JSURF (2026-12-18); nothing without air
