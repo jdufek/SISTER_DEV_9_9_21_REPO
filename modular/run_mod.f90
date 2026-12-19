@@ -210,7 +210,7 @@ LOGICAL::SPHERE=.FALSE.
 DOUBLE PRECISION::SPHERE_RADIUS,SPHERE_DEPTH
 INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 ! Boundary options (boundaries.f90), added 2026-12-18. Read from optional lines at the end of INPUT;
-! an INPUT without them keeps the original boundaries (all 0).
+! an INPUT without them gets the defaults below (since 2026-12-19 BOTTOM_BC 1, RADIOGENIC 1, GEOTHERM 1; all 0 before).
 !  BOTTOM_BC  0: bottom row fixed at 1000 C (original); 1: fixed at its starting (geotherm) temperature;
 !             2: fixed heat flux BOTTOM_FLUX (W/m2) into the base; BOTTOM_FLUX<=0 uses the starting geotherm's flux
 !  SIDE_BC    0: side value of each row = average temperature of the row, every step (original);
@@ -218,7 +218,8 @@ INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 !  RADIOGENIC 0: no heat source in the solver (original); 1: the crustal heat production of the starting geotherm
 !  GEOTHERM   0: starting geotherm from the layer-wise formula in init_properties (original; jumps at layer
 !                boundaries, capped at 900 C); 1: continuous steady state of the solver (boundaries.f90, init_geotherm)
-INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0,GEOTHERM=0
+! (2026-12-19) defaults BOTTOM_BC 1, RADIOGENIC 1, GEOTHERM 1 for future runs (0 0 0 = the original code)
+INTEGER::BOTTOM_BC=1,SIDE_BC=0,RADIOGENIC=1,GEOTHERM=1
 ! Air layer (added 2026-12-18; air.f90). Optional INPUT lines AIR_THICKNESS (m) and AIR_TEMPERATURE (C) after
 ! GEOTHERM. The top NAIR=NINT(AIR_THICKNESS/dy) rows are air (material AIR_MAT), held at AIR_TEMP in all three
 ! sweeps. ZSURF is the height of the ground surface above the bottom (m) and JSURF the top rock row; every depth
@@ -264,6 +265,12 @@ DOUBLE PRECISION::EROOM_FLOOR=0.0,EROOM_ROOF=1.0,EROOM_SIDE=0.0
 ! it; SOLIDUS_DT_MAX (C): the solidus at most this far below the lowest table point used. TABLE_P1 (kbar):
 ! pressure of table column 1 for materials 1,2,3,4,5,6,11 (columns 1 kbar apart).
 INTEGER::MELT_LINEAR=0
+! (2026-12-19) Thermal conductivity, set once: K_ROCK (W/m/K) for every material, solid or molten (INPUT
+! CONDUCTIVITY, default 3.0). rock_conductivity (below) is the only place a conductivity is chosen: the solver
+! (init_coefficients, update_properties, record_intrusion_flux, init_properties) and the starting geotherms
+! (GEOTHERM 0 and 1) all use it. Its arguments (material, melt fraction, temperature) are there for a later
+! dependence on composition, melt and temperature; they are not used yet.
+DOUBLE PRECISION::K_ROCK=3.0
 DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=50.0
 DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 LOGICAL::ERUPT_CLOSE=.TRUE.
@@ -275,4 +282,12 @@ INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 ! (2026-12-18) JMOHO(I,K) is the top of the mantle (material MANTLE_MAT) joined to the bottom of each column, found
 ! again after every move (update_surface); 0 if the column has no mantle left. The Moho moves with the material.
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
+CONTAINS
+! (2026-12-19) conductivity (W/m/K) of material rk_mat with melt fraction rk_f at temperature rk_t (C): K_ROCK for
+! now, the same for every material, melt fraction and temperature
+PURE DOUBLE PRECISION FUNCTION rock_conductivity(rk_mat,rk_f,rk_t)
+INTEGER,INTENT(IN)::rk_mat
+DOUBLE PRECISION,INTENT(IN)::rk_f,rk_t
+rock_conductivity=K_ROCK
+END FUNCTION rock_conductivity
 END MODULE run

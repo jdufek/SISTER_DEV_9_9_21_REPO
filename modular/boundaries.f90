@@ -118,8 +118,11 @@ END SUBROUTINE set_edges
 !   with the surface heat flow -qs (init_properties, 65 mW/m2) leaving the
 !   top cell, H_J the same heat production as HRAD (rho(J)*H0*exp(-depth/LL),
 !   y=J*deltaY) and k_J the solid conductivity init_coefficients gives the
-!   material of row J (k_solid_crock2 for material 3; k_solid_basalt for 2 and
-!   5; k_solid_crock otherwise). Continuous across layers; no 900 C cap.
+!   material of row J, from rock_conductivity (run_mod.f90), the rule the solver
+!   uses (2026-12-19; before, its own list, which differed from the solver's
+!   after the first step). The solver gives each cell its own conductivity on
+!   both faces, which is the stencil above, so this is its exact steady state.
+!   Continuous across layers; no 900 C cap.
 !   Called after init_properties, before the melt fractions are set.
 !----------------------------------------------------------------------------!
 SUBROUTINE init_geotherm
@@ -135,13 +138,7 @@ DO gI=1,BASE_X
 gS=JSRF(gI,gK)
 DO gJ=1,BASE_Y
  gM=MaterialSwitch(gI,gJ,gK)
- IF (gM==3) THEN
-  gcond(gJ)=k_solid_crock2
- ELSE IF (gM==2 .OR. gM==5) THEN
-  gcond(gJ)=k_solid_basalt
- ELSE
-  gcond(gJ)=k_solid_crock
- END IF
+ gcond(gJ)=rock_conductivity(gM,0.0D0,0.0D0)   ! the solver's conductivity of this material, solid (2026-12-19)
  gheat(gJ)=rho(MIN(gJ+JLOFF(gI,gK),BASE_Y))*H0*exp(-1.*(ZSRF(gI,gK)-REAL(gJ)*deltaY)/LL)
  IF (gJ>gS) gheat(gJ)=0.0
 END DO

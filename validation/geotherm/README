@@ -1,0 +1,31 @@
+Starting geotherm and conductivity (2026-12-19, surface-dev)
+
+Conductivity is set once: rock_conductivity (run_mod.f90) returns K_ROCK for every material, solid or molten
+(INPUT CONDUCTIVITY after TABLE_P1, default 3.0 W/m/K). It is the only place a conductivity is chosen: the solver
+(init_properties, init_coefficients, update_properties, record_intrusion_flux) and both starting geotherms
+(GEOTHERM 0 layer formula, GEOTHERM 1 init_geotherm) call it. Its arguments (material, melt fraction, temperature)
+are there for a later dependence on composition, melt and temperature (user, 2026-12-19: constant for now).
+Before: three different sets. The GEOTHERM=0 formula used layer values (3.6 above the basement plutons, 3.0
+below), set-up used 3.6 for plutons (3) and the basalt value for 5, every later step 3.0 for all crust; melt 2.2-2.6.
+fig_geotherm_before.png (fig_geotherm_before.py, the old build): the 140 C step at the Moho and the 53 instead of
+65 mW/m2 surface flux of GEOTHERM=0 came from the formula dividing by the layer conductivity; the flux step of
+GEOTHERM=1 at the plutons from their 3.6.
+The solver gives each cell its own conductivity on both faces; init_geotherm solves that stencil with the same
+conductivities, so GEOTHERM=1 is the solver's exact steady state (with RADIOGENIC=1 and BOTTOM_BC=1).
+New defaults for INPUT files without these lines (future runs): BOTTOM_BC 1, RADIOGENIC 1, GEOTHERM 1 (were 0 0 0).
+SIDE_BC stays 0.
+
+Tests (geo_run.sh: the d_flat domain, 40x255x40 cells of 225 m, 45 km crust, no intrusions through the sphere
+mode with radius -1, 2000 steps of 50 yr; fig_drift.py, DRIFT.txt, fig_drift.png):
+- flat, no air, new defaults: no change at all in 100 kyr (max |dT| 0.000 C)
+- flat, 2.25 km air: no change (0.000 C)
+- cone relief, 2.25 km air: the column under the peak cools by up to 57 C in 100 kyr and is still cooling.
+  init_geotherm solves each column alone from its own ground, so isotherms follow the relief fully and heat leaks
+  sideways: the 3-D starting geotherm under relief is still open.
+- original options (GEOTHERM 0, BOTTOM_BC 0, RADIOGENIC 0): bottom row +100 C at once (900 C cap vs the 1000 C
+  bottom), small steps at 30 and 45 km (the formula's density steps).
+- Regression (REG_k.txt vs REG_before_k.txt): melt at the end changes by a few to 20 %. n_er (original options,
+  GEOTHERM 0) with linear curves goes from 0.07 to 50 km3: its formula crust is now 20 % hotter (705 instead of
+  588 C at 43.6 km, the temperature the 65 mW/m2 surface flux gives with 3.0 W/m/K), and the lowest crust next to
+  the 1000 C bottom passes the linear plutons solidus (795 C); with the table curves 0.02 km3 as before.
+- CHECK_ERUPT_k.txt: eruption room checks all hold (e_def0, e_eff0: the no-air roof cases, as before).

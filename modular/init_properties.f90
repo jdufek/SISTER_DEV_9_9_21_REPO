@@ -17,6 +17,7 @@ qs=-65e-3!-75e-3  ! surface heat flux
 
 
 ! Initial properties
+!(2026-12-19) the k_ values below are no longer used: every conductivity comes from rock_conductivity (run_mod.f90)
 k_mantle=3.0  !2.1   ! from Turcotte and Schubert
 k_amphibolite=3.0     !2.3 !attim
 k_metased=3.6    !2.6  !2.6
@@ -61,19 +62,19 @@ cp_solid_crock2=cp_metased
 
 DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))+1,int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_amphibolite !lower crust, amphibolite.
-k0(J)=k_amphibolite
+k0(J)=rock_conductivity(1,0.0D0,0.0D0)   ! one conductivity rule (2026-12-19; was k_amphibolite)
 cp0(J)=cp_amphibolite
 END DO
 
 DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))+1, int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_metased !metasedimentary layer (Fuis et al., 1984)
-k0(J)=k_metased
+k0(J)=rock_conductivity(3,0.0D0,0.0D0)   ! one conductivity rule (2026-12-19; was k_metased)
 cp0(J)=cp_metased
 END DO
 
 DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))+1,BASE_Y
 rho(J)=rho_sed     !unconsolidated sediments (Fuis et al., 1984)
-k0(J)=k_sed
+k0(J)=rock_conductivity(6,0.0D0,0.0D0)   ! one conductivity rule (2026-12-19; was k_sed)
 cp0(J)=cp_sed
 END DO
 
@@ -83,7 +84,7 @@ END DO
 !rows 1..Moho row (BASE_CRUST below the ground).
 DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 rho(J)=rho_mantle   !upper mantle
-k0(J)=k_mantle
+k0(J)=rock_conductivity(MANTLE_MAT,0.0D0,0.0D0)   ! one conductivity rule (2026-12-19; was k_mantle)
 cp0(J)=cp_dike
 END DO
 
@@ -325,20 +326,20 @@ DENSITYOLD(I,J,K)=density(I,J,K)
 !   k(I,J)=kCrock
 !   cp(I,J)=cpCrock
  
-    kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock
+    kcond(I,J,K)=rock_conductivity(MaterialSwitch(I,J,K),MeltFracCrockN1(I,J,K),Temp(I,J,K))   ! one conductivity rule (2026-12-19)
    cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock
  ! density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock
    ELSE IF (MaterialSwitch(I,J,K)==3) THEN
 !   k(I,J)=kCrock2
 !   cp(I,J)=cpCrock2
- kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*k_solid_crock2
+ kcond(I,J,K)=rock_conductivity(MaterialSwitch(I,J,K),MeltFracCrockN1(I,J,K),Temp(I,J,K))   ! one conductivity rule (2026-12-19)
    cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock2
   
  !density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock2
   ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT ) THEN
 !   k(I,J)=kdike
 !   cp(I,J)=cpdike
- kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*k_solid_basalt
+ kcond(I,J,K)=rock_conductivity(MaterialSwitch(I,J,K),MeltFracDikeN1(I,J,K),Temp(I,J,K))   ! one conductivity rule (2026-12-19)
    cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_basalt
  
  ! density(I,J,K)=MeltFracDikeN1(I,J,K)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J,K))*rho_solid_basalt

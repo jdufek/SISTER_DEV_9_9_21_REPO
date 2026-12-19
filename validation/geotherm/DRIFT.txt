@@ -1,0 +1,4 @@
+d_legacy max |dT| (C) at 5/25/100 kyr: [100.0, 100.0, 100.0]  T at 10/30/45 km start: [186, 500, 736]
+d_flat0 max |dT| (C) at 5/25/100 kyr: [0.0, 0.0, 0.0]  T at 10/30/45 km start: [191, 517, 748]
+d_air max |dT| (C) at 5/25/100 kyr: [0.0, 0.0, 0.0]  T at 10/30/45 km start: [195, 517, 746]
+d_cone max |dT| (C) at 5/25/100 kyr: [16.228, 34.094, 56.636]  T at 10/30/45 km start: [195, 517, 746]

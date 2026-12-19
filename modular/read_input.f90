@@ -151,10 +151,11 @@ READ(1000,400) DUMMY_CHAR
 READ(1000,200) HF_FREQUENCY
 
 ! (2026-12-18) Optional boundary settings, each a label line then a value (see run_mod.f90).
-! Older INPUT files end above and keep the original boundaries.
+! Older INPUT files end above. (2026-12-19) Defaults for future runs: BOTTOM_BC 1 (starting temperature),
+! RADIOGENIC 1 and GEOTHERM 1 (steady starting geotherm kept by the solver); were 0, 0, 0 (the original code).
 READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_BC
-IF (opt_ios/=0) BOTTOM_BC=0
+IF (opt_ios/=0) BOTTOM_BC=1
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_FLUX
 IF (opt_ios/=0) BOTTOM_FLUX=0.0
@@ -163,10 +164,10 @@ IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SIDE_BC
 IF (opt_ios/=0) SIDE_BC=0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) RADIOGENIC
-IF (opt_ios/=0) RADIOGENIC=0
+IF (opt_ios/=0) RADIOGENIC=1
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) GEOTHERM
-IF (opt_ios/=0) GEOTHERM=0
+IF (opt_ios/=0) GEOTHERM=1
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) AIR_THICKNESS
 IF (opt_ios/=0) AIR_THICKNESS=0.0
@@ -218,6 +219,14 @@ END IF
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TABLE_P1
 IF (opt_ios/=0) TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
+! (2026-12-19) CONDUCTIVITY (W/m/K): K_ROCK, the one conductivity of every material (default 3.0)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_ROCK
+IF (opt_ios/=0) K_ROCK=3.0
+IF (K_ROCK<=0.0) THEN
+ WRITE(*,*) 'read_input: CONDUCTIVITY must be positive:',K_ROCK
+ STOP
+END IF
 IF (MELT_LINEAR/=0 .AND. MELT_LINEAR/=1) THEN
  WRITE(*,*) 'read_input: MELT_LINEAR must be 0 or 1:',MELT_LINEAR
  STOP
