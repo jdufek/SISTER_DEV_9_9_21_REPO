@@ -1,0 +1,11 @@
+Melt fraction against temperature (2026-12-19). fig_melt_curves.py TABLE_DIR [RUN_DIR]; figure from
+~/Magma_Dynamics_Work/talapas_repo_tables and SURFACE_DEV/erupt/u_ud_roof_f (all 75 writeouts as dots).
+What the heat solve uses: crust 1, 3-6 linear from table row 1 (taken as melt 0; it is 5 % melt) to row 20 of the
+3 kbar column at every depth; sill basalt 2 piecewise through the 3 kbar column; mush 11 linear between rows 1 and
+20 of the cell's own pressure column; mantle 7 linear 1300-1500 C. TEMPERATURE_TABLE_6 row 1 is 0: FreezeCrock6
+keeps the 950 C default.
+Model cells lie on the code curves (sill basalt exactly, all 8722 samples).
+Linear crust curves vs the 3 kbar table: melt too high by up to 0.34 (1), 0.35 (3), 0.28 (4), 0.35 (5), 0.08 (6),
+0.10 (11), at about 1000-1070 C. Using the 3 kbar column at all depths: at 10 kbar the tables' solidus is 80-120 C
+higher (the deep basal melting in the n_er tests sits on the 3 kbar line).
+Bulk H2O (INPUT_COMPOSITION, wt%): 1 0.46, 2 0.24, 3 0.20, 4 0.30, 5 0.30, 6 0.00, 11 0.98.
