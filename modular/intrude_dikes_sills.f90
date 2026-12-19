@@ -9,6 +9,9 @@ IMPLICIT NONE
 INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
 INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
 INTEGER::DK_I0,DK_K0,DK_J0,DK_JTOP,DK_JCOL   ! (2026-12-18) dike start column and row, sill top row, sill row of a column
+INTEGER::RM_I1,RM_I2,RM_K1,RM_K2,RM_NS,RM_NW,RM_NE,RM_M,RM_NUP,RM_NDN,RM_PLANE,RM_SB   ! (2026-12-18) sill room
+INTEGER::RM_SRCX(BASE_X)
+LOGICAL::RM_OK
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
@@ -361,35 +364,103 @@ IF (I>3 .and. I<BASE_X-3) THEN
 IF (K>3 .and. K<BASE_Z-3) THEN
 !write(10005,*)J,SILL_HEIGHT,randomL,randomX,I,SILL_WIDTH
 
-DO KK=KSL1,KSL1+SILL_NZ-1
-DO II=ISL1,ISL1+SILL_NX-1
-IF (II>1) THEN
-IF (KK>1) THEN
+!(2026-12-18, step 5) Room for the sill: SILL_ROOM weights up / down / side (see accommodation.f90).
+!Footprint columns RM_I1..RM_I2, RM_K1..RM_K2 (the original loop skipped column 1 in x and z; the upper
+!limits are new: a sill near the east or north edge wrote past the arrays).
+RM_I1=MAX(2,ISL1)
+RM_I2=MIN(BASE_X,ISL1+SILL_NX-1)
+RM_K1=MAX(2,KSL1)
+RM_K2=MIN(BASE_Z,KSL1+SILL_NZ-1)
+!Side share: the same number of rows RM_NS in every column of the sill (remainder carried in ROOM_SIDE_ACC).
+!The rock in rows J-RM_NS+1..J is pushed along x out of the footprint, RM_NW cells west and RM_NE east,
+!leaving through the x boundaries. Only if those rows are below the ground across each whole x-row.
+RM_NS=0
+IF (ROOM_SIDE>0.0 .AND. RM_I1<=RM_I2 .AND. RM_K1<=RM_K2) THEN
+ ROOM_SIDE_ACC=ROOM_SIDE_ACC+ROOM_SIDE*REAL(SILL_WIDTH)
+ RM_NS=MIN(SILL_WIDTH,INT(ROOM_SIDE_ACC+1.0D-9))
+ ROOM_SIDE_ACC=ROOM_SIDE_ACC-REAL(RM_NS)
+ RM_OK=(J-RM_NS+1>=1)
+ DO KK=RM_K1,RM_K2
+  IF (J>MINVAL(JSRF(:,KK))) RM_OK=.FALSE.
+ END DO
+ IF (RM_NS>0 .AND. .NOT. RM_OK) THEN
+  ROOM_SIDE_LOST=ROOM_SIDE_LOST+RM_NS
+  RM_NS=0
+ END IF
+ IF (RM_NS>0) THEN
+  RM_NW=(RM_I2-RM_I1+1)/2
+  RM_NE=(RM_I2-RM_I1+1)-RM_NW
+  DO II=1,BASE_X
+   RM_SRCX(II)=II
+  END DO
+  DO II=1,RM_I1-1
+   RM_SRCX(II)=II+RM_NW          ! west of the sill: everything moves RM_NW cells west
+  END DO
+  DO II=RM_I2+1,BASE_X
+   RM_SRCX(II)=II-RM_NE          ! east of the sill: RM_NE cells east
+  END DO
+  DO KK=RM_K1,RM_K2
+   DO JJ=J-RM_NS+1,J
+    CALL shift_row(JJ,KK,RM_SRCX)
+   END DO
+  END DO
+ END IF
+END IF
+
+DO KK=RM_K1,RM_K2
+DO II=RM_I1,RM_I2
 !(2026-12-18) the sill top in this column is kept at or below its ground (topography; flat: DK_JCOL=J)
 DK_JCOL=MIN(J,JSRF(II,KK))
-!Push the column below the sill down by SILL_WIDTH cells (rows 1..J take rows 1+SILL_WIDTH..J+SILL_WIDTH;
-!the lowest SILL_WIDTH rows leave the domain). Done by shift_column (2026-12-18), which moves the same arrays
-!as the loop it replaces (MaterialSwitch(_B), oldA, newA, Temp, MAXTEMP, all six melt fractions).
+!Up / down shares of the remaining RM_M rows in this column (remainder carried in ROOM_ACC). Up rows that
+!would lift the ground past the top of the grid are made down instead.
+RM_M=SILL_WIDTH-RM_NS
+RM_NUP=0
+IF (ROOM_UP>0.0 .AND. RM_M>0) THEN
+ IF (ROOM_DOWN>0.0) THEN
+  ROOM_ACC(II,KK)=ROOM_ACC(II,KK)+ROOM_UP/(ROOM_UP+ROOM_DOWN)*REAL(RM_M)
+  RM_NUP=MIN(RM_M,INT(ROOM_ACC(II,KK)+1.0D-9))
+  ROOM_ACC(II,KK)=ROOM_ACC(II,KK)-REAL(RM_NUP)
+ ELSE
+  RM_NUP=RM_M
+ END IF
+ IF (JSRF(II,KK)+RM_NUP>BASE_Y) THEN
+  ROOM_UP_LOST=ROOM_UP_LOST+JSRF(II,KK)+RM_NUP-BASE_Y
+  RM_NUP=BASE_Y-JSRF(II,KK)
+ END IF
+END IF
+RM_NDN=RM_M-RM_NUP
+!Rows 1..RM_PLANE are pushed down by RM_NDN (the lowest rows leave the domain), rows above RM_PLANE up by
+!RM_NUP (the top air rows leave the grid). The sill fills rows RM_SB..RM_SB+SILL_WIDTH-1: the down rows,
+!the up rows, then the side rows (rows RM_PLANE+1.. hold the side rows before the up shift).
+!Push down only (the original): RM_PLANE=DK_JCOL, rows 1..DK_JCOL take rows 1+SILL_WIDTH..DK_JCOL+SILL_WIDTH.
+RM_PLANE=DK_JCOL-RM_NS
+RM_SB=RM_PLANE-RM_NDN+1
  DO JJ=1,BASE_Y
   SH_SRC(JJ)=JJ
  END DO
- DO JJ=1,DK_JCOL
-  SH_SRC(JJ)=MIN(JJ+SILL_WIDTH,BASE_Y)   ! rows J-SILL_WIDTH+1..J are refilled by the sill below; the cap
- END DO                                   ! keeps a sill at the top of the grid inside the array (2026-12-18)
+ DO JJ=1,RM_PLANE
+  SH_SRC(JJ)=MIN(JJ+RM_NDN,BASE_Y)   ! the cap keeps a sill at the top of the grid inside the array
+ END DO
+ DO JJ=RM_PLANE+RM_NUP+1,BASE_Y
+  SH_SRC(JJ)=JJ-RM_NUP
+ END DO
  CALL shift_column(II,KK,SH_SRC)
+ROOM_UP_MAP(II,KK)=ROOM_UP_MAP(II,KK)+RM_NUP
+ROOM_DOWN_MAP(II,KK)=ROOM_DOWN_MAP(II,KK)+RM_NDN
+ROOM_SIDE_MAP(II,KK)=ROOM_SIDE_MAP(II,KK)+RM_NS
 
 
 
    DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
-   MaterialSwitch(II,DK_JCOL-SILL_WIDTH+JJ,KK)=2
-   MaterialSwitch_B(II,DK_JCOL-SILL_WIDTH+JJ,KK)=2
-   oldA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
-   newA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
-   Temp(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
-   MeltFracDikeN1(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
-   MeltFracDikeN2(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
-   MeltFracDikeN3(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
+   MaterialSwitch(II,RM_SB-1+JJ,KK)=2
+   MaterialSwitch_B(II,RM_SB-1+JJ,KK)=2
+   oldA(II,RM_SB-1+JJ,KK)=DikeTemp
+   newA(II,RM_SB-1+JJ,KK)=DikeTemp
+   Temp(II,RM_SB-1+JJ,KK)=DikeTemp
+   MeltFracDikeN1(II,RM_SB-1+JJ,KK)=1.0
+   MeltFracDikeN2(II,RM_SB-1+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
+   MeltFracDikeN3(II,RM_SB-1+JJ,KK)=1.0
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
@@ -399,12 +470,12 @@ END IF
 !END IF
 
 IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
-   MaterialSwitch(II,DK_JCOL-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,DK_JCOL-SILL_WIDTH+JJ,KK)=11
-   oldA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
-   newA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
-   Temp(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
-   MeltFracCrockN1(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
+   MaterialSwitch(II,RM_SB-1+JJ,KK)=11
+   MaterialSwitch_B(II,RM_SB-1+JJ,KK)=11
+   oldA(II,RM_SB-1+JJ,KK)=MeltCrock11
+   newA(II,RM_SB-1+JJ,KK)=MeltCrock11
+   Temp(II,RM_SB-1+JJ,KK)=MeltCrock11
+   MeltFracCrockN1(II,RM_SB-1+JJ,KK)=1.0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)
@@ -412,8 +483,6 @@ END IF
 
     END DO !SILL_WIDTH
 
-   END IF !KK
-  END IF !II
  END DO !II
 END DO ! KK
 

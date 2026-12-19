@@ -186,6 +186,14 @@ IF (opt_ios/=0) LAYER_REFERENCE=0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) PRESSURE_MODE
 IF (opt_ios/=0) PRESSURE_MODE=1
+! (2026-12-18, step 5) SILL_ROOM: weights up, down, side for the room a sill makes (default 0 1 0, push down)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ROOM_UP,ROOM_DOWN,ROOM_SIDE
+IF (opt_ios/=0) THEN
+ ROOM_UP=0.0
+ ROOM_DOWN=1.0
+ ROOM_SIDE=0.0
+END IF
 ! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
 NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 JSURF=BASE_Y-NAIR

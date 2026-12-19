@@ -1,0 +1,20 @@
+Room for sills, SILL_ROOM (step 5, 2026-12-18). Runs in ~/Magma_Dynamics_Work/SURFACE_DEV/room.
+
+INPUT line SILL_ROOM after PRESSURE_MODE: three weights up, down, side (normalized; default 0 1 0 = the original
+push-down). See modular/accommodation.f90.
+
+room_run.sh NAME NAIR KIND "UP DOWN SIDE": distributed run (40 x (245+NREL+NAIR) x 40 cells of 225 m, 400 sills of
+3 rows, random_run off; KIND none flat or cone, a 4.5 km cone). check_room.py DIR...: the checks below.
+fig_room.py: x-y section of the final material at the center z for down, up, mix and side.
+rerun.sh / cmpdir.sh: identity reruns of the step 3/4 test cases (as in validation/pressure).
+
+Results (CHECK_ROOM.txt)
+- Default (no SILL_ROOM line) and explicit 0 1 0 are byte-identical to the previous build (6b0c382) in all ten
+  step 3/4 test cases.
+- In every run (down; up with 10 and 40 air rows; 0.5/0.5; side; 1/1/1; up under the cone):
+  every column of every sill footprint got exactly SILL_WIDTH cells of room (9618 cells, 400 sills);
+  the ground of every column rose by exactly its up cells; the rock cells grew by exactly the up cells;
+  no air below rock; air stays at 0 C.
+- Up with 10 air rows (2.25 km): the ground reaches the top of the grid where sills pile up; the 5621 cells that
+  would lift it further were made down instead (ROOM_UP_LOST). With 40 rows, 410.
+- 1/1/1: 9 side rows were made up/down because a sill row was above the ground of some column in its x-row.

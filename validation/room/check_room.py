@@ -1,0 +1,75 @@
+"""check_room.py DIR ... -- checks of the room made for sills (SILL_ROOM, step 5) on a room_run.sh run.
+Binary files are big-endian. Reads SURFACE_INFO (starting top rock row of each column), INTRUSION_LOCATION (each
+sill: center I, K, rows, lengths), SILL_ROOM_MAP / SILL_ROOM_SUMMARY, COMPOSITION (material at the last write-out)
+and TEMP.
+Checks:
+ 1. every column of every placed sill footprint got exactly SILL_WIDTH cells of room (up+down+side map = the
+    footprint count rebuilt from INTRUSION_LOCATION);
+ 2. the ground of every column rose by exactly its up cells;
+ 3. the number of rock (non-air) cells grew by exactly the up cells (down cells leave at the bottom, side cells
+    through the x boundaries, each replaced one for one by sill cells);
+ 4. the air is contiguous above the ground (no air below rock) and stays at the air temperature (0 C).
+"""
+import sys
+import numpy as np
+
+
+def surface(d):
+    rows = [l.split() for l in open(f'{d}/SURFACE_INFO') if l[:1] == ' ' and len(l.split()) == 5]
+    a = np.array(rows, float)
+    nx, nz = int(a[:, 0].max()), int(a[:, 1].max())
+    js = np.zeros((nx + 1, nz + 1), int)
+    for i, k, j, z, m in a:
+        js[int(i), int(k)] = int(j)
+    return nx, nz, js
+
+
+def last_record(path, n):
+    b = open(path, 'rb').read()
+    rec = 8 * n + 8
+    m = len(b) // rec
+    return np.frombuffer(b[(m - 1) * rec + 4:(m - 1) * rec + 4 + 8 * n], '>f8'), m
+
+
+for d in sys.argv[1:]:
+    nx, nz, js0 = surface(d)
+    ny = int(open(f'{d}/INPUT').read().split('\n')[3])
+    out = [d + ':  ' + ' | '.join(l.strip() for l in open(f'{d}/SILL_ROOM_SUMMARY'))]
+    up = np.zeros((nx + 1, nz + 1), int); dn = up.copy(); sd = up.copy()
+    for l in open(f'{d}/SILL_ROOM_MAP'):
+        if l.startswith('#'):
+            continue
+        i, k, a, b, c = map(int, l.split())
+        up[i, k], dn[i, k], sd[i, k] = a, b, c
+    # 1. footprints
+    fp = np.zeros_like(up)
+    loc = [l.split() for l in open(f'{d}/INTRUSION_LOCATION') if not l.startswith('#')][1:]
+    nsill = 0
+    for zz, I, K, jb, jt, NX, NZ in (map(int, r) for r in loc):
+        if not (3 < I < nx - 3 and 3 < K < nz - 3):
+            continue
+        nsill += 1
+        i1, i2 = max(2, I - NX // 2), min(nx, I - NX // 2 + NX - 1)
+        k1, k2 = max(2, K - NZ // 2), min(nz, K - NZ // 2 + NZ - 1)
+        fp[i1:i2 + 1, k1:k2 + 1] += jt - jb + 1
+    out.append(f'1. {nsill} sills placed; columns whose room differs from the footprint count: '
+               f'{int((fp != up + dn + sd).sum())} (room cells {int((up + dn + sd).sum())}, footprint {int(fp.sum())})')
+    # 2-4 from the final material field
+    mat, m = last_record(f'{d}/COMPOSITION', nx * ny * nz)
+    mat = mat.reshape((nz, ny, nx))   # Fortran order (I fastest)
+    air = mat == 20
+    rock = ~air
+    jj = np.arange(1, ny + 1)[None, :, None]
+    top = np.where(rock, jj, 0).max(axis=1)            # (nz, nx) highest rock row
+    js1 = np.zeros_like(js0); js1[1:, 1:] = top.T
+    rise = js1 - js0
+    out.append(f'2. columns where ground rise != up cells: {int((rise[1:, 1:] != up[1:, 1:]).sum())}; '
+               f'max rise {rise.max()} rows ({rise.max() * 0.225:.2f} km), min rise {rise[1:, 1:].min()}')
+    n0 = int(js0[1:, 1:].sum()); n1 = int(rock.sum())
+    out.append(f'3. rock cells {n0} -> {n1}: change {n1 - n0}, up cells {int(up.sum())}')
+    below = air & (jj <= top[:, None, :])
+    t, mt = last_record(f'{d}/TEMP', nx * ny * nz)
+    t = t.reshape((nz, ny, nx))
+    out.append(f'4. air cells below rock {int(below.sum())}; air T {t[air].min():.4f} to {t[air].max():.4f} C '
+               f'(material record {m}, TEMP record {mt})')
+    print('\n  '.join(out))

@@ -20,6 +20,7 @@ write(11011,300) Volume_flux_avg
 ! DO J=1,BASE_Y
    IF (WRITE_ALL_OUTPUT) write(9999,300) MAXTEMP   !text dump of the 3-D field (2026-12-15)
    write(999974,'(ES14.6)') ERUPT_SHIFT
+   CALL write_accommodation   ! SILL_ROOM_MAP and SILL_ROOM_SUMMARY (2026-12-18)
 ! END DO
 !END DO
 

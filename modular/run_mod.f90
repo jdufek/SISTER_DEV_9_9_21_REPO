@@ -239,6 +239,16 @@ INTEGER::LAYER_REFERENCE=0,JBOXOFF=0
 ! column (pressure.f90), 0 the earlier 2700 kg/m3 * depth. LITHO_P(I,J,K) is the pressure (Pa) at each cell center.
 INTEGER::PRESSURE_MODE=1
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::LITHO_P
+! (2026-12-18, step 5) SILL_ROOM after PRESSURE_MODE: how room is made for a sill, three weights (up, down, side),
+! normalized (default 0 1 0, the original push-down). accommodation.f90 and intrude_dikes_sills.f90.
+! ROOM_ACC(I,K): carried fraction of a cell of the up share in each column; ROOM_SIDE_ACC the same for the side share.
+! ROOM_UP_MAP/ROOM_DOWN_MAP/ROOM_SIDE_MAP(I,K): cells of room made up/down/sideways in each sill column (whole run).
+! ROOM_UP_LOST: up cells sent down because the ground would pass the grid top; ROOM_SIDE_LOST: side rows sent
+! up/down because a sill row reached above the ground of some column in its x-row.
+DOUBLE PRECISION::ROOM_UP=0.0,ROOM_DOWN=1.0,ROOM_SIDE=0.0,ROOM_SIDE_ACC=0.0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ROOM_ACC
+INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
+INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 END MODULE run
