@@ -7,6 +7,7 @@ USE run
 USE utilities
 IMPLICIT NONE
 INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
+INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
@@ -164,13 +165,21 @@ basestartZ=basestartZ+1
 END IF
 
 random_input=rand2
-randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((ZSURF-BASE_CRUST)/(int(HEIGHT)/BASE_Y))   
-
-DO WHILE (randomL>((int(ZSURF)/(int(HEIGHT)/BASE_Y))-int(INJECT_HEIGHT/deltaY)))
- rand2=rand2-1
- random_input=rand2
- randomL=INT((INT(BASE_CRUST)/(INT(HEIGHT)/BASE_Y))*ran2(random_input))+int((ZSURF-BASE_CRUST)/(int(HEIGHT)/BASE_Y))
-END DO
+!Sill depth (changed 2026-12-18). randomL is the depth of the sill top in rows below the ground surface (row
+!JSURF-randomL). It is drawn uniformly over the rows between the Moho and the surface, excluding only the top
+!INJECT_HEIGHT (INPUT, "distance from surface where magma is excluded"; 0 lets sills reach the top rock row).
+!The old draw, INT(crust_rows*ran2)+mantle_rows, added the number of mantle rows to every depth, so no sill
+!went above that depth (10 km with 10 km of mantle) and draws below the Moho placed no sill.
+!The dike loop below leaves J one row above its last row, so the sill top is row JSURF-randomL+1: randomL=1
+!puts it in the top rock row (JSURF), and randomL=JSURF-(Moho row) in the row just above the Moho.
+!The top of the sill top row is (randomL-1)*deltaY below the surface; it is kept at INJECT_HEIGHT or deeper.
+SILL_ROW_TOP=CEILING(INJECT_HEIGHT/deltaY-1.0d-6)+1                ! smallest randomL (shallowest sill top)
+SILL_ROW_N=JSURF-(SILL_ROW_TOP-1)-INT((ZSURF-BASE_CRUST)/deltaY)   ! number of allowed sill-top rows
+IF (SILL_ROW_N<1) THEN
+ WRITE(*,*) 'intrude_dikes_sills: no crust rows between INJECT_HEIGHT and the Moho',INJECT_HEIGHT,BASE_CRUST
+ STOP 1
+END IF
+randomL=SILL_ROW_TOP+MIN(SILL_ROW_N-1,INT(REAL(SILL_ROW_N)*ran2(random_input)))
 
 END IF !FLAG_MUSH_INTRUSION placement
 
@@ -347,8 +356,8 @@ IF (KK>1) THEN
   SH_SRC(JJ)=JJ
  END DO
  DO JJ=1,J
-  SH_SRC(JJ)=JJ+SILL_WIDTH
- END DO
+  SH_SRC(JJ)=MIN(JJ+SILL_WIDTH,BASE_Y)   ! rows J-SILL_WIDTH+1..J are refilled by the sill below; the cap
+ END DO                                   ! keeps a sill at the top of the grid inside the array (2026-12-18)
  CALL shift_column(II,KK,SH_SRC)
 
 
