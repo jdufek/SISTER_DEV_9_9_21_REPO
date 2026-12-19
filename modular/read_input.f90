@@ -194,6 +194,14 @@ IF (opt_ios/=0) THEN
  ROOM_DOWN=1.0
  ROOM_SIDE=0.0
 END IF
+! (2026-12-18, step 6) ERUPT_ROOM: weights floor up, roof down, sides in for eruptions (default 0 1 0, roof down)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) EROOM_FLOOR,EROOM_ROOF,EROOM_SIDE
+IF (opt_ios/=0) THEN
+ EROOM_FLOOR=0.0
+ EROOM_ROOF=1.0
+ EROOM_SIDE=0.0
+END IF
 ! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
 NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 JSURF=BASE_Y-NAIR

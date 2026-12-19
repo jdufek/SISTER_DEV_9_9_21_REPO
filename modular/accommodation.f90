@@ -49,6 +49,29 @@ ROOM_DOWN=ROOM_DOWN/r_sum
 ROOM_SIDE=ROOM_SIDE/r_sum
 IF (ROOM_UP>0.0 .AND. NAIR<1) WRITE(*,*) 'init_accommodation: SILL_ROOM up needs air above the ground; ', &
     'with AIR_THICKNESS 0 every sill is made room downward'
+! eruption room (step 6)
+IF (EROOM_FLOOR<0.0 .OR. EROOM_ROOF<0.0 .OR. EROOM_SIDE<0.0) THEN
+ WRITE(*,*) 'init_accommodation: ERUPT_ROOM weights must not be negative:',EROOM_FLOOR,EROOM_ROOF,EROOM_SIDE
+ STOP
+END IF
+r_sum=EROOM_FLOOR+EROOM_ROOF+EROOM_SIDE
+ERUPT_CLOSE=(r_sum>0.0)
+IF (ERUPT_CLOSE) THEN
+ EROOM_FLOOR=EROOM_FLOOR/r_sum
+ EROOM_ROOF=EROOM_ROOF/r_sum
+ EROOM_SIDE=EROOM_SIDE/r_sum
+END IF
+IF (EROOM_ROOF>0.0 .AND. NAIR<1) WRITE(*,*) 'init_accommodation: ERUPT_ROOM roof > 0 with AIR_THICKNESS 0: ', &
+    'the top rock row refills the column, so the ground does not subside and rock is added at the top'
+IF (EFF_EXP==1 .AND. NAIR<1) WRITE(*,*) 'init_accommodation: effusive deposits are built on top of the ground; ', &
+    'with AIR_THICKNESS 0 there is no room and they are counted as lost'
+ALLOCATE(EROOM_F_MAP(BASE_X,BASE_Z),EROOM_R_MAP(BASE_X,BASE_Z),EROOM_S_MAP(BASE_X,BASE_Z),EROOM_DEP_MAP(BASE_X,BASE_Z))
+ALLOCATE(DEP_ACC(BASE_X,BASE_Z))
+EROOM_F_MAP=0
+EROOM_R_MAP=0
+EROOM_S_MAP=0
+EROOM_DEP_MAP=0
+DEP_ACC=0.0
 ALLOCATE(ROOM_ACC(BASE_X,BASE_Z),ROOM_UP_MAP(BASE_X,BASE_Z),ROOM_DOWN_MAP(BASE_X,BASE_Z),ROOM_SIDE_MAP(BASE_X,BASE_Z))
 ROOM_ACC=0.0
 ROOM_UP_MAP=0
@@ -61,6 +84,7 @@ SUBROUTINE write_accommodation
 USE run
 IMPLICIT NONE
 INTEGER::wI,wK,wJ,w_up,w_dn,w_sd,w_n,w_top   ! (SUM is a variable of MODULE run, so totals by loop)
+DOUBLE PRECISION::w_car   ! carried deposit fractions (step 6)
 w_up=0
 w_dn=0
 w_sd=0
@@ -82,6 +106,28 @@ WRITE(987666,'(A,3I12)')  'cells up down side        ',w_up,w_dn,w_sd
 WRITE(987666,'(A,I12)')   'up cells made down (top)  ',ROOM_UP_LOST
 WRITE(987666,'(A,I12)')   'side rows made up/down    ',ROOM_SIDE_LOST
 WRITE(987666,'(A,I12)')   'sill columns skipped      ',ROOM_COL_SKIP
+CLOSE(987666)
+! eruption room and effusive deposits (step 6)
+OPEN(987668,FILE='ERUPT_ROOM_MAP')
+WRITE(987668,'(A)') '# I K floor-up roof-down sides-in (cells closed after eruptions) deposit (effusive cells added on top), whole run'
+DO wK=1,BASE_Z
+ DO wI=1,BASE_X
+  IF (EROOM_F_MAP(wI,wK)+EROOM_R_MAP(wI,wK)+EROOM_S_MAP(wI,wK)+EROOM_DEP_MAP(wI,wK)>0) &
+   WRITE(987668,'(6I8)') wI,wK,EROOM_F_MAP(wI,wK),EROOM_R_MAP(wI,wK),EROOM_S_MAP(wI,wK),EROOM_DEP_MAP(wI,wK)
+ END DO
+END DO
+CLOSE(987668)
+OPEN(987666,FILE='SILL_ROOM_SUMMARY',POSITION='APPEND')
+WRITE(987666,'(A,3F8.4)') 'eruption weights floor roof side ',EROOM_FLOOR,EROOM_ROOF,EROOM_SIDE
+WRITE(987666,'(A,I12)')   'eruption side cells closed from the roof ',EROOM_SIDE_LOST
+WRITE(987666,'(A,I12)')   'deposit cells lost at the grid top       ',EROOM_DEP_LOST
+w_car=0.0
+DO wK=1,BASE_Z
+ DO wI=1,BASE_X
+  w_car=w_car+DEP_ACC(wI,wK)
+ END DO
+END DO
+WRITE(987666,'(A,F12.4)') 'deposit cells carried (fractions)       ',w_car
 CLOSE(987666)
 ! final ground and Moho row of every column (the Moho moves with the material)
 OPEN(987667,FILE='MOHO_MAP')

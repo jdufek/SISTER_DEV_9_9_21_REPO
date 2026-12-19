@@ -6,7 +6,11 @@ SUBROUTINE eruption
 USE run
 USE utilities
 IMPLICIT NONE
-INTEGER::EF_J   ! (2026-12-18) top row of the effusive deposit in a column
+INTEGER::ER_M,ER_NF,ER_NR,ER_NS,ER_T,ER_C,ER_LIST(BASE_Y),ER_SRCX(BASE_X)   ! (2026-12-18) eruption room
+DOUBLE PRECISION::ER_DR,ER_DF,ER_DS
+LOGICAL::ER_FLAG(BASE_Y),ER_FLAG2(BASE_Y)
+INTEGER::ED_I1,ED_I2,ED_K1,ED_K2,ED_N,ED_JG   ! (2026-12-18) effusive deposit
+DOUBLE PRECISION::ED_H
 !-------9_8_23-------------------------------!
 !Region of code for eruption ----------------!
 
@@ -60,7 +64,9 @@ DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
  DO J=MAX(1,MINVAL(JMOHO)+INT(HT_MOHO_ERUPT/DY)),MAXVAL(JSRF)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)) CYCLE   ! this column (2026-12-18)
+!(2026-12-18, step 6) the same window as the trigger above: not the upper 2 km (the removal ran to the ground, so
+!melt in the upper 2 km, such as a fresh effusive deposit, was erupted although it never triggered)
+IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
 
 
 !Reset at extraction condition ---will need adjusted
@@ -84,6 +90,8 @@ ERUPT_RESIDUAL_TEMP=ERUPT_TRES_DIKE   !from the solver's melting curve, in equil
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracDikeN1(I,J,K)-(CRITICAL_MELT-.1)
+Delta_Temp_Erupt_Sum=Delta_Temp_Erupt_Sum+ERUPT_DF*newA(I,J,K)   ! melt-weighted (2026-12-18)
+Delta_Temp_Counter=Delta_Temp_Counter+ERUPT_DF
 !Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
 !stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
@@ -91,7 +99,7 @@ ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I
    +Latentdike*ERUPT_DF)
 !thermal energy carried out by the erupted melt, relative to 0 C, same basis as INTRUSION_ENERGY (2026-12-15)
 ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(cp_melt_basalt*newA(I,J,K)+Latentdike)
-IF (ERUPT_COMPACTION>0) THEN
+IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.
  ERUPT_COLLAPSE(I,K)=ERUPT_COLLAPSE(I,K)+ERUPT_DF*DY
 END IF
@@ -126,23 +134,23 @@ IF (PRESSURE_3<1) PRESSURE_3=1
 !ERUPT_RESIDUAL_TEMP=TEMPERATURE_TABLE_11(PRESSURE_3,II-2) !Modify later to make '12' adaptable to critical melt fraction
 ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(11)   !from the solver's melting curve (2026-12-15)
 
-!Delta Temp
-Delta_Temp_Erupt_Sum=newA(I,J,K)-ERUPT_RESIDUAL_TEMP
-
-!Delta Temp counter
-Delta_Temp_Counter=Delta_Temp_Counter+1.0
+!Delta Temp (2026-12-18: now the melt-weighted temperature of all erupted cells, accumulated below where
+!ERUPT_DF is set in each branch; this was Delta_Temp_Erupt_Sum=newA-ERUPT_RESIDUAL_TEMP, the last sill cell
+!only, and counted sill cells only, so an eruption of mush or crust alone gave Temp_Erupt_Avg=0/0=NaN)
 
 
 !Melt and heat removed from this cell (sensible to the residual temperature, latent to the residual melt fraction)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
+Delta_Temp_Erupt_Sum=Delta_Temp_Erupt_Sum+ERUPT_DF*newA(I,J,K)   ! melt-weighted (2026-12-18)
+Delta_Temp_Counter=Delta_Temp_Counter+ERUPT_DF
 !Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
 !stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +LatentCrock*ERUPT_DF)
 ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(cp_melt_basalt*newA(I,J,K)+LatentCrock)
-IF (ERUPT_COMPACTION>0) THEN
+IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.
  ERUPT_COLLAPSE(I,K)=ERUPT_COLLAPSE(I,K)+ERUPT_DF*DY
 END IF
@@ -178,13 +186,15 @@ IF (PRESSURE_3<1) PRESSURE_3=1
 ERUPT_RESIDUAL_TEMP=ERUPT_TRES_CROCK(MaterialSwitch(I,J,K))   !solver's melting line for this material (2026-12-15)
 ERUPT_CELLS=ERUPT_CELLS+1.0
 ERUPT_DF=MeltFracCrockN1(I,J,K)-(CRITICAL_MELT-.1)
+Delta_Temp_Erupt_Sum=Delta_Temp_Erupt_Sum+ERUPT_DF*newA(I,J,K)   ! melt-weighted (2026-12-18)
+Delta_Temp_Counter=Delta_Temp_Counter+ERUPT_DF
 !Melt removed: the part above the residual melt fraction, (f-fres) of the cell; the other 1-(f-fres)
 !stays as residue at fres (2026-12-15: was (f-fres)/(1-fres), which left nothing of a fully molten cell)
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +LatentCrock*ERUPT_DF)
 ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(cp_melt_basalt*newA(I,J,K)+LatentCrock)
-IF (ERUPT_COMPACTION>0) THEN
+IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.
  ERUPT_COLLAPSE(I,K)=ERUPT_COLLAPSE(I,K)+ERUPT_DF*DY
 END IF
@@ -212,7 +222,12 @@ END DO
 
 IF (TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 
-Temp_Erupt_Avg=ERUPT_RESIDUAL_TEMP+(Delta_Temp_Erupt_Sum/Delta_Temp_Counter)
+!(2026-12-18) melt-weighted mean temperature of the erupted cells (was ERUPT_RESIDUAL_TEMP+sum/count)
+IF (Delta_Temp_Counter>0.0) THEN
+ Temp_Erupt_Avg=Delta_Temp_Erupt_Sum/Delta_Temp_Counter
+ELSE
+ Temp_Erupt_Avg=ERUPT_RESIDUAL_TEMP
+END IF
 !Find nearest temperature in TEMPERATURE_TABLE_11
 
 II=20
@@ -236,75 +251,144 @@ Erupt_Avg_MF=REAL(II)/20.0
 write(999970,200) ZZ
 !Compaction after the eruption (added 2026-12-14). Each column of the eruption zone accumulates the
 !thickness of melt removed (ERUPT_COLLAPSE); each whole cell of it removes one erupted cell from the column.
-!ERUPT_COMPACTION=1 (floor up): the lowest erupted cells go and the column below moves up, the bottom row
-!refilling the base (reverse of the sill accommodation, which pushes the column below a sill down).
-!ERUPT_COMPACTION=2 (roof down): the highest erupted cells go and the column above moves down, the top row
-!refilling the surface. ERUPT_SHIFT keeps each column's total shift (m): Moho rise or surface subsidence.
-IF (ERUPT_COMPACTION>0) THEN
+!(2026-12-18, step 6) The cells are closed by the INPUT weights ERUPT_ROOM (accommodation.f90):
+! floor up  (the old ERUPT_COMPACTION=1): the lowest erupted cells go and the column below moves up, the bottom
+!           row refilling the base;
+! roof down (the old ERUPT_COMPACTION=2, now the default): the highest erupted cells go and the column above
+!           moves down, the top row refilling (air: the ground subsides);
+! sides in: erupted cells between those go and their x-row closes inward from both sides toward the domain
+!           center, the x boundary cells refilling the edges; a row with air anywhere is closed from the roof.
+!Each removed cell takes the share furthest behind its weight in that column (whole run), so zero-weight
+!shares are never used and every column follows the weights to within one cell.
+!ERUPT_SHIFT keeps each column's total (m) of cells removed.
+IF (ERUPT_CLOSE) THEN
 ERUPT_NREMOVED=0.0
 DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
  DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
   NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
+  ER_FLAG=.FALSE.
   IF (NCMP>0) THEN
+   ER_M=0                                   ! erupted cells of the column, bottom to top
+   DO JCMP=1,BASE_Y
+    IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+     ER_M=ER_M+1
+     ER_LIST(ER_M)=JCMP
+    END IF
+   END DO
+   JDEL=MIN(NCMP,ER_M)
+   ER_NF=0
+   ER_NR=0
+   ER_NS=0
+   DO JCMP=1,JDEL                           ! share of each removed cell: the one furthest behind its weight
+    ER_T=EROOM_F_MAP(ICMP,KCMP)+EROOM_R_MAP(ICMP,KCMP)+EROOM_S_MAP(ICMP,KCMP)+ER_NF+ER_NR+ER_NS+1
+    ER_DR=EROOM_ROOF*REAL(ER_T)-REAL(EROOM_R_MAP(ICMP,KCMP)+ER_NR)
+    ER_DF=EROOM_FLOOR*REAL(ER_T)-REAL(EROOM_F_MAP(ICMP,KCMP)+ER_NF)
+    ER_DS=EROOM_SIDE*REAL(ER_T)-REAL(EROOM_S_MAP(ICMP,KCMP)+ER_NS)
+    IF (ER_DR>=ER_DF .AND. ER_DR>=ER_DS) THEN
+     ER_NR=ER_NR+1
+    ELSE IF (ER_DF>=ER_DS) THEN
+     ER_NF=ER_NF+1
+    ELSE
+     ER_NS=ER_NS+1
+    END IF
+   END DO
+   !floor: the lowest ER_NF erupted cells; roof: the highest ER_NR; sides: the ER_NS above the floor cells
    CMP_DEL=.FALSE.
-   JDEL=0
-   IF (ERUPT_COMPACTION==1) THEN
-    DO JCMP=1,BASE_Y
-     IF (ERUPT_MARK(ICMP,JCMP,KCMP) .and. JDEL<NCMP) THEN
-      CMP_DEL(JCMP)=.TRUE.
-      JDEL=JDEL+1
-      JEND=JCMP
-     END IF
-    END DO
-   ELSE
-    DO JCMP=BASE_Y,1,-1
-     IF (ERUPT_MARK(ICMP,JCMP,KCMP) .and. JDEL<NCMP) THEN
-      CMP_DEL(JCMP)=.TRUE.
-      JDEL=JDEL+1
-      JEND=JCMP
-     END IF
-    END DO
-   END IF
+   DO JCMP=1,ER_NF
+    CMP_DEL(ER_LIST(JCMP))=.TRUE.
+   END DO
+   DO JCMP=ER_M-ER_NR+1,ER_M
+    CMP_DEL(ER_LIST(JCMP))=.TRUE.
+   END DO
+   DO JCMP=ER_NF+1,ER_NF+ER_NS
+    ER_FLAG(ER_LIST(JCMP))=.TRUE.
+   END DO
    ERUPT_COLLAPSE(ICMP,KCMP)=ERUPT_COLLAPSE(ICMP,KCMP)-REAL(JDEL)*DY
    ERUPT_SHIFT(ICMP,KCMP)=ERUPT_SHIFT(ICMP,KCMP)+REAL(JDEL)*DY
    ERUPT_NREMOVED=ERUPT_NREMOVED+REAL(JDEL)
-   DO JCMP=1,BASE_Y
-    CMP_SRC(JCMP)=JCMP
-   END DO
-   IF (ERUPT_COMPACTION==1) THEN
-    JSRC=JEND
-    DO JCMP=JEND,1,-1
-     DO WHILE (JSRC>=1)
-      IF (.NOT. CMP_DEL(JSRC)) EXIT
-      JSRC=JSRC-1
-     END DO
-     IF (JSRC>=1) THEN
-      CMP_SRC(JCMP)=JSRC
-      JSRC=JSRC-1
-     ELSE
-      CMP_SRC(JCMP)=1
+   EROOM_F_MAP(ICMP,KCMP)=EROOM_F_MAP(ICMP,KCMP)+ER_NF
+   EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+ER_NR
+   EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)+ER_NS
+   !floor and roof together: ER_NF copies of the bottom row, the kept rows in order, ER_NR copies of the top row
+   IF (ER_NF+ER_NR>0) THEN
+    JSRC=0
+    DO JCMP=1,ER_NF
+     JSRC=JSRC+1
+     CMP_SRC(JSRC)=1
+    END DO
+    DO JCMP=1,BASE_Y
+     IF (.NOT. CMP_DEL(JCMP)) THEN
+      JSRC=JSRC+1
+      CMP_SRC(JSRC)=JCMP
      END IF
     END DO
-   ELSE
-    JSRC=JEND
-    DO JCMP=JEND,BASE_Y
-     DO WHILE (JSRC<=BASE_Y)
-      IF (.NOT. CMP_DEL(JSRC)) EXIT
-      JSRC=JSRC+1
-     END DO
-     IF (JSRC<=BASE_Y) THEN
-      CMP_SRC(JCMP)=JSRC
-      JSRC=JSRC+1
-     ELSE
-      CMP_SRC(JCMP)=BASE_Y
-     END IF
+    DO JCMP=JSRC+1,BASE_Y
+     CMP_SRC(JCMP)=BASE_Y
+    END DO
+    CALL shift_column(ICMP,KCMP,CMP_SRC)   ! the same arrays as before, now in shift.f90 (2026-12-18)
+    ER_FLAG2=ER_FLAG
+    DO JCMP=1,BASE_Y
+     ER_FLAG(JCMP)=ER_FLAG2(CMP_SRC(JCMP))   ! side cells move with the column (refilled rows are never side cells)
     END DO
    END IF
-   CALL shift_column(ICMP,KCMP,CMP_SRC)   ! the same arrays as before, now in shift.f90 (2026-12-18)
   END IF
-  ERUPT_MARK(ICMP,:,KCMP)=.FALSE.
+  ERUPT_MARK(ICMP,:,KCMP)=ER_FLAG          ! from here on: the cells to close sideways
  END DO
 END DO
+!sides in: each x-row closes inward toward the domain center over its side cells. Rows are done from the top
+!down and their marks cleared, so a roof closure (air in the row) only moves rows already done.
+IF (EROOM_SIDE>0.0) THEN
+DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+ DO JCMP=BASE_Y,1,-1
+  IF (.NOT. ANY(ERUPT_MARK(:,JCMP,KCMP))) CYCLE
+  IF (ANY(MaterialSwitch(:,JCMP,KCMP)==AIR_MAT)) THEN
+   !air in the row: close these cells from the roof instead (column above moves down one row)
+   DO ICMP=1,BASE_X
+    IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) CYCLE
+    DO JSRC=1,BASE_Y
+     CMP_SRC(JSRC)=JSRC
+    END DO
+    DO JSRC=JCMP,BASE_Y-1
+     CMP_SRC(JSRC)=JSRC+1
+    END DO
+    CMP_SRC(BASE_Y)=BASE_Y
+    CALL shift_column(ICMP,KCMP,CMP_SRC)
+    EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)-1
+    EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+1
+    EROOM_SIDE_LOST=EROOM_SIDE_LOST+1
+   END DO
+   ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
+   CYCLE
+  END IF
+  ER_C=BASE_X/2
+  JSRC=0                                    ! west half: edge copies, then the kept cells, ending at ER_C
+  DO ICMP=1,ER_C
+   IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=1
+   END IF
+  END DO
+  DO ICMP=1,ER_C
+   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=ICMP
+   END IF
+  END DO
+  DO ICMP=ER_C+1,BASE_X                     ! east half: the kept cells from ER_C+1, then edge copies
+   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=ICMP
+   END IF
+  END DO
+  DO ICMP=JSRC+1,BASE_X
+   ER_SRCX(ICMP)=BASE_X
+  END DO
+  CALL shift_row(JCMP,KCMP,ER_SRCX)
+  ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
+ END DO
+END DO
+END IF
+ERUPT_MARK=.FALSE.
 END IF
 write(999973,'(I10,9ES16.7)') ZZ,TOTAL_MELT_LC,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT,ERUPT_REMOVED_HEAT,&
    ERUPT_NREMOVED,MAXVAL(ERUPT_SHIFT),ERUPT_MELT_ENTHALPY
@@ -323,7 +407,9 @@ END IF
 
 write(99987,*) WIDTH_LC
 
-IF (WIDTH_LC>DX) THEN
+!(2026-12-18, step 6) effusive eruptions always place their deposit (SILL_P2 is at least PDIKE+1 below); before,
+!an eruption with WIDTH_LC<=DX placed nothing and its volume was lost
+IF (WIDTH_LC>DX .OR. EFF_EXP==1) THEN
 
 !JD
 !IF (WIDTH_LC>SILL_LENGTH) THEN
@@ -496,27 +582,53 @@ write(99987,*) 11, I-randomX+1
 write(99987,*) 12, I+randomX
 
 IF (EFF_EXP==1) THEN
-DO KK=K-randomZ+1,K+randomZ
-DO II=I-randomX+1,I+randomX
-IF (II>1) THEN
-IF (KK>1) THEN
-EF_J=MIN(J,JSRF(II,KK)-1)   ! (2026-12-18) just below the ground of this column (topography)
-DO JJ=1,SILL_WIDTH
-! IF (J>JJ) THEN
-   MaterialSwitch(II,EF_J-SILL_WIDTH+JJ,KK)=11
-   oldA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-  newA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-   Temp(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-   MeltFracCrockN1(II,EF_J-SILL_WIDTH+JJ,KK)=Erupt_Avg_MF
-S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
-!END IF
-
-END DO !JJ
-END IF !KK
-END IF !II
-
- END DO !II
-END DO !KK
+!(2026-12-18, step 6) Effusive deposit: the erupted melt volume (ERUPT_REMOVED_MELT) is added on top of the
+!ground of each column of the footprint (I-randomX+1..I+randomX, K-randomZ+1..K+randomZ, inside the grid), the
+!same thickness in each (a fraction of a cell is carried to the next eruption in DEP_ACC), as material 11 at the
+!eruption temperature and melt fraction. It builds topography into the air; cells that would pass the top of the
+!grid are counted in EROOM_DEP_LOST. (Before: SILL_WIDTH rows just below the ground were overwritten.)
+!At least one cell each side of the vent: with a dike narrower than a cell, PDIKE=0 and the draw can give
+!randomX=0, an empty footprint (I+1..I)
+ED_I1=MAX(2,I-MAX(1,randomX)+1)
+ED_I2=MIN(BASE_X,I+MAX(1,randomX))
+ED_K1=MAX(2,K-MAX(1,randomZ)+1)
+ED_K2=MIN(BASE_Z,K+MAX(1,randomZ))
+IF (ED_I1<=ED_I2 .AND. ED_K1<=ED_K2) THEN
+ED_H=ERUPT_REMOVED_MELT/(REAL((ED_I2-ED_I1+1)*(ED_K2-ED_K1+1))*deltaX*deltaY*deltaZ)   ! cells per column
+DO KK=ED_K1,ED_K2
+DO II=ED_I1,ED_I2
+ DEP_ACC(II,KK)=DEP_ACC(II,KK)+ED_H
+ ED_N=INT(DEP_ACC(II,KK)+1.0D-9)
+ DEP_ACC(II,KK)=DEP_ACC(II,KK)-REAL(ED_N)
+ ED_JG=1                                   ! current ground of the column (after any roof-down closure)
+ DO JJ=BASE_Y,1,-1
+  IF (MaterialSwitch(II,JJ,KK)/=AIR_MAT) THEN
+   ED_JG=JJ
+   EXIT
+  END IF
+ END DO
+ IF (ED_JG+ED_N>BASE_Y) THEN
+  EROOM_DEP_LOST=EROOM_DEP_LOST+ED_JG+ED_N-BASE_Y
+  ED_N=BASE_Y-ED_JG
+ END IF
+ DO JJ=ED_JG+1,ED_JG+ED_N
+   MaterialSwitch(II,JJ,KK)=11
+   oldA(II,JJ,KK)=Temp_Erupt_Avg
+   newA(II,JJ,KK)=Temp_Erupt_Avg
+   Temp(II,JJ,KK)=Temp_Erupt_Avg
+   MAXTEMP(II,JJ,KK)=Temp_Erupt_Avg
+   MeltFracCrockN1(II,JJ,KK)=Erupt_Avg_MF
+   MeltFracCrockN2(II,JJ,KK)=Erupt_Avg_MF
+   MeltFracCrockN3(II,JJ,KK)=Erupt_Avg_MF
+   MeltFracDikeN1(II,JJ,KK)=0.0
+   MeltFracDikeN2(II,JJ,KK)=0.0
+   MeltFracDikeN3(II,JJ,KK)=0.0
+   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
+ END DO
+ EROOM_DEP_MAP(II,KK)=EROOM_DEP_MAP(II,KK)+ED_N
+END DO
+END DO
+END IF
 
 END IF !EFF_EXP
 

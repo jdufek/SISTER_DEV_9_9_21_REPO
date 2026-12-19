@@ -1,0 +1,31 @@
+Eruption room and deposits (step 6, 2026-12-18). Runs in ~/Magma_Dynamics_Work/SURFACE_DEV/erupt.
+
+INPUT (after SILL_ROOM): label + ERUPT_ROOM weights "floor roof side" (normalized; default 0 1 0 = roof down;
+0 0 0 = no closure). Each removed cell (whole cells of the melt thickness erupted in a column, remainder carried
+as before in ERUPT_COLLAPSE) takes the share furthest behind its weight in that column over the run:
+ floor up : the lowest erupted cells go, the column below moves up (bottom row refills);
+ roof down: the highest erupted cells go, the column above moves down (air refills: the ground subsides);
+ sides in : erupted cells between those go and their x-row closes inward from both sides toward the domain
+            center (x boundary cells refill); a row with air in it is closed from the roof instead.
+With AIR_THICKNESS 0 roof down refills with the top rock row (no subsidence; a warning is written).
+Effusive eruptions (line 88 = 1) put the erupted melt volume on top of the ground of each footprint column, the
+same thickness in each (fractions carried in DEP_ACC), as material 11 at the eruption temperature and melt
+fraction; cells past the grid top are counted as lost. Explosive eruptions still remove the melt.
+Outputs: ERUPT_ROOM_MAP (I K floor roof side deposit), lines added to SILL_ROOM_SUMMARY, ERUPTION_SHIFT_MAP.
+
+Legacy fixes in the same commit:
+ - Temp_Erupt_Avg: sum assigned (not added) and counted sill cells only: NaN in every eruption of mush or crust
+   (all n_er eruptions); now the melt-weighted temperature of all erupted cells (about 1225 C here).
+ - effusive deposits: placed only when WIDTH_LC > DX (never in n_er) and with an empty footprint when the dike is
+   narrower than a cell (PDIKE = 0); now always, at least one cell each side of the vent.
+ - removal window: ran to the ground although the trigger excludes the upper 2 km; now the same window (fresh
+   lava deposits were being erupted again).
+ - the old deposit overwrote SILL_WIDTH rows below the ground (no volume added).
+
+erupt_run.sh NAME NAIR EFF "F R S" [EXE]: n_er (80^3 cells of 562.5 m, 150 steps) with NAIR air rows added.
+jobs.txt: the 10 runs. check_erupt.py: CHECK_ERUPT.txt.
+Results: removed = floor + roof + side cells in every run; ground change of every column = deposit - roof cells
+(except the two runs without air, where roof down cannot subside: e_def0, e_eff0); rock-cell change = deposit -
+roof; air exactly above the ground; deposit + carried + lost = erupted melt volume. Weights 1 0 0 without air
+reproduce the previous build (hard-coded floor up) byte for byte except ERUPTION_PARAMETERS (temperature fix).
+Regression: the 10 earlier cases and 7 sill-room runs unchanged except n_er (default now roof down).

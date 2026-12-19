@@ -1,0 +1,60 @@
+e_floor0: weights ['1.0000', '0.0000', '0.0000']; removed 22 = floor 22 + roof 0 + side 0 (22); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof 0
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5977.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_def0: weights ['0.0000', '1.0000', '0.0000']; removed 21 = floor 0 + roof 21 + side 0 (21); deposit 0
+  2. columns where ground change != deposit - roof: 16; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof -21
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5962.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_roof: weights ['0.0000', '1.0000', '0.0000']; removed 21 = floor 0 + roof 21 + side 0 (21); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change -3..0 rows
+  3. rock cells (start, flat) 512000 -> 511979: change -21, deposit - roof -21
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5962.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_floor: weights ['1.0000', '0.0000', '0.0000']; removed 22 = floor 22 + roof 0 + side 0 (22); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof 0
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5977.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_side: weights ['0.0000', '0.0000', '1.0000']; removed 22 = floor 0 + roof 0 + side 22 (22); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof 0
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5971.4 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_mix: weights ['0.3333', '0.3333', '0.3333']; removed 22 = floor 4 + roof 17 + side 1 (22); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change -2..0 rows
+  3. rock cells (start, flat) 512000 -> 511983: change -17, deposit - roof -17
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5968.4 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_none: weights ['0.0000', '0.0000', '0.0000']; removed 0 = floor 0 + roof 0 + side 0 (0); deposit 0
+  2. columns where ground change != deposit - roof: 0; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof 0
+  4. effusive False: deposit + carried + lost 0.0 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 6027.9 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_eff: weights ['0.0000', '1.0000', '0.0000']; removed 21 = floor 0 + roof 21 + side 0 (21); deposit 20
+  2. columns where ground change != deposit - roof: 0; ground change -3..3 rows
+  3. rock cells (start, flat) 512000 -> 511999: change -1, deposit - roof -1
+  4. effusive True: deposit + carried + lost 5962.8 (1e6 m3)
+  4. material 11 above the starting ground 14 (deposit 20); deposit volume 3559.6 vs erupted melt 5962.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_effmix: weights ['0.3333', '0.3333', '0.3333']; removed 22 = floor 4 + roof 17 + side 1 (22); deposit 20
+  2. columns where ground change != deposit - roof: 0; ground change -2..3 rows
+  3. rock cells (start, flat) 512000 -> 512003: change 3, deposit - roof 3
+  4. effusive True: deposit + carried + lost 5968.4 (1e6 m3)
+  4. material 11 above the starting ground 14 (deposit 20); deposit volume 3559.6 vs erupted melt 5968.4 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records
+e_eff0: weights ['0.0000', '1.0000', '0.0000']; removed 21 = floor 0 + roof 21 + side 0 (21); deposit 0
+  2. columns where ground change != deposit - roof: 16; ground change 0..0 rows
+  3. rock cells (start, flat) 512000 -> 512000: change 0, deposit - roof -21
+  4. effusive True: deposit + carried + lost 5962.8 (1e6 m3)
+  4. material 11 above the starting ground 0 (deposit 0); deposit volume 0.0 vs erupted melt 5962.8 (1e6 m3)
+  5. cells breaking "air exactly above the ground": 0; 1 COMPOSITION records

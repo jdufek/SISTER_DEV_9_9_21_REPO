@@ -18,7 +18,8 @@ DOUBLE PRECISION:: Delta_Temp_Counter, Delta_Temp_Erupt_Sum, ERUPT_RESIDUAL_TEMP
 !Eruption record (added 2026-12-14): trigger split by melt array, cells reset, melt and heat removed
 DOUBLE PRECISION:: ERUPT_DIKE_MELT, ERUPT_CROCK_MELT, ERUPT_CELLS, ERUPT_REMOVED_MELT, ERUPT_REMOVED_HEAT
 !Compaction after eruptions (added 2026-12-14): 0 none, 1 floor up (column below rises), 2 roof down (column above sinks)
-INTEGER,PARAMETER:: ERUPT_COMPACTION=1
+! (2026-12-18, step 6) replaced by the INPUT weights ERUPT_ROOM (floor up, roof down, sides in; default 0 1 0):
+!INTEGER,PARAMETER:: ERUPT_COMPACTION=1
 !Output (added 2026-12-15): .FALSE. writes only what the post-processing reads -- TEMP, COMPOSITION,
 !MELT_FRACTION, DENSITY (+DENSITY0), LATEST_TEMP, LATEST_MELT_FRACTION and the small text records. .TRUE.
 !also writes the other 3-D fields, the 2-D slices (binary and *_2Dcut text) and the MAXTEMP text dumps.
@@ -251,6 +252,16 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::LITHO_P
 DOUBLE PRECISION::ROOM_UP=0.0,ROOM_DOWN=1.0,ROOM_SIDE=0.0,ROOM_SIDE_ACC=0.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ROOM_ACC
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
+! (2026-12-18, step 6) ERUPT_ROOM after SILL_ROOM: weights floor up, roof down, sides in for the cells removed by
+! eruptions (normalized; default 0 1 0 roof down; 0 0 0 no closure). ERUPT_CLOSE: any closure. EROOM_*_MAP(I,K):
+! cells closed each way in each column (whole run); EROOM_DEP_MAP: effusive deposit cells added on top.
+! DEP_ACC(I,K): carried fraction of a deposit cell. EROOM_SIDE_LOST: side cells closed from the roof (air in the
+! row); EROOM_DEP_LOST: deposit cells that did not fit below the top of the grid.
+DOUBLE PRECISION::EROOM_FLOOR=0.0,EROOM_ROOF=1.0,EROOM_SIDE=0.0
+LOGICAL::ERUPT_CLOSE=.TRUE.
+INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC
+INTEGER::EROOM_SIDE_LOST=0,EROOM_DEP_LOST=0
 INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0,ROOM_COL_SKIP=0   ! ROOM_COL_SKIP: sill columns whose crust is thinner than a sill
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 ! (2026-12-18) JMOHO(I,K) is the top of the mantle (material MANTLE_MAT) joined to the bottom of each column, found
