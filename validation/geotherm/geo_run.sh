@@ -15,4 +15,4 @@ awk -v topo=$topo -v g=$g -v bb=$bb -v sb=$sb -v rg=$rg -v air=$air -v ns=$ns -v
  $W/SURFACE_DEV/melt/m0_d_flat/INPUT > INPUT
 printf 'radius (m)\n-1.0\ndepth of the center below the surface (m)\n8000.0\nprofile output every N steps\n100\n' > SPHERE
 for f in $W/talapas_repo_tables/*; do case ${f##*/} in MAXTEMP_*) continue;; esac; ln -s "$f" .; done
-OMP_NUM_THREADS=4 $W/SISTERS_surface/modular/melting.exe > stdout 2> stderr || true
+OMP_NUM_THREADS=4 ${EXE:-$W/SISTERS_surface/modular/melting.exe} > stdout 2> stderr || true

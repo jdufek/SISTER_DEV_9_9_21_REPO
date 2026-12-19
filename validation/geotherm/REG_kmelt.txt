@@ -1,0 +1,10 @@
+n_def        total melt at the end (km3): linear     0.08  table     0.09   run time 3 s / 4 s
+n_er         total melt at the end (km3): linear    49.69  table     0.05   run time 9 s / 12 s
+n_sed        total melt at the end (km3): linear     0.07  table     0.08   run time 3 s / 4 s
+n_tup        total melt at the end (km3): linear     0.11  table     0.13   run time 3 s / 4 s
+n_dist       total melt at the end (km3): linear    23.23  table     6.21   run time 24 s / 36 s
+n_dair       total melt at the end (km3): linear    21.49  table     6.37   run time 26 s / 38 s
+d_flat       total melt at the end (km3): linear    21.49  table     6.37   run time 27 s / 41 s
+d_step       total melt at the end (km3): linear    16.43  table     4.46   run time 30 s / 45 s
+d_cone       total melt at the end (km3): linear    17.26  table     5.42   run time 32 s / 43 s
+d_cone_lr1   total melt at the end (km3): linear    11.99  table     4.20   run time 28 s / 34 s

@@ -119,9 +119,11 @@ END SUBROUTINE set_edges
 !   top cell, H_J the same heat production as HRAD (rho(J)*H0*exp(-depth/LL),
 !   y=J*deltaY) and k_J the solid conductivity init_coefficients gives the
 !   material of row J, from rock_conductivity (run_mod.f90), the rule the solver
-!   uses (2026-12-19; before, its own list, which differed from the solver's
-!   after the first step). The solver gives each cell its own conductivity on
-!   both faces, which is the stencil above, so this is its exact steady state.
+!   uses (2026-12-19; before, its own list, which differed from the solver's).
+!   (2026-12-19) Written with face conductivities, the harmonic mean of the two
+!   cells (face_k), as the solver uses them (set_face_coefficients):
+!     kf(J+1/2)*(T(J+1)-T(J)) - kf(J-1/2)*(T(J)-T(J-1)) + H_J*dy**2 = 0,
+!   so it stays the solver's exact steady state when k varies with material.
 !   Continuous across layers; no 900 C cap.
 !   Called after init_properties, before the melt fractions are set.
 !----------------------------------------------------------------------------!
@@ -144,14 +146,15 @@ DO gJ=1,BASE_Y
 END DO
 IF (NAIR==0) THEN
  gtemp(BASE_Y)=0.0
- gtemp(BASE_Y-1)=-qs*deltaY/gcond(BASE_Y-1)
+ gtemp(BASE_Y-1)=-qs*deltaY/face_k(gcond(BASE_Y-1),gcond(BASE_Y))
 ELSE
 !(2026-12-18) with air, the first air row (gS+1) plays the part of the fixed top row; air rows stay at AIR_TEMP
  gtemp(gS+1:BASE_Y)=AIR_TEMP
- gtemp(gS)=AIR_TEMP-qs*deltaY/gcond(gS)
+ gtemp(gS)=AIR_TEMP-qs*deltaY/face_k(gcond(gS),gcond(gS+1))
 END IF
 DO gJ=MIN(gS,BASE_Y-1),2,-1
- gtemp(gJ-1)=2.0*gtemp(gJ)-gtemp(gJ+1)-gheat(gJ)*deltaY**2/gcond(gJ)
+ gtemp(gJ-1)=gtemp(gJ)-(face_k(gcond(gJ),gcond(gJ+1))*(gtemp(gJ+1)-gtemp(gJ))+gheat(gJ)*deltaY**2) &
+             /face_k(gcond(gJ),gcond(gJ-1))
 END DO
 DO gJ=1,BASE_Y
  oldA(gI,gJ,gK)=gtemp(gJ)

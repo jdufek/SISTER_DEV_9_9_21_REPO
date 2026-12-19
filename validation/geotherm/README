@@ -1,12 +1,14 @@
 Starting geotherm and conductivity (2026-12-19, surface-dev)
 
-Conductivity is set once: rock_conductivity (run_mod.f90) returns K_ROCK for every material, solid or molten
-(INPUT CONDUCTIVITY after TABLE_P1, default 3.0 W/m/K). It is the only place a conductivity is chosen: the solver
+Conductivity is set once: rock_conductivity (run_mod.f90) returns K_ROCK for solid rock of every material
+(INPUT CONDUCTIVITY after TABLE_P1, default 3.0 W/m/K) and K_MELT for melt (INPUT MELT_CONDUCTIVITY next,
+default 1.5), mixed linearly by melt fraction (melt K_MELT added later the same day, see below). It is the only place a conductivity is chosen: the solver
 (init_properties, init_coefficients, update_properties, record_intrusion_flux) and both starting geotherms
 (GEOTHERM 0 layer formula, GEOTHERM 1 init_geotherm) call it. Its arguments (material, melt fraction, temperature)
 are there for a later dependence on composition, melt and temperature (user, 2026-12-19: constant for now).
 Before: three different sets. The GEOTHERM=0 formula used layer values (3.6 above the basement plutons, 3.0
-below), set-up used 3.6 for plutons (3) and the basalt value for 5, every later step 3.0 for all crust; melt 2.2-2.6.
+below), set-up used 3.6 for plutons (3) and the basalt value for 5; melt 2.2-2.6. (update_properties wrote 3.0 for all
+crust every step, but see "face coefficients" below: the solver never saw it and kept the set-up values.)
 fig_geotherm_before.png (fig_geotherm_before.py, the old build): the 140 C step at the Moho and the 53 instead of
 65 mW/m2 surface flux of GEOTHERM=0 came from the formula dividing by the layer conductivity; the flux step of
 GEOTHERM=1 at the plutons from their 3.6.
@@ -29,3 +31,21 @@ mode with radius -1, 2000 steps of 50 yr; fig_drift.py, DRIFT.txt, fig_drift.png
   588 C at 43.6 km, the temperature the 65 mW/m2 surface flux gives with 3.0 W/m/K), and the lowest crust next to
   the 1000 C bottom passes the linear plutons solidus (795 C); with the table curves 0.02 km3 as before.
 - CHECK_ERUPT_k.txt: eruption room checks all hold (e_def0, e_eff0: the no-air roof cases, as before).
+
+Melt conductivity and face coefficients (2026-12-19, later)
+- K_MELT 1.5 W/m/K, mixed with K_ROCK by melt fraction. Measured silicate melts are 1.0-1.8 W/m/K: basaltic about
+  1.4 +- 0.1 (Hofmeister et al. 2016, JVGR 327), silicic to intermediate 1.3-1.8, rhyolite about 1.5 (Whittington,
+  Nabelek & Hofmeister 2012, Bull. Volcanol.). Hot rock conducts less too (Whittington et al. 2009, Nature 458:
+  diffusivity about half the usual value at mid-crustal temperatures), so with solid fixed at 3.0 the solid/melt
+  contrast is larger than in nature until K_ROCK depends on temperature.
+- Legacy bug found and fixed: the solver's conductances alpha/beta, alphaX/betaX, alphaZ/betaZ were set once in
+  init_coefficients and never again (also in Sisters_BIN_2.f90), so no change of conductivity during a run (melt,
+  new sills, moved material) reached the solver; with K_MELT only, nothing changed. set_face_coefficients
+  (prepare_heat_solve.f90) now sets them every step from the current kcond, each face the harmonic mean of its two
+  cells (face_k, run_mod.f90), the same from both sides, so heat is conserved across a conductivity contrast
+  (before, each cell used its own k on both faces). init_geotherm uses the same face values.
+- Checks: no-intrusion runs (one conductivity) unchanged to the last digit. A throwaway build with plutons at 2.0
+  W/m/K: the starting geotherm stays exactly fixed over 100 kyr, flat and with air (geo_run.sh, env EXE).
+  REG_kmelt.txt vs REG_k.txt: melt at the end up 6-30 % in the intruded cases (melt holds heat longer).
+  CHECK_ERUPT_kmelt.txt: eruption room checks all hold (e_def0, e_eff0 as before).
+

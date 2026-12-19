@@ -74,6 +74,7 @@ DO K=1,BASE_Z
 END DO
 END DO
 !$OMP END PARALLEL DO
+CALL set_face_coefficients   ! (2026-12-19) conductances from this step's kcond
 
 
 
@@ -87,3 +88,45 @@ END DO
 
 !---------------------------
 END SUBROUTINE prepare_heat_solve
+
+
+!----------------------------------------------------------------------------!
+! set_face_coefficients (2026-12-19): the conductances of the heat solver from
+!   the current kcond, every step. Before, alpha/beta (y), alphaX/betaX (x) and
+!   alphaZ/betaZ (z) were set once in init_coefficients from the set-up
+!   conductivity and never again (also in the original code), so a change of
+!   conductivity during a run (melt, new sills, moved material) never reached
+!   the solver. alpha* is the face toward the +1 neighbor, beta* toward the -1
+!   neighbor; each face takes the harmonic mean of its two cells, the same
+!   value from both sides, so the heat leaving one cell enters the other. A
+!   face on the domain boundary keeps the cell's own conductivity. With one
+!   conductivity everywhere this is the same as before.
+!----------------------------------------------------------------------------!
+SUBROUTINE set_face_coefficients
+USE run
+IMPLICIT NONE
+INTEGER::fI,fJ,fK
+DOUBLE PRECISION::fc_own
+!$OMP PARALLEL DO PRIVATE(fI,fJ,fK,fc_own)
+DO fK=1,BASE_Z
+ DO fJ=1,BASE_Y
+  DO fI=1,BASE_X
+   fc_own=kcond(fI,fJ,fK)
+   alpha(fI,fJ,fK)=fc_own*deltaX*deltaZ/deltaY
+   beta(fI,fJ,fK)=alpha(fI,fJ,fK)
+   alphaX(fI,fJ,fK)=fc_own*deltaY*deltaZ/deltaX
+   betaX(fI,fJ,fK)=alphaX(fI,fJ,fK)
+   alphaZ(fI,fJ,fK)=fc_own*deltaX*deltaY/deltaZ
+   betaZ(fI,fJ,fK)=alphaZ(fI,fJ,fK)
+   IF (fJ<BASE_Y) alpha(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ+1,fK))*deltaX*deltaZ/deltaY
+   IF (fJ>1)      beta(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ-1,fK))*deltaX*deltaZ/deltaY
+   IF (fI<BASE_X) alphaX(fI,fJ,fK)=face_k(fc_own,kcond(fI+1,fJ,fK))*deltaY*deltaZ/deltaX
+   IF (fI>1)      betaX(fI,fJ,fK)=face_k(fc_own,kcond(fI-1,fJ,fK))*deltaY*deltaZ/deltaX
+   IF (fK<BASE_Z) alphaZ(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ,fK+1))*deltaX*deltaY/deltaZ
+   IF (fK>1)      betaZ(fI,fJ,fK)=face_k(fc_own,kcond(fI,fJ,fK-1))*deltaX*deltaY/deltaZ
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+END SUBROUTINE set_face_coefficients
+

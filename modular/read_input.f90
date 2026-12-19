@@ -223,8 +223,12 @@ IF (opt_ios/=0) TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_ROCK
 IF (opt_ios/=0) K_ROCK=3.0
-IF (K_ROCK<=0.0) THEN
- WRITE(*,*) 'read_input: CONDUCTIVITY must be positive:',K_ROCK
+! (2026-12-19) MELT_CONDUCTIVITY (W/m/K): K_MELT, the conductivity of melt of every material (default 1.5)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_MELT
+IF (opt_ios/=0) K_MELT=1.5
+IF (K_ROCK<=0.0 .OR. K_MELT<=0.0) THEN
+ WRITE(*,*) 'read_input: CONDUCTIVITY and MELT_CONDUCTIVITY must be positive:',K_ROCK,K_MELT
  STOP
 END IF
 IF (MELT_LINEAR/=0 .AND. MELT_LINEAR/=1) THEN

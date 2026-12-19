@@ -265,12 +265,14 @@ DOUBLE PRECISION::EROOM_FLOOR=0.0,EROOM_ROOF=1.0,EROOM_SIDE=0.0
 ! it; SOLIDUS_DT_MAX (C): the solidus at most this far below the lowest table point used. TABLE_P1 (kbar):
 ! pressure of table column 1 for materials 1,2,3,4,5,6,11 (columns 1 kbar apart).
 INTEGER::MELT_LINEAR=0
-! (2026-12-19) Thermal conductivity, set once: K_ROCK (W/m/K) for every material, solid or molten (INPUT
-! CONDUCTIVITY, default 3.0). rock_conductivity (below) is the only place a conductivity is chosen: the solver
+! (2026-12-19) Thermal conductivity, set once: K_ROCK (W/m/K) for solid rock of every material (INPUT
+! CONDUCTIVITY, default 3.0) and K_MELT for melt of every material (INPUT MELT_CONDUCTIVITY, default 1.5;
+! measured silicate melts 1.0-1.8, basaltic about 1.4: Hofmeister et al. 2016, JVGR 327; rhyolite about 1.5:
+! Whittington et al. 2012, Bull. Volcanol.), mixed linearly by melt fraction. rock_conductivity (below) is the only place a conductivity is chosen: the solver
 ! (init_coefficients, update_properties, record_intrusion_flux, init_properties) and the starting geotherms
 ! (GEOTHERM 0 and 1) all use it. Its arguments (material, melt fraction, temperature) are there for a later
 ! dependence on composition, melt and temperature; they are not used yet.
-DOUBLE PRECISION::K_ROCK=3.0
+DOUBLE PRECISION::K_ROCK=3.0,K_MELT=1.5
 DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=50.0
 DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 LOGICAL::ERUPT_CLOSE=.TRUE.
@@ -283,11 +285,16 @@ INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 ! again after every move (update_surface); 0 if the column has no mantle left. The Moho moves with the material.
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 CONTAINS
-! (2026-12-19) conductivity (W/m/K) of material rk_mat with melt fraction rk_f at temperature rk_t (C): K_ROCK for
-! now, the same for every material, melt fraction and temperature
+! (2026-12-19) conductivity (W/m/K) of material rk_mat with melt fraction rk_f at temperature rk_t (C): K_ROCK and
+! K_MELT mixed linearly by melt fraction, the same for every material and temperature for now
 PURE DOUBLE PRECISION FUNCTION rock_conductivity(rk_mat,rk_f,rk_t)
 INTEGER,INTENT(IN)::rk_mat
 DOUBLE PRECISION,INTENT(IN)::rk_f,rk_t
-rock_conductivity=K_ROCK
+rock_conductivity=(1.0D0-MIN(MAX(rk_f,0.0D0),1.0D0))*K_ROCK+MIN(MAX(rk_f,0.0D0),1.0D0)*K_MELT
 END FUNCTION rock_conductivity
+! (2026-12-19) conductivity of the face between two cells: the harmonic mean (series conduction over two half cells)
+PURE DOUBLE PRECISION FUNCTION face_k(fk_a,fk_b)
+DOUBLE PRECISION,INTENT(IN)::fk_a,fk_b
+face_k=2.0D0*fk_a*fk_b/(fk_a+fk_b)
+END FUNCTION face_k
 END MODULE run
