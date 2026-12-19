@@ -1,0 +1,19 @@
+start (after 1 step), T against depth below the local ground over 245 rows (0-54.9 km):
+  step low column I=5 vs flat: max |dT| 4.55e-13 C
+  step high column I=36 vs flat: max |dT| 2.27e-13 C
+  cone summit column vs flat: max |dT| 5.19e-01 C
+flat run (air, TOPO none): max |T(200 kyr) - T(0)| 0.0000 C
+step run, max |T(200 kyr) - T(0)| in each column at mid z, by distance from the step (I=20|21):
+  I= 2 (low ,  4.16 km from the step):    1.583 C
+  I= 5 (low ,  3.49 km from the step):    6.436 C
+  I=10 (low ,  2.36 km from the step):   15.443 C
+  I=15 (low ,  1.24 km from the step):   26.241 C
+  I=18 (low ,  0.56 km from the step):   33.556 C
+  I=20 (low ,  0.11 km from the step):   36.527 C
+  I=21 (high,  0.11 km from the step):   75.019 C
+  I=23 (high,  0.56 km from the step):   60.259 C
+  I=26 (high,  1.24 km from the step):   42.864 C
+  I=31 (high,  2.36 km from the step):   23.049 C
+  I=36 (high,  3.49 km from the step):    9.204 C
+  I=39 (high,  4.16 km from the step):    2.242 C
+cone run: max |dT| anywhere 72.028 C; in the summit column 72.028 C; in the corner column 0.097 C

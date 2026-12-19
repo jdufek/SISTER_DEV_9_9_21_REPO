@@ -227,5 +227,14 @@ INTEGER::NAIR=0,JSURF
 DOUBLE PRECISION::AIR_THICKNESS=0.0,AIR_TEMP=0.0,ZSURF
 DOUBLE PRECISION::BOTTOM_FLUX=0.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:):: TB_BOT,TB_XLO,TB_XHI,TB_ZLO,TB_ZHI
-DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: HRAD
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:):: HRAD   ! (I,J,K) with RADIOGENIC=1 (topography, 2026-12-18)
+! Topography (added 2026-12-18, step 4; surface.f90). Optional INPUT lines TOPO_FILE (a file name, or none) and
+! LAYER_REFERENCE (0 or 1) after AIR_TEMPERATURE. JSRF(I,K) is the top rock row of each column, ZSRF(I,K) its
+! ground height above the bottom (m), JLOFF(I,K) the rows its layering sits below that of the highest ground and
+! JMOHO(I,K) its Moho row. ZSURF/JSURF are the highest ground. Depths are measured below the local ground.
+CHARACTER(LEN=256)::TOPO_FILE='none'
+LOGICAL::USE_TOPO=.FALSE.
+INTEGER::LAYER_REFERENCE=0,JBOXOFF=0
+INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 END MODULE run

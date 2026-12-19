@@ -5,6 +5,7 @@
 SUBROUTINE init_properties
 USE run
 IMPLICIT NONE
+INTEGER::ipJ   ! (2026-12-18) layer row of a cell (topography)
 !--------------- Introduce crustal and material properties ------------------!
 !--------- Initial properties are from Turcotte and Schubert (2002) ---------! 
 !--- Parameter versus temperature relationships are from Nabelek et al. (2010) ---!
@@ -106,10 +107,12 @@ PRESSURE(I,J,K)=0.0
 MELT_ZR(I,J,K)=0.0
 
 y=REAL(J)*deltaY
-term1=rho(J)*LL*LL*H0*exp(-1.*(ZSURF-y)/LL)/k0(J)    !(16000.0**2)*2900.0*6.22e-10/k0(J)
-term2=qm*(ZSURF-y)/k0(J)    !(16000.0**2)*2900.0*6.22e-10*exp(-1.*(60000.-REAL(J)*DELTAY)/16000.)/k0(J)
-term3=rho(J)*LL*H0*exp(-BASE_CRUST/LL)*(ZSURF-y)/k0(J)    !(gradient+(2900.0*6.22e-10*16000.0))/k0(J)*(60000.-REAL(J)*DELTAY)
-term4=rho(J)*LL*LL*H0/k0(J)
+!(2026-12-18) layer of the cell and depth below the ground of its own column (topography)
+ipJ=MIN(J+JLOFF(I,K),BASE_Y)
+term1=rho(ipJ)*LL*LL*H0*exp(-1.*(ZSRF(I,K)-y)/LL)/k0(ipJ)    !(16000.0**2)*2900.0*6.22e-10/k0(J)
+term2=qm*(ZSRF(I,K)-y)/k0(ipJ)    !(16000.0**2)*2900.0*6.22e-10*exp(-1.*(60000.-REAL(J)*DELTAY)/16000.)/k0(J)
+term3=rho(ipJ)*LL*H0*exp(-BASE_CRUST/LL)*(ZSRF(I,K)-y)/k0(ipJ)    !(gradient+(2900.0*6.22e-10*16000.0))/k0(J)*(60000.-REAL(J)*DELTAY)
+term4=rho(ipJ)*LL*LL*H0/k0(ipJ)
 
 
 W(J)=-term1-term2-term3+term4!-1.0*deltaY*gradient*REAL(J)+gradient*HEIGHT!Tbot1D+!1500.0*deltaY*10.0*(-1.0*gradient)
@@ -120,8 +123,8 @@ newA(I,J,K)=-term1-term2-term3+term4!-1.0*deltaY*gradient*REAL(J)+gradient*HEIGH
 
 MaterialSwitchReal(I,J,K)=1.0
 !Initial Porosity
-IF ((ZSURF-y)>0.1) THEN
-POROSITY(I,J,K)=(3.557E-2)*((ZSURF-y)/1000.)**(-1.067E0)
+IF ((ZSRF(I,K)-y)>0.1) THEN
+POROSITY(I,J,K)=(3.557E-2)*((ZSRF(I,K)-y)/1000.)**(-1.067E0)
 ELSE
 POROSITY(I,J,K)=.30
 END IF
@@ -246,6 +249,19 @@ END DO
 END DO
 
 
+
+!(2026-12-18) topography: the layering of a column whose ground is JLOFF rows below the highest ground is
+!the layering above moved down by JLOFF rows (rows above its ground become air in init_air)
+DO I=1,BASE_X
+ DO K=1,BASE_Z
+  IF (JLOFF(I,K)>0) THEN
+   DO J=1,BASE_Y-JLOFF(I,K)
+    MaterialSwitch(I,J,K)=MaterialSwitch(I,J+JLOFF(I,K),K)
+    MaterialSwitch_B(I,J,K)=MaterialSwitch_B(I,J+JLOFF(I,K),K)
+   END DO
+  END IF
+ END DO
+END DO
 
 !set up k,cp and density
 !Note that amphibolite and basalt molten and solid densities are used here.  

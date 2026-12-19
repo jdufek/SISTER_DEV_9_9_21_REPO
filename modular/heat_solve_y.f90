@@ -46,7 +46,7 @@ DO J=1,BASE_Y
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
+IF (J>JMOHO(I,K)) THEN   ! Moho row of the column (2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -181,7 +181,7 @@ FSLOPECROCKER=FSLOPECROCKER1 !(-3.7035e-8)*(newA(I,J,K)**2)+(7.4216e-5)*(newA(I,
  !3_6_25:
 
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 
@@ -247,7 +247,7 @@ END DO
 ! radiogenic heat (2026-12-18, RADIOGENIC=1): the starting geotherm's heat production, added in this sweep only
 IF (RADIOGENIC==1) THEN
 DO J=2,BASE_Y-1
- Su(I,J,K)=Su(I,J,K)+HRAD(J)*deltaX*deltaY*deltaZ
+ Su(I,J,K)=Su(I,J,K)+HRAD(I,J,K)*deltaX*deltaY*deltaZ
 END DO
 END IF
 
@@ -310,7 +310,7 @@ DO J=2,BASE_Y-1
 
 
 !Determine if in Crust or refractory mantle
-IF (J>INT((ZSURF-BASE_CRUST)/deltaY)) THEN
+IF (J>JMOHO(I,K)) THEN   ! Moho row of the column (2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -501,7 +501,7 @@ IF (MaterialSwitch(I,J,K)==11) Then
  !3_6_25:
 
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 

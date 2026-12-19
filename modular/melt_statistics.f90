@@ -115,7 +115,7 @@ IF (MeltFracCrockN2(I,J,K)>.01) ExtentMelt=ExtentMelt+1.0
 
 !Find center
 TotalCount=TotalCount+1
-DepthVar=DepthVar+J
+DepthVar=DepthVar+J+(JSURF-JSRF(I,K))   ! (2026-12-18) so JSURF-JAVG is the mean depth below the local ground
 
 !bin in .1 to .2
 IF (MeltFracCrockN2(I,J,K)>.1 .and. MeltFracCrockN2(I,J,K)<.3) THEN
@@ -181,7 +181,8 @@ write(311005,300) TotalEruptMelt5*deltaX*deltaY*deltaZ
 write(311006,300) TotalEruptMelt6*deltaX*deltaY*deltaZ
 write(311011,300) TotalEruptMelt11*deltaX*deltaY*deltaZ
 
-write(400001,300) kcond(BASE_X/2,JSURF,BASE_Z/2)*(newA(BASE_X/2,JSURF-3,BASE_Z/2)-newA(BASE_X/2,JSURF-2,BASE_Z/2))/DeltaY
+write(400001,300) kcond(BASE_X/2,JSRF(BASE_X/2,BASE_Z/2),BASE_Z/2)*(newA(BASE_X/2,JSRF(BASE_X/2,BASE_Z/2)-3,BASE_Z/2)-&
+   newA(BASE_X/2,JSRF(BASE_X/2,BASE_Z/2)-2,BASE_Z/2))/DeltaY   ! center column ground (2026-12-18)
 
 !write(506,*) AreaInterface
 

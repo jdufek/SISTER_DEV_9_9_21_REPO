@@ -8,6 +8,7 @@ USE utilities
 IMPLICIT NONE
 INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
 INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
+INTEGER::DK_I0,DK_K0,DK_J0,DK_JTOP,DK_JCOL   ! (2026-12-18) dike start column and row, sill top row, sill row of a column
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
@@ -28,7 +29,7 @@ IF (FLAG_TEMPCONT==1) THEN
 
 
 DO I=int((START_WIDTH)/(WIDTH/BASE_X)),int((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/BASE_X))
- DO J=int((ZSURF-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y)),int((ZSURF-START_DEPTH)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-START_DEPTH-INTRUSION_DEPTH)/(HEIGHT/BASE_Y))-JBOXOFF,int((ZSURF-START_DEPTH)/(HEIGHT/BASE_Y))-JBOXOFF   ! JBOXOFF: topography (2026-12-18)
   DO K=int((START_WIDTHZ)/(WIDTHZ/BASE_Z)),int((START_WIDTHZ+INTRUSION_WIDTHZ)/(WIDTHZ/BASE_Z))
    oldA(I,J,K)=INTRUSION_TEMPERATURE
    Temp(I,J,K)=INTRUSION_TEMPERATURE
@@ -173,15 +174,30 @@ random_input=rand2
 !The dike loop below leaves J one row above its last row, so the sill top is row JSURF-randomL+1: randomL=1
 !puts it in the top rock row (JSURF), and randomL=JSURF-(Moho row) in the row just above the Moho.
 !The top of the sill top row is (randomL-1)*deltaY below the surface; it is kept at INJECT_HEIGHT or deeper.
+CALL dike_start_column
 SILL_ROW_TOP=CEILING(INJECT_HEIGHT/deltaY-1.0d-6)+1                ! smallest randomL (shallowest sill top)
-SILL_ROW_N=JSURF-(SILL_ROW_TOP-1)-INT((ZSURF-BASE_CRUST)/deltaY)   ! number of allowed sill-top rows
+SILL_ROW_N=JSRF(DK_I0,DK_K0)-(SILL_ROW_TOP-1)-JMOHO(DK_I0,DK_K0)   ! number of allowed sill-top rows (dike start column)
 IF (SILL_ROW_N<1) THEN
  WRITE(*,*) 'intrude_dikes_sills: no crust rows between INJECT_HEIGHT and the Moho',INJECT_HEIGHT,BASE_CRUST
  STOP 1
 END IF
 randomL=SILL_ROW_TOP+MIN(SILL_ROW_N-1,INT(REAL(SILL_ROW_N)*ran2(random_input)))
+!(2026-12-18) randomL is a depth below the local ground. Walk up the dike line from the Moho and stop at the
+!first row whose depth below the ground of its own column is randomL or less, never above that ground; randomL
+!then becomes JSURF+1-(that row), the form the dike loops below use. Flat surface: the same randomL.
+DK_JTOP=JSURF+1-randomL
+DO J=DK_J0,BASE_Y
+ I=MAX(1,MIN(BASE_X,int(((REAL(J)-(Bterm))/Mterm))))
+ K=MAX(1,MIN(BASE_Z,int(((REAL(J)-(BtermZ))/MtermZ))))
+ IF (JSRF(I,K)+1-J<=randomL) THEN
+  DK_JTOP=MIN(J,JSRF(I,K))
+  EXIT
+ END IF
+END DO
+randomL=JSURF+1-DK_JTOP
 
 END IF !FLAG_MUSH_INTRUSION placement
+IF (FLAG_MUSH_INTRUSION==1) CALL dike_start_column   ! (2026-12-18)
 
 
 !Check to see if the dike will intersect a pocket of high melt fraction melt, if
@@ -192,7 +208,7 @@ randomM=randomL
 
 !write(997,*) 2
 
-DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))+15,(JSURF-randomL)
+DO J=DK_J0+15,(JSURF-randomL)   ! DK_J0: Moho row of the dike's start column (2026-12-18)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  I=int(((REAL(J)-(Bterm))/Mterm))
@@ -242,7 +258,7 @@ INTRUSION=1
 IF (INTRUSION==1) THEN
 !write(10002,*)int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),randomL
 
-DO J=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y)),JSURF-randomL !DUFEK4_19
+DO J=DK_J0,JSURF-randomL !DUFEK4_19   (DK_J0: Moho row of the dike's start column, 2026-12-18)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
  
@@ -304,7 +320,7 @@ END DO  !J
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
 
-IF (J>int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))) THEN
+IF (J>JMOHO(MAX(1,MIN(BASE_X,I)),MAX(1,MIN(BASE_Z,K)))) THEN   ! above the Moho of the sill column (2026-12-18)
 
 !Sill lengths (changed 2026-12-14): each horizontal length is drawn uniformly between DIKE_WIDTH and
 !SILL_LENGTH and rounded to whole cells (at least 1). The old rule, half-width int(ran2*SILL_P1) redrawn
@@ -349,13 +365,15 @@ DO KK=KSL1,KSL1+SILL_NZ-1
 DO II=ISL1,ISL1+SILL_NX-1
 IF (II>1) THEN
 IF (KK>1) THEN
+!(2026-12-18) the sill top in this column is kept at or below its ground (topography; flat: DK_JCOL=J)
+DK_JCOL=MIN(J,JSRF(II,KK))
 !Push the column below the sill down by SILL_WIDTH cells (rows 1..J take rows 1+SILL_WIDTH..J+SILL_WIDTH;
 !the lowest SILL_WIDTH rows leave the domain). Done by shift_column (2026-12-18), which moves the same arrays
 !as the loop it replaces (MaterialSwitch(_B), oldA, newA, Temp, MAXTEMP, all six melt fractions).
  DO JJ=1,BASE_Y
   SH_SRC(JJ)=JJ
  END DO
- DO JJ=1,J
+ DO JJ=1,DK_JCOL
   SH_SRC(JJ)=MIN(JJ+SILL_WIDTH,BASE_Y)   ! rows J-SILL_WIDTH+1..J are refilled by the sill below; the cap
  END DO                                   ! keeps a sill at the top of the grid inside the array (2026-12-18)
  CALL shift_column(II,KK,SH_SRC)
@@ -364,14 +382,14 @@ IF (KK>1) THEN
 
    DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
-   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=2
-   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=2
-   oldA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
-   newA(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
-   Temp(II,J-SILL_WIDTH+JJ,KK)=DikeTemp
-   MeltFracDikeN1(II,J-SILL_WIDTH+JJ,KK)=1.0
-   MeltFracDikeN2(II,J-SILL_WIDTH+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
-   MeltFracDikeN3(II,J-SILL_WIDTH+JJ,KK)=1.0
+   MaterialSwitch(II,DK_JCOL-SILL_WIDTH+JJ,KK)=2
+   MaterialSwitch_B(II,DK_JCOL-SILL_WIDTH+JJ,KK)=2
+   oldA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
+   newA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
+   Temp(II,DK_JCOL-SILL_WIDTH+JJ,KK)=DikeTemp
+   MeltFracDikeN1(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
+   MeltFracDikeN2(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
+   MeltFracDikeN3(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
@@ -381,12 +399,12 @@ END IF
 !END IF
 
 IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
-   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
-   oldA(II,J-SILL_WIDTH+JJ,KK)=MeltCrock11
-   newA(II,J-SILL_WIDTH+JJ,KK)=MeltCrock11
-   Temp(II,J-SILL_WIDTH+JJ,KK)=MeltCrock11
-   MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=1.0
+   MaterialSwitch(II,DK_JCOL-SILL_WIDTH+JJ,KK)=11
+   MaterialSwitch_B(II,DK_JCOL-SILL_WIDTH+JJ,KK)=11
+   oldA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
+   newA(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
+   Temp(II,DK_JCOL-SILL_WIDTH+JJ,KK)=MeltCrock11
+   MeltFracCrockN1(II,DK_JCOL-SILL_WIDTH+JJ,KK)=1.0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)
@@ -419,4 +437,17 @@ END DO  ! END OF RANDOM
 
 ! formats used in this routine
 300 FORMAT(1F40.15)
+CONTAINS
+!(2026-12-18) the dike line (Bterm..MtermZ, the form of the dike loop) and its column at the Moho row of the
+!highest ground: DK_I0, DK_K0, clamped into the grid; DK_J0 is the Moho row of that column, where the dike starts.
+SUBROUTINE dike_start_column
+ Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
+ Mterm=((BASE_Y-1.0)/(basestart-baseend))
+ BtermZ=1.0-((BASE_Y-1.0)/(basestartZ-baseendZ))*basestartZ
+ MtermZ=((BASE_Y-1.0)/(basestartZ-baseendZ))
+ DK_J0=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))
+ DK_I0=MAX(1,MIN(BASE_X,int(((REAL(DK_J0)-(Bterm))/Mterm))))
+ DK_K0=MAX(1,MIN(BASE_Z,int(((REAL(DK_J0)-(BtermZ))/MtermZ))))
+ DK_J0=DK_J0-(INT((ZSURF-BASE_CRUST)/deltaY)-JMOHO(DK_I0,DK_K0))
+END SUBROUTINE dike_start_column
 END SUBROUTINE intrude_dikes_sills

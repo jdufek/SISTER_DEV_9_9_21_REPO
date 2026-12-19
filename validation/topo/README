@@ -1,0 +1,11 @@
+Topography check (step 4, 2026-12-18). 40 x (245+NREL+NAIR) x 40 cells of 225 m; 45 km crust and 10.125 km
+mantle below the lowest ground; GEOTHERM=1, BOTTOM_BC=1, SIDE_BC=1, RADIOGENIC=1, random_run off.
+  run_topo.sh NAME EXE MODE NREL NAIR KIND [LAYER_REFERENCE]   MODE cool (no intrusion, 200 kyr) or dist
+                                                               (a distributed sill every step, 400 steps)
+  make_topo.py KIND NREL      TOPO file: flatc (constant), step (plateau edge along x), cone (4 km radius)
+  check_topo.py DIR ...       sill tops at or below the local ground; air cells = cells above the ground; air at 0 C
+  cool_topo.py FLAT STEP CONE starting geotherm against local depth; change over 200 kyr
+  cmpdir.sh A B               byte comparison of two run directories
+Cases run: d_flat/d_flatc (NREL 0, NAIR 10; none vs constant TOPO: identical), d_step, d_cone, d_cone_lr1
+(NREL 20, NAIR 10), c_flat, c_step, c_cone (cool). Flat runs of the build before (818d390) and after: identical
+(validation/shift run.sh cases def, er, tup, sed; validation/sill_depth run_dist.sh with and without air).

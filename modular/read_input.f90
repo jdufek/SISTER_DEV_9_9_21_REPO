@@ -173,6 +173,15 @@ IF (opt_ios/=0) AIR_THICKNESS=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) AIR_TEMP
 IF (opt_ios/=0) AIR_TEMP=0.0
+! (2026-12-18) topography: a TOPO file name (or none) and LAYER_REFERENCE (surface.f90)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) TOPO_FILE
+IF (opt_ios/=0) TOPO_FILE='none'
+TOPO_FILE=ADJUSTL(TOPO_FILE)
+USE_TOPO=(LEN_TRIM(TOPO_FILE)>0 .AND. TRIM(TOPO_FILE)/='none' .AND. TRIM(TOPO_FILE)/='NONE')
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) LAYER_REFERENCE
+IF (opt_ios/=0) LAYER_REFERENCE=0
 ! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
 NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 JSURF=BASE_Y-NAIR

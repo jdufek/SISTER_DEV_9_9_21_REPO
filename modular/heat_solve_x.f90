@@ -40,6 +40,14 @@ END IF
 
 
 DO I=1,BASE_X
+!(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
+IF (J>JMOHO(I,K)) THEN
+ MeltDike=MeltDikeC
+ FreezeDike=FreezeDikeC
+ELSE
+ MeltDike=1500.0
+ FreezeDike=1300.0
+END IF
 
 
 
@@ -161,7 +169,7 @@ DO I=1,BASE_X
  !3_6_25:
 
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 
@@ -293,6 +301,14 @@ END DO
 !
 
 DO I=2,BASE_X-1
+!(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
+IF (J>JMOHO(I,K)) THEN
+ MeltDike=MeltDikeC
+ FreezeDike=FreezeDikeC
+ELSE
+ MeltDike=1500.0
+ FreezeDike=1300.0
+END IF
 
 
 
@@ -495,7 +511,7 @@ MeltFracCrockN3(I,J,K)=MeltFracCrockN2(I,J,K)+relax*FSLOPECROCKER*(newA(I,J,K)-(
 !For 11 phase first, modify MeltCrock, FreezeCrock, FSLOPECROCKER based on pressure conditiong
  !3_6_25:
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(BASE_Y-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 

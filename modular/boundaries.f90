@@ -23,7 +23,12 @@ IF (BOTTOM_BC<0 .OR. BOTTOM_BC>2 .OR. SIDE_BC<0 .OR. SIDE_BC>2 .OR. RADIOGENIC<0
 END IF
 
 ALLOCATE(TB_BOT(BASE_X,BASE_Z),TB_XLO(BASE_Y,BASE_Z),TB_XHI(BASE_Y,BASE_Z))
-ALLOCATE(TB_ZLO(BASE_X,BASE_Y),TB_ZHI(BASE_X,BASE_Y),HRAD(BASE_Y))
+ALLOCATE(TB_ZLO(BASE_X,BASE_Y),TB_ZHI(BASE_X,BASE_Y))
+IF (RADIOGENIC==1) THEN
+ ALLOCATE(HRAD(BASE_X,BASE_Y,BASE_Z))
+ELSE
+ ALLOCATE(HRAD(1,1,1))
+END IF
 
 ! starting temperatures of the side cells (the geotherm from init_properties)
 DO bK=1,BASE_Z
@@ -55,11 +60,23 @@ DO bK=1,BASE_Z
 END DO
 
 ! radiogenic heat production (W/m3) with the depth convention of the starting geotherm (y=J*deltaY)
-DO bJ=1,BASE_Y
- by=REAL(bJ)*deltaY
- HRAD(bJ)=rho(bJ)*H0*exp(-1.*(ZSURF-by)/LL)
- IF (bJ>JSURF) HRAD(bJ)=0.0   ! no heat production in air (2026-12-18)
-END DO
+! (2026-12-18) per cell: the layer of the cell and its depth below the ground of its own column (topography)
+HRAD=0.0
+IF (RADIOGENIC==1) THEN
+ DO bK=1,BASE_Z
+  DO bJ=1,BASE_Y
+   by=REAL(bJ)*deltaY
+   DO bI=1,BASE_X
+    IF (bJ>JSRF(bI,bK)) CYCLE   ! no heat production in air
+    HRAD(bI,bJ,bK)=rho(MIN(bJ+JLOFF(bI,bK),BASE_Y))*H0*exp(-1.*(ZSRF(bI,bK)-by)/LL)
+   END DO
+  END DO
+ END DO
+END IF
+bI=BASE_X/2
+bK=BASE_Z/2
+bJ=JSRF(bI,bK)
+by=rho(MIN(bJ+JLOFF(bI,bK),BASE_Y))*H0*exp(-1.*(ZSRF(bI,bK)-REAL(bJ)*deltaY)/LL)
 
 OPEN(987660,FILE='BOUNDARY_INFO')
 WRITE(987660,'(A,I2,A)') 'BOTTOM_BC ',BOTTOM_BC,'  (0 fixed 1000 C, 1 starting temperature, 2 heat flux)'
@@ -67,7 +84,7 @@ IF (BOTTOM_BC==2) WRITE(987660,'(A,F12.6,A)') 'bottom heat flux ', &
    TB_BOT(BASE_X/2,BASE_Z/2)*kcond(BASE_X/2,1,BASE_Z/2)/deltaY,' W/m2 (center column)'
 WRITE(987660,'(A,F10.3)') 'bottom temperature at start (center) ',Temp(BASE_X/2,1,BASE_Z/2)
 WRITE(987660,'(A,I2,A)') 'SIDE_BC ',SIDE_BC,'  (0 row average, 1 starting temperature, 2 zero flux)'
-WRITE(987660,'(A,I2,A,ES12.4,A)') 'RADIOGENIC ',RADIOGENIC,'  (surface heat production ',HRAD(BASE_Y),' W/m3)'
+WRITE(987660,'(A,I2,A,ES12.4,A)') 'RADIOGENIC ',RADIOGENIC,'  (surface heat production ',by,' W/m3)'
 WRITE(987660,'(A,I2,A)') 'GEOTHERM ',GEOTHERM,'  (0 layer-wise formula, 1 continuous steady state)'
 WRITE(987660,'(A,F10.3,A,F10.3)') 'starting T at mid-depth row and bottom (center) ', &
    Temp(BASE_X/2,BASE_Y/2,BASE_Z/2),'  ',Temp(BASE_X/2,1,BASE_Z/2)
@@ -108,12 +125,16 @@ END SUBROUTINE set_edges
 SUBROUTINE init_geotherm
 USE run
 IMPLICIT NONE
-INTEGER::gI,gJ,gK,gM
+INTEGER::gI,gJ,gK,gM,gS
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: gtemp,gcond,gheat
 IF (GEOTHERM/=1) RETURN
 ALLOCATE(gtemp(BASE_Y),gcond(BASE_Y),gheat(BASE_Y))
+!(2026-12-18) solved column by column: each column has its own ground (JSRF), layering (JLOFF) and depth
+DO gK=1,BASE_Z
+DO gI=1,BASE_X
+gS=JSRF(gI,gK)
 DO gJ=1,BASE_Y
- gM=MaterialSwitch(BASE_X/2,gJ,BASE_Z/2)
+ gM=MaterialSwitch(gI,gJ,gK)
  IF (gM==3) THEN
   gcond(gJ)=k_solid_crock2
  ELSE IF (gM==2 .OR. gM==5) THEN
@@ -121,29 +142,26 @@ DO gJ=1,BASE_Y
  ELSE
   gcond(gJ)=k_solid_crock
  END IF
- gheat(gJ)=rho(gJ)*H0*exp(-1.*(ZSURF-REAL(gJ)*deltaY)/LL)
- IF (gJ>JSURF) gheat(gJ)=0.0
+ gheat(gJ)=rho(MIN(gJ+JLOFF(gI,gK),BASE_Y))*H0*exp(-1.*(ZSRF(gI,gK)-REAL(gJ)*deltaY)/LL)
+ IF (gJ>gS) gheat(gJ)=0.0
 END DO
 IF (NAIR==0) THEN
  gtemp(BASE_Y)=0.0
  gtemp(BASE_Y-1)=-qs*deltaY/gcond(BASE_Y-1)
 ELSE
-!(2026-12-18) with air, the first air row (JSURF+1) plays the part of the fixed top row; air rows stay at AIR_TEMP
- gtemp(JSURF+1:BASE_Y)=AIR_TEMP
- gtemp(JSURF)=AIR_TEMP-qs*deltaY/gcond(JSURF)
+!(2026-12-18) with air, the first air row (gS+1) plays the part of the fixed top row; air rows stay at AIR_TEMP
+ gtemp(gS+1:BASE_Y)=AIR_TEMP
+ gtemp(gS)=AIR_TEMP-qs*deltaY/gcond(gS)
 END IF
-DO gJ=MIN(JSURF,BASE_Y-1),2,-1
+DO gJ=MIN(gS,BASE_Y-1),2,-1
  gtemp(gJ-1)=2.0*gtemp(gJ)-gtemp(gJ+1)-gheat(gJ)*deltaY**2/gcond(gJ)
 END DO
-DO gK=1,BASE_Z
- DO gJ=1,BASE_Y
-  DO gI=1,BASE_X
-   oldA(gI,gJ,gK)=gtemp(gJ)
-   Temp(gI,gJ,gK)=gtemp(gJ)
-   newA(gI,gJ,gK)=gtemp(gJ)
-  END DO
- END DO
+DO gJ=1,BASE_Y
+ oldA(gI,gJ,gK)=gtemp(gJ)
+ Temp(gI,gJ,gK)=gtemp(gJ)
+ newA(gI,gJ,gK)=gtemp(gJ)
 END DO
+IF (gI==BASE_X/2 .AND. gK==BASE_Z/2) THEN   ! side values and the printed profile: the center column
 DO gJ=1,BASE_Y
  W(gJ)=gtemp(gJ)
  E(gJ)=gtemp(gJ)
@@ -151,8 +169,11 @@ END DO
 OPEN(987661,FILE='GEOTHERM_START')
 WRITE(987661,'(A)') 'J  depth(m)  T(C)  k(W/m/K)  H(W/m3)   (GEOTHERM=1, continuous steady state)'
 DO gJ=BASE_Y,1,-1
- WRITE(987661,'(I5,F12.1,F10.3,F7.2,ES12.4)') gJ,ZSURF-(REAL(gJ)-0.5)*deltaY,gtemp(gJ),gcond(gJ),gheat(gJ)
+ WRITE(987661,'(I5,F12.1,F10.3,F7.2,ES12.4)') gJ,ZSRF(gI,gK)-(REAL(gJ)-0.5)*deltaY,gtemp(gJ),gcond(gJ),gheat(gJ)
 END DO
 CLOSE(987661)
+END IF
+END DO
+END DO
 DEALLOCATE(gtemp,gcond,gheat)
 END SUBROUTINE init_geotherm

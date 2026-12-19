@@ -21,6 +21,7 @@ CALL setup_intrusion_schedule
 CALL allocate_arrays
 CALL open_output_files
 CALL set_material_constants
+CALL init_surface       ! ground surface and Moho row of each column; TOPO file (2026-12-18)
 CALL init_properties
 CALL init_air           ! air rows above JSURF (2026-12-18); nothing without air
 CALL init_geotherm       ! GEOTHERM=1: continuous steady starting geotherm (2026-12-18)
@@ -35,6 +36,7 @@ DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
   IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
+  CALL update_surface     ! top rock row of each column after tectonics (2026-12-18); nothing without air
   CALL intrude_dikes_sills
   CALL eruption
   END IF

@@ -6,6 +6,7 @@ SUBROUTINE eruption
 USE run
 USE utilities
 IMPLICIT NONE
+INTEGER::EF_J   ! (2026-12-18) top row of the effusive deposit in a column
 !-------9_8_23-------------------------------!
 !Region of code for eruption ----------------!
 
@@ -29,9 +30,12 @@ ERUPT_REMOVED_HEAT=0.0
 ERUPT_MELT_ENTHALPY=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=JSURF+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),JSURF-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
+ DO J=JSURF-MAXVAL(JLOFF)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),MAXVAL(JSRF)-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+!(2026-12-18) window of this column: from HT_MOHO_ERUPT above its Moho (layer reference row JSURF-JLOFF) to 2 km
+!below its own ground (topography; the loop bounds above cover all columns)
+IF (J<JSURF-JLOFF(I,K)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
 
 IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT .or. MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
    TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
@@ -53,9 +57,10 @@ Delta_Temp_Counter=0.0
 Temp_Erupt_Avg=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=JSURF+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),JSURF
+ DO J=JSURF-MAXVAL(JLOFF)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),MAXVAL(JSRF)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+IF (J<JSURF-JLOFF(I,K)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY) .OR. J>JSRF(I,K)) CYCLE   ! this column (2026-12-18)
 
 
 !Reset at extraction condition ---will need adjusted
@@ -65,7 +70,7 @@ IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -111,7 +116,7 @@ IF (MaterialSwitch(I,J,K)==11 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -164,7 +169,7 @@ END IF
 !Same treatment as the sill cells, with the residual temperature from the cell's own melting line.
 IF ((MaterialSwitch(I,J,K)==1 .or. (MaterialSwitch(I,J,K)>=3 .and. MaterialSwitch(I,J,K)<=6)) .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
  IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
-PRESSURE_1=DY*REAL(JSURF-J)*9.81*2700.0
+PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -495,14 +500,15 @@ DO KK=K-randomZ+1,K+randomZ
 DO II=I-randomX+1,I+randomX
 IF (II>1) THEN
 IF (KK>1) THEN
+EF_J=MIN(J,JSRF(II,KK)-1)   ! (2026-12-18) just below the ground of this column (topography)
 DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
-   MaterialSwitch(II,J-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,J-SILL_WIDTH+JJ,KK)=11
-   oldA(II,J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-  newA(II,J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-   Temp(II,J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
-   MeltFracCrockN1(II,J-SILL_WIDTH+JJ,KK)=Erupt_Avg_MF
+   MaterialSwitch(II,EF_J-SILL_WIDTH+JJ,KK)=11
+   MaterialSwitch_B(II,EF_J-SILL_WIDTH+JJ,KK)=11
+   oldA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
+  newA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
+   Temp(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
+   MeltFracCrockN1(II,EF_J-SILL_WIDTH+JJ,KK)=Erupt_Avg_MF
 S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
 !END IF
 

@@ -51,7 +51,7 @@ IF (SPHERE_EVERY<1) SPHERE_EVERY=1
 
 SPHERE_I=BASE_X/2
 SPHERE_K=BASE_Z/2
-SPHERE_J=NINT((ZSURF-SPHERE_DEPTH)/deltaY+0.5)
+SPHERE_J=NINT((ZSRF(SPHERE_I,SPHERE_K)-SPHERE_DEPTH)/deltaY+0.5)   ! below the ground of the center column
 
 sp_r2=SPHERE_RADIUS**2
 IF (SPHERE_RADIUS<=0.0) sp_r2=-1.0   ! (2026-12-18) radius <= 0: no sphere cells (a run with no intrusions)
@@ -77,7 +77,7 @@ END DO
 
 OPEN(UNIT=987656,FILE='SPHERE_INFO')
 write(987656,'(A,3I6)') 'center cell I J K',SPHERE_I,SPHERE_J,SPHERE_K
-write(987656,'(A,3F12.1)') 'center x, depth, z (m)',(REAL(SPHERE_I)-0.5)*deltaX,ZSURF-(REAL(SPHERE_J)-0.5)*deltaY, &
+write(987656,'(A,3F12.1)') 'center x, depth, z (m)',(REAL(SPHERE_I)-0.5)*deltaX,ZSRF(SPHERE_I,SPHERE_K)-(REAL(SPHERE_J)-0.5)*deltaY, &
      (REAL(SPHERE_K)-0.5)*deltaZ
 write(987656,'(A,F12.1)') 'radius asked (m)',SPHERE_RADIUS
 write(987656,'(A,I10)') 'sphere cells',sp_ncell
@@ -107,7 +107,7 @@ DO sp_k=1,BASE_Z
  DO sp_j=1,BASE_Y
   DO sp_i=1,BASE_X
    IF (MaterialSwitch(sp_i,sp_j,sp_k)==2) THEN
-    IF (sp_j>sp_jmantle) sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
+    IF (sp_j>JMOHO(sp_i,sp_k)) sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
    ELSE
     sp_vhost=sp_vhost+MeltFracCrockN1(sp_i,sp_j,sp_k)*sp_dv
    END IF
