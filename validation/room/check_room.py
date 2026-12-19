@@ -8,7 +8,11 @@ Checks:
  2. the ground of every column rose by exactly its up cells;
  3. the number of rock (non-air) cells grew by exactly the up cells (down cells leave at the bottom, side cells
     through the x boundaries, each replaced one for one by sill cells);
- 4. the air is contiguous above the ground (no air below rock) and stays at the air temperature (0 C).
+ 4. the air is contiguous above the ground (no air below rock) and stays at the air temperature (0 C);
+ 5. the Moho moves with the material (MOHO_MAP, if present): final Moho row = max(0, starting row - down cells)
+    in every column without mantle left above a sill (a sill cut into a column's mantle); the mantle cells of a
+    column = starting Moho row - down cells (cells leave only at the bottom; side room moves rows sideways, so
+    there it need not hold).
 """
 import sys
 import numpy as np
@@ -18,10 +22,10 @@ def surface(d):
     rows = [l.split() for l in open(f'{d}/SURFACE_INFO') if l[:1] == ' ' and len(l.split()) == 5]
     a = np.array(rows, float)
     nx, nz = int(a[:, 0].max()), int(a[:, 1].max())
-    js = np.zeros((nx + 1, nz + 1), int)
+    js = np.zeros((nx + 1, nz + 1), int); jm = js.copy()
     for i, k, j, z, m in a:
-        js[int(i), int(k)] = int(j)
-    return nx, nz, js
+        js[int(i), int(k)] = int(j); jm[int(i), int(k)] = int(m)
+    return nx, nz, js, jm
 
 
 def last_record(path, n):
@@ -32,7 +36,7 @@ def last_record(path, n):
 
 
 for d in sys.argv[1:]:
-    nx, nz, js0 = surface(d)
+    nx, nz, js0, jm0 = surface(d)
     ny = int(open(f'{d}/INPUT').read().split('\n')[3])
     out = [d + ':  ' + ' | '.join(l.strip() for l in open(f'{d}/SILL_ROOM_SUMMARY'))]
     up = np.zeros((nx + 1, nz + 1), int); dn = up.copy(); sd = up.copy()
@@ -72,4 +76,19 @@ for d in sys.argv[1:]:
     t = t.reshape((nz, ny, nx))
     out.append(f'4. air cells below rock {int(below.sum())}; air T {t[air].min():.4f} to {t[air].max():.4f} C '
                f'(material record {m}, TEMP record {mt})')
+    try:
+        mm = np.loadtxt(f'{d}/MOHO_MAP', int)
+        jm1 = np.zeros_like(jm0); jm1[mm[:, 0], mm[:, 1]] = mm[:, 3]
+        nm = np.zeros_like(jm0); nm[mm[:, 0], mm[:, 1]] = mm[:, 4]
+        tm = np.zeros_like(jm0); tm[mm[:, 0], mm[:, 1]] = mm[:, 5]
+        c = (slice(1, None), slice(1, None))
+        isl = (tm > jm1)[c]
+        exp = np.maximum(0, jm0 - dn)
+        out.append(f'5. Moho: columns with mantle left above a sill {int(isl.sum())}; columns without it whose Moho row '
+                   f'!= max(0, start - down) {int(((jm1 != exp)[c] & ~isl).sum())}; columns whose mantle cell count != '
+                   f'start - down {int((nm != jm0 - dn)[c].sum())} (of which with no mantle at the bottom '
+                   f'{int(((nm != jm0 - dn) & (jm1 == 0))[c].sum())}); Moho lowered by up to {int((jm0 - jm1).max())} '
+                   f'rows; raised in {int((jm1 > jm0)[c].sum())} columns')
+    except OSError:
+        pass
     print('\n  '.join(out))

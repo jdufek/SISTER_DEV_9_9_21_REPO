@@ -21,10 +21,10 @@
 !   layers).
 ! In mush mode the sill box depths are below the ground at the box center
 !   column: INTRUDE_J1/J2 are moved down by JBOXOFF rows.
-! update_surface: after material has moved (tectonics), the top rock row of
-!   each column is found again from the air cells; the column's Moho row and
-!   layering (JMOHO, JLOFF; layer top row JSURF-JLOFF) move with its surface.
-!   Does nothing without air.
+! update_surface: after material has moved (tectonics, intrusion, eruption),
+!   the Moho row of each column is found again from the mantle marker MANTLE
+!   (it moves with the material), and, with air, the top rock row from the
+!   air cells (JLOFF moves with the ground).
 !----------------------------------------------------------------------------!
 SUBROUTINE init_surface
 USE run
@@ -88,6 +88,14 @@ IF (MINVAL(JMOHO)<1 .OR. ANY(JMOHO>=JSRF)) THEN
    ' Moho rows',MINVAL(JMOHO),MAXVAL(JMOHO)
  STOP 1
 END IF
+! mantle marker: rows 1..JMOHO of each column (2026-12-18); it moves with the material from here on
+ALLOCATE(MANTLE(BASE_X,BASE_Y,BASE_Z))
+MANTLE=0
+DO sK=1,BASE_Z
+ DO sI=1,BASE_X
+  MANTLE(sI,1:JMOHO(sI,sK),sK)=1
+ END DO
+END DO
 
 ! mush box: depths below the ground at the box center column
 s_ic=MAX(1,MIN(BASE_X,(INTRUDE_I1+INTRUDE_I2)/2))
@@ -118,6 +126,18 @@ SUBROUTINE update_surface
 USE run
 IMPLICIT NONE
 INTEGER::uI,uK,uJ,u_new
+! Moho row of each column: top of the mantle marker at the bottom of the column (2026-12-18). The Moho moves
+! with the material (pushed down by sills, carried by tectonics), not with the ground.
+DO uK=1,BASE_Z
+ DO uI=1,BASE_X
+  u_new=0
+  DO uJ=1,BASE_Y
+   IF (MANTLE(uI,uJ,uK)/=1) EXIT
+   u_new=uJ
+  END DO
+  JMOHO(uI,uK)=u_new
+ END DO
+END DO
 IF (NAIR<=0) RETURN
 DO uK=1,BASE_Z
  DO uI=1,BASE_X
@@ -129,8 +149,7 @@ DO uK=1,BASE_Z
    END IF
   END DO
   IF (u_new/=JSRF(uI,uK)) THEN
-   JMOHO(uI,uK)=JMOHO(uI,uK)+u_new-JSRF(uI,uK)
-   JLOFF(uI,uK)=JLOFF(uI,uK)-(u_new-JSRF(uI,uK))   ! the layering moved with the column
+   JLOFF(uI,uK)=JLOFF(uI,uK)-(u_new-JSRF(uI,uK))   ! the depth reference of the layering moves with the ground
    JSRF(uI,uK)=u_new
    ZSRF(uI,uK)=ZSURF-REAL(JSURF-u_new)*deltaY
   END IF

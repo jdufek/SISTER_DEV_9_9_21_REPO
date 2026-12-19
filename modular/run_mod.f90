@@ -250,5 +250,9 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ROOM_ACC
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
 INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
+! (2026-12-18) MANTLE(I,J,K)=1 for mantle cells, 0 for crust, sills and air: a composition marker that moves with
+! the material (shift_column, shift_row). JMOHO(I,K) is the top of the mantle at the bottom of each column,
+! found again from MANTLE after every move (update_surface); 0 if the column has no mantle left.
+INTEGER(KIND=1),ALLOCATABLE,DIMENSION(:,:,:)::MANTLE
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 END MODULE run

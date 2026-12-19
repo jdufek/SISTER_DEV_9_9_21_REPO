@@ -46,7 +46,7 @@ DO J=1,BASE_Y
 
 
 !Determine if in Crust or refractory mantle
-IF (J>JMOHO(I,K)) THEN   ! Moho row of the column (2026-12-18)
+IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -310,7 +310,7 @@ DO J=2,BASE_Y-1
 
 
 !Determine if in Crust or refractory mantle
-IF (J>JMOHO(I,K)) THEN   ! Moho row of the column (2026-12-18)
+IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE

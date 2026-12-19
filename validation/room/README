@@ -18,3 +18,18 @@ Results (CHECK_ROOM.txt)
 - Up with 10 air rows (2.25 km): the ground reaches the top of the grid where sills pile up; the 5621 cells that
   would lift it further were made down instead (ROOM_UP_LOST). With 40 rows, 410.
 - 1/1/1: 9 side rows were made up/down because a sill row was above the ground of some column in its x-row.
+
+Moho moves with the material (2026-12-18, commit after a7943e7)
+- MANTLE(I,J,K) marker (1 mantle, 0 crust, sills, air) moved by shift_column/shift_row; sill and deposit cells are
+  crust. The sweeps test the marker cell by cell (was J>JMOHO); JMOHO = top of the mantle joined to the bottom,
+  found again after tectonics, intrusion and eruption (update_surface). MOHO_MAP: JSRF, JMOHO, mantle cells and
+  highest mantle row per column at the end.
+- check 5 (CHECK_ROOM.txt): down, up, mix, cone: in every column without mantle left above a sill, the final Moho
+  row = max(0, start - down cells), and the mantle cells = start - down except where all the mantle left through
+  the bottom. Up room leaves the Moho in place. Side room lowers it by up to 2 rows (SILL_WIDTH-1): a sill's top is
+  drawn above the Moho but its lower rows can cut into the mantle, which side room pushes sideways.
+- Focused runs (80^3, 40 steps) byte-identical to a7943e7. Distributed runs (400 sills) change a lot: e.g. d_flat
+  final melt 3.36 -> 16.32 km3, 15.66 km3 of it below the starting Moho row. Before, sill basalt pushed below the
+  fixed Moho row was treated as refractory mantle (MeltDike 1500/FreezeDike 1300, MeltFracDikeN2 zeroed), so it
+  froze; now it stays basalt, and the sill depth range follows the deepening Moho (lowest sill bottom row 44 -> 8).
+  In these tests the mantle is pushed out of the bottom under the sill zone (37 columns in r_down).

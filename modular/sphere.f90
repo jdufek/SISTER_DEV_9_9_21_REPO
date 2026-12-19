@@ -107,7 +107,7 @@ DO sp_k=1,BASE_Z
  DO sp_j=1,BASE_Y
   DO sp_i=1,BASE_X
    IF (MaterialSwitch(sp_i,sp_j,sp_k)==2) THEN
-    IF (sp_j>JMOHO(sp_i,sp_k)) sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
+    IF (MANTLE(sp_i,sp_j,sp_k)==0) sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
    ELSE
     sp_vhost=sp_vhost+MeltFracCrockN1(sp_i,sp_j,sp_k)*sp_dv
    END IF

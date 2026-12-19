@@ -30,12 +30,12 @@ ERUPT_REMOVED_HEAT=0.0
 ERUPT_MELT_ENTHALPY=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=JSURF-MAXVAL(JLOFF)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),MAXVAL(JSRF)-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
+ DO J=MAX(1,MINVAL(JMOHO)+INT(HT_MOHO_ERUPT/DY)),MAXVAL(JSRF)-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
 !(2026-12-18) window of this column: from HT_MOHO_ERUPT above its Moho (layer reference row JSURF-JLOFF) to 2 km
 !below its own ground (topography; the loop bounds above cover all columns)
-IF (J<JSURF-JLOFF(I,K)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
+IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
 
 IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT .or. MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
    TOTAL_MELT_LC=TOTAL_MELT_LC+MeltFracDikeN1(I,J,K)*DX*DY*DZ
@@ -57,10 +57,10 @@ Delta_Temp_Counter=0.0
 Temp_Erupt_Avg=0.0
 
 DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO J=JSURF-MAXVAL(JLOFF)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY),MAXVAL(JSRF)
+ DO J=MAX(1,MINVAL(JMOHO)+INT(HT_MOHO_ERUPT/DY)),MAXVAL(JSRF)
 !Currently upper 10 km above moho
   DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-IF (J<JSURF-JLOFF(I,K)+INT(HT_MOHO_ERUPT/DY)-INT(BASE_CRUST/DY) .OR. J>JSRF(I,K)) CYCLE   ! this column (2026-12-18)
+IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)) CYCLE   ! this column (2026-12-18)
 
 
 !Reset at extraction condition ---will need adjusted
@@ -509,6 +509,7 @@ DO JJ=1,SILL_WIDTH
   newA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
    Temp(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
    MeltFracCrockN1(II,EF_J-SILL_WIDTH+JJ,KK)=Erupt_Avg_MF
+   MANTLE(II,EF_J-SILL_WIDTH+JJ,KK)=0   ! deposit is crust (2026-12-18)
 S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
 !END IF
 

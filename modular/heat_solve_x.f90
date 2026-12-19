@@ -41,7 +41,7 @@ END IF
 
 DO I=1,BASE_X
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
-IF (J>JMOHO(I,K)) THEN
+IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
  MeltDike=MeltDikeC
  FreezeDike=FreezeDikeC
 ELSE
@@ -302,7 +302,7 @@ END DO
 
 DO I=2,BASE_X-1
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
-IF (J>JMOHO(I,K)) THEN
+IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
  MeltDike=MeltDikeC
  FreezeDike=FreezeDikeC
 ELSE
@@ -676,7 +676,7 @@ DO K=1,BASE_Z
   END IF
 
 
-IF (J<BASE_Y-INT(BASE_CRUST/deltaY)) THEN
+IF (MANTLE(I,J,K)==1) THEN   ! mantle cell (was J<BASE_Y-INT(BASE_CRUST/deltaY), from the grid top; 2026-12-18)
   MeltFracDikeN2(I,J,K)=0.0
 END IF
 

@@ -23,8 +23,9 @@
 ! The sill cells are contiguous: from bottom to top the down rows, the up
 ! rows, then the side rows (the side rows are the drawn sill rows, the
 ! up/down rows are added below them).
-! Depths stay measured below the local ground (the Moho row and the layering
-! of a column move with its ground, update_surface), as for tectonics.
+! The Moho moves with the material: sill cells are crust (MANTLE=0), so room
+! made down pushes the mantle marker and the Moho row down, room made up
+! leaves them in place (update_surface finds JMOHO again from MANTLE).
 !
 ! init_accommodation: checks and normalizes the weights, allocates the maps.
 ! write_accommodation (end of run): SILL_ROOM_MAP (I K up down side, cells,
@@ -59,7 +60,7 @@ END SUBROUTINE init_accommodation
 SUBROUTINE write_accommodation
 USE run
 IMPLICIT NONE
-INTEGER::wI,wK,w_up,w_dn,w_sd   ! (SUM is a variable of MODULE run, so totals by loop)
+INTEGER::wI,wK,wJ,w_up,w_dn,w_sd,w_n,w_top   ! (SUM is a variable of MODULE run, so totals by loop)
 w_up=0
 w_dn=0
 w_sd=0
@@ -81,4 +82,22 @@ WRITE(987666,'(A,3I12)')  'cells up down side        ',w_up,w_dn,w_sd
 WRITE(987666,'(A,I12)')   'up cells made down (top)  ',ROOM_UP_LOST
 WRITE(987666,'(A,I12)')   'side rows made up/down    ',ROOM_SIDE_LOST
 CLOSE(987666)
+! final ground and Moho row of every column (the Moho moves with the material)
+OPEN(987667,FILE='MOHO_MAP')
+WRITE(987667,'(A)') '# I K at the end: top rock row JSRF, Moho row JMOHO (top of the mantle marker joined to the bottom; '// &
+  '0 = none), mantle cells in the column, highest mantle row (above JMOHO: mantle left above a sill)'
+DO wK=1,BASE_Z
+ DO wI=1,BASE_X
+  w_n=0
+  w_top=0
+  DO wJ=1,BASE_Y
+   IF (MANTLE(wI,wJ,wK)==1) THEN
+    w_n=w_n+1
+    w_top=wJ
+   END IF
+  END DO
+  WRITE(987667,'(6I8)') wI,wK,JSRF(wI,wK),JMOHO(wI,wK),w_n,w_top
+ END DO
+END DO
+CLOSE(987667)
 END SUBROUTINE write_accommodation

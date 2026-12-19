@@ -38,10 +38,11 @@ DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
   IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
-  CALL update_surface     ! top rock row of each column after tectonics (2026-12-18); nothing without air
+  CALL update_surface     ! Moho row and top rock row of each column after tectonics (2026-12-18)
   CALL intrude_dikes_sills
-  CALL update_surface     ! ground moves when sills make room upward (2026-12-18); nothing without air
+  CALL update_surface     ! after sills made room: Moho pushed down, ground pushed up (2026-12-18)
   CALL eruption
+  CALL update_surface     ! Moho row (and ground) after eruption moved material (2026-12-18)
   END IF
   CALL update_pressure    ! pressure from the current materials (2026-12-18)
   CALL record_intrusion_flux

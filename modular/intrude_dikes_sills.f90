@@ -179,7 +179,8 @@ random_input=rand2
 !The top of the sill top row is (randomL-1)*deltaY below the surface; it is kept at INJECT_HEIGHT or deeper.
 CALL dike_start_column
 SILL_ROW_TOP=CEILING(INJECT_HEIGHT/deltaY-1.0d-6)+1                ! smallest randomL (shallowest sill top)
-SILL_ROW_N=JSRF(DK_I0,DK_K0)-(SILL_ROW_TOP-1)-JMOHO(DK_I0,DK_K0)   ! number of allowed sill-top rows (dike start column)
+SILL_ROW_N=JSRF(DK_I0,DK_K0)-(SILL_ROW_TOP-1)-MAX(JMOHO(DK_I0,DK_K0),SILL_WIDTH-1)   ! number of allowed sill-top rows (dike start
+!column); a sill keeps its rows inside the grid where the mantle has been pushed out of the bottom (2026-12-18)
 IF (SILL_ROW_N<1) THEN
  WRITE(*,*) 'intrude_dikes_sills: no crust rows between INJECT_HEIGHT and the Moho',INJECT_HEIGHT,BASE_CRUST
  STOP 1
@@ -323,7 +324,7 @@ END DO  !J
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
 
-IF (J>JMOHO(MAX(1,MIN(BASE_X,I)),MAX(1,MIN(BASE_Z,K)))) THEN   ! above the Moho of the sill column (2026-12-18)
+IF (J>JMOHO(MAX(1,MIN(BASE_X,I)),MAX(1,MIN(BASE_Z,K))) .AND. J>=SILL_WIDTH) THEN   ! above the Moho of the sill column, rows in the grid (2026-12-18)
 
 !Sill lengths (changed 2026-12-14): each horizontal length is drawn uniformly between DIKE_WIDTH and
 !SILL_LENGTH and rounded to whole cells (at least 1). The old rule, half-width int(ran2*SILL_P1) redrawn
@@ -461,6 +462,7 @@ ROOM_SIDE_MAP(II,KK)=ROOM_SIDE_MAP(II,KK)+RM_NS
    MeltFracDikeN1(II,RM_SB-1+JJ,KK)=1.0
    MeltFracDikeN2(II,RM_SB-1+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
    MeltFracDikeN3(II,RM_SB-1+JJ,KK)=1.0
+   MANTLE(II,RM_SB-1+JJ,KK)=0   ! sill cells are crust (2026-12-18)
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
@@ -476,6 +478,7 @@ IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    newA(II,RM_SB-1+JJ,KK)=MeltCrock11
    Temp(II,RM_SB-1+JJ,KK)=MeltCrock11
    MeltFracCrockN1(II,RM_SB-1+JJ,KK)=1.0
+   MANTLE(II,RM_SB-1+JJ,KK)=0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)
@@ -517,6 +520,6 @@ SUBROUTINE dike_start_column
  DK_J0=int((ZSURF-BASE_CRUST)/REAL(HEIGHT/BASE_Y))
  DK_I0=MAX(1,MIN(BASE_X,int(((REAL(DK_J0)-(Bterm))/Mterm))))
  DK_K0=MAX(1,MIN(BASE_Z,int(((REAL(DK_J0)-(BtermZ))/MtermZ))))
- DK_J0=DK_J0-(INT((ZSURF-BASE_CRUST)/deltaY)-JMOHO(DK_I0,DK_K0))
+ DK_J0=MAX(1,JMOHO(DK_I0,DK_K0))   ! Moho row of that column (moves with the material; 2026-12-18)
 END SUBROUTINE dike_start_column
 END SUBROUTINE intrude_dikes_sills
