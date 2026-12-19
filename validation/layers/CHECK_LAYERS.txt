@@ -1,0 +1,2 @@
+L_old: rows differing from the INPUT layering: 4 [np.int64(76), np.int64(111), np.int64(191), np.int64(227)]; boundary depths (km) {'moho': '45.000', 'bp': '38.025', 'svp': '30.150', 'mv': '12.150', 'neo': '4.050'} vs INPUT [45.0, 38.0, 30.0, 12.1, 4.0]
+L_new: rows differing from the INPUT layering: 0 []; boundary depths (km) {'moho': '45.000', 'bp': '38.025', 'svp': '30.150', 'mv': '12.150', 'neo': '4.050'} vs INPUT [45.0, 38.0, 30.0, 12.1, 4.0]

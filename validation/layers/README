@@ -1,0 +1,14 @@
+Layer rows (2026-12-18). Runs in ~/Magma_Dynamics_Work/SURFACE_DEV/layers (L_old: build 4693ae3, L_new: this fix).
+
+Convention: a layer boundary at depth D below the ground is at row int((ZSURF-D)/dy); that row and the rows below
+belong to the lower layer (as the Moho row JMOHO). Each crustal loop in init_properties (material and the 1-D
+starting-geotherm layering) started at the row where the layer below ended and overwrote it, so every boundary
+sat one row (225 m) too deep; each now starts one row higher.
+
+INPUT_layers: 1-step flat run, 40 x 255 x 40 cells of 225 m (2.25 km air), Moho 45 km, layer bottoms 38, 30,
+12.1 and 4 km (rerun.sh in validation/room). check_layers.py DIR: material of every row of the corner column
+against these rows. CHECK_LAYERS.txt: L_old 4 rows wrong (each boundary row), L_new 0. A depth that is not a
+whole number of cells puts the boundary at the cell face at or below it (less than one cell deep).
+
+Effect: room/Moho checks (validation/room, runs cr_*) unchanged; focused runs same melt and eruptions;
+distributed final melt changes by about 0.005 %.

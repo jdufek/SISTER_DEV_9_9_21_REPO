@@ -59,26 +59,28 @@ cp_solid_crock2=cp_metased
 
 
 
-DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
+DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))+1,int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_amphibolite !lower crust, amphibolite.
 k0(J)=k_amphibolite
 cp0(J)=cp_amphibolite
 END DO
 
-DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)), int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
+DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))+1, int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_metased !metasedimentary layer (Fuis et al., 1984)
 k0(J)=k_metased
 cp0(J)=cp_metased
 END DO
 
-DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),BASE_Y
+DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))+1,BASE_Y
 rho(J)=rho_sed     !unconsolidated sediments (Fuis et al., 1984)
 k0(J)=k_sed
 cp0(J)=cp_sed
 END DO
 
-!(2026-12-18) the mantle is set last, so that it fills rows 1..Moho row (BASE_CRUST below the ground): each
-!crustal loop starts at the row where the one below ends, and the first one overwrote the top mantle row
+!(2026-12-18) Layer rows: a boundary at depth D below the ground is at row int((ZSURF-D)/dy); that row and the
+!rows below belong to the lower layer, so each layer starts one row above the end of the one below (+1 in the
+!loops above; each started at that row and overwrote it, putting every boundary one row low). The mantle fills
+!rows 1..Moho row (BASE_CRUST below the ground).
 DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 rho(J)=rho_mantle   !upper mantle
 k0(J)=k_mantle
@@ -198,7 +200,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))+1,int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
    MaterialSwitch(I,J,K)=1   !      ! 
  END DO
 END DO
@@ -206,7 +208,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))+1,int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=3
  END DO
 END DO
@@ -214,7 +216,7 @@ END DO
 
 DO I=1,BASE_X
 DO K=1,BASE_Z
- DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))+1,int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=4
  END DO
 END DO
@@ -222,7 +224,7 @@ END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
- DO J=int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y))+1,int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=5
  END DO
 END DO
@@ -231,14 +233,14 @@ END DO
 
 DO I=1,BASE_X
 DO K=1,BASE_Z
- DO J=int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF)/(HEIGHT/BASE_Y))
+ DO J=int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y))+1,int((ZSURF)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=6
  END DO
 END DO
 END DO
 
-!(2026-12-18) the mantle is set last, so that it fills rows 1..Moho row (BASE_CRUST below the ground): each
-!crustal loop starts at the row where the one below ends, so the first one overwrote the top mantle row
+!(2026-12-18) Layer rows as in the 1-D layering above: each layer starts one row above the end of the one below
+!(+1 in the loops above; they overwrote the boundary row). The mantle fills rows 1..Moho row.
 DO I=1,BASE_X
  DO K=1,BASE_Z
  DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
