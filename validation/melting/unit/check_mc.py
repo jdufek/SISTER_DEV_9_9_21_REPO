@@ -7,7 +7,7 @@ that every table row used is on the curve."""
 import sys
 import numpy as np
 TD = sys.argv[1]; G = sys.argv[2] if len(sys.argv) > 2 else 'MC_GRID'
-SMIN, DTMAX = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (650.0, 100.0)
+SMIN, DTMAX = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (650.0, 50.0)
 P1 = {1: 6.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0, 11: 1.0}
 
 def column(tb):

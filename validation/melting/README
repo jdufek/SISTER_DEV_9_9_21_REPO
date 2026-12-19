@@ -16,7 +16,7 @@ Table melting curves, MELT_LINEAR (2026-12-19, modular/melt_curve.f90)
 INPUT, after ERUPT_ROOM (each line optional, with a label line before it, as the other optional lines):
   MELT_LINEAR             0 (default): melt fraction from the MELTS tables at the pressure of each cell
                           1: the linearized relationships above (identical to the previous build)
-  SOLIDUS_MIN SOLIDUS_DT_MAX   (C, default 650 100)
+  SOLIDUS_MIN SOLIDUS_DT_MAX   (C, default 650 50; SOLIDUS_DT_MAX was 100 in 3b25137)
   TABLE_P1                pressure (kbar) of table column 1 for materials 1,2,3,4,5,6,11 (default 6 1 1 1 1 1 1;
                           the repo table for composition 1 was computed at 5000+1000*P bar, i.e. 6-15 kbar)
 
@@ -29,16 +29,23 @@ dominated by aqueous fluid, and a "solidus" of a few hundred C is not physical. 
 melt in nearly every column) the melt fraction goes to 0 along the slope of the first table segment, but the
 solidus is kept within SOLIDUS_DT_MAX of that point and not below SOLIDUS_MIN. Points < 1 C apart are merged. Between
 columns f and its slope are interpolated linearly in pressure; outside the columns the nearest column is used.
-Repo tables (SOLIDUS_INFO_repo_tables): solidus 902-957 C (sill basalt 2), 650-734 (mush 11), 650-722 (1),
-650-816 (3), 675-780 (4), 665-810 (5), 938-1057 (6); the 100 C limit sets most crustal solidi, SOLIDUS_MIN some at
-low pressure, the table slope the others. Mantle 7: 1300-1500 C as before.
+Repo tables (SOLIDUS_INFO_repo_tables, limit 50 C): solidus 952-1007 C (sill basalt 2), 651-734 (mush 11),
+682-772 (1), 686-866 (3), 723-830 (4), 715-860 (5), 938-1057 (6); the 50 C limit sets the crustal (1, 3-5) and sill
+solidi, the table slope those of 6 and most of 11. Mantle 7: 1300-1500 C as before.
+Why 50 C (user, 2026-12-19; fig_solidus_dt.png, SOLIDUS_DT.txt for 100, 50, 25 C): the first table segment (10 to
+15 % melt) is shallow for the crust and sill basalt, so its slope put the solidus 100-180 C below the 10 % point
+and the 100 C limit set it; with only 0.2-0.5 wt% bulk H2O a long low-melt tail is not well supported by the
+tables. 50 C keeps every solidus within 50 C of a table point.
 
 Solver (heat_solve_x/y/z): Voller and Swaminathan (1991) source linearization about T* = F^-1(f2), the point of the
 curve at the last iterate's melt fraction, with the slope of that segment; the update is the same line,
 f = f2 + s (T - T*), within 0 and 1. A solid or molten cell has s = 0 and keeps only the (f1 - f2) term, so heat is
 released or taken up when a cell crosses the solidus or liquidus within a step (the linear blocks set Su = Sp = 0
 there). Linearizing about the last temperature instead (as the linear blocks do) cycled without converging at the
-corners of the table curves for large steps. Also with MELT_LINEAR=0: starting melt fraction, eruption residue
+corners of the table curves for large steps. At a corner where the curve gets flatter (with the 50 C limit the
+solidus extension is steeper than the first table segment) the line overshoots and Newton can also jump back and
+forth, so the update moves f by the smaller of the line's step and the step to f(T); within a segment they are equal
+and the converged state is unchanged. Also with MELT_LINEAR=0: starting melt fraction, eruption residue
 temperature (T at CRITICAL_MELT-0.1 at the cell's pressure), melt fraction of the erupted mush (at the ground),
 and sills and mush sills come in at their liquidus at the pressure of the cell (was the 3 kbar liquidus, 1234 C,
 at every depth: a sill at 8 kbar was 83 C below its liquidus with melt fraction 1).
@@ -47,15 +54,16 @@ Tests
 - unit/test_mc.f90 (link with build/melt_curve.o read_thermo_tables.o run_mod.o utilities.o, run with the tables):
   MC_GRID f and slope on a T-P grid; unit/check_mc.py rebuilds the curves from the tables in Python:
   572520 points agree to 4e-8 (print precision), all 1328 table rows used lie on the curves (CHECK_MC.txt).
+  test_mc.exe SOLIDUS_MIN SOLIDUS_DT_MAX tests other limits: 650 25, 650 50 (MC_ENERGY), 650 100, 600 200 all pass.
   MC_ENERGY: one cell cooled, and heated, at a constant rate through the whole melting range, every material, 12
   pressures (on and between columns), 50 yr steps (200 steps) and 2000 yr steps (20 steps, ~5 % of the latent heat
   or more per step): 192 runs, energy error <= 1.3e-13 rho*L, at most 5 iterations, none unconverged.
 - REG.txt (run_reg.sh): the 10 regression cases. MELT_LINEAR=1 is byte-identical to the step-6 build
-  (../room/s_*) in every output. MELT_LINEAR=0: total melt at the end 6.0 km3 instead of 19.2 (d_flat; crust
-  material 3 2.5 instead of 14.0, sill basalt lower too), about 1.5x the run time on melt-rich cases (a fast path
-  skips solid and molten cells).
+  (../room/s_*) in every output. MELT_LINEAR=0: total melt at the end 4.7 km3 instead of 19.2 (d_flat; 6.0 with
+  the 100 C limit), about 1.5x the run time on melt-rich cases (a fast path skips solid and molten cells).
 - CHECK_RUN.txt (check_run.py): in d_flat every cell's output melt fraction is on the curve at its temperature and
   pressure within 0.002.
+- fig_solidus_dt.png (fig_solidus_dt.py TABLE_DIR): the low-melt end of every curve for limits 100, 50 and 25 C.
 - CHECK_ERUPT_table.txt: the step-6 eruption suite with the table curves: all room and deposit checks hold (e_def0,
   e_eff0 are the no-air roof cases, as before); 33 eruptions as before, erupted melt +2 %.
 - fig_melt_table.png (fig_melt_table.py TABLE_DIR RUN_DIR): curves of every composition at each column, table points

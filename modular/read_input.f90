@@ -207,12 +207,12 @@ END IF
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MELT_LINEAR
 IF (opt_ios/=0) MELT_LINEAR=0
-! SOLIDUS_MIN, SOLIDUS_DT_MAX (C): limits on the solidus below the lowest table point (default 650 100)
+! SOLIDUS_MIN, SOLIDUS_DT_MAX (C): limits on the solidus below the lowest table point (default 650 50; 50 since 2026-12-19, was 100)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SOLIDUS_MIN,SOLIDUS_DT_MAX
 IF (opt_ios/=0) THEN
  SOLIDUS_MIN=650.0
- SOLIDUS_DT_MAX=100.0
+ SOLIDUS_DT_MAX=50.0
 END IF
 ! TABLE_P1 (kbar): pressure of table column 1 for materials 1,2,3,4,5,6,11 (default 6 1 1 1 1 1 1)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR

@@ -352,16 +352,22 @@ CALL mc_inv(mc_mat,mc_pk,mc_f2,mc_ts,mc_s)
 END SUBROUTINE mc_lin
 
 ! melt fraction after an iteration: the line of mc_source at the new temperature, f2+s*(T-T*), within 0 and 1, moved
-! from f2 by the relaxation factor; for a solid or molten cell (s=0), f(T)
+! from f2 by the relaxation factor; for a solid or molten cell (s=0), f(T). Both f2+s*(T-T*) and f(T) lie on the
+! same side of f2; the step taken is the smaller of the two. Within a segment they are equal; past a corner where
+! the curve gets flatter (e.g. the solidus extension steeper than the first table segment) the line overshoots,
+! and two iterations can otherwise jump back and forth across the corner without converging (found 2026-12-19
+! with SOLIDUS_DT_MAX 50). The converged state (f2 = f(T*), T = T*) is the same.
 PURE DOUBLE PRECISION FUNCTION mc_update(mc_mat,mc_pk,mc_tt,mc_f2,mc_relax)
 INTEGER,INTENT(IN)::mc_mat
 DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_tt,mc_f2,mc_relax
-DOUBLE PRECISION::mc_ts,mc_s,mc_f
+DOUBLE PRECISION::mc_ts,mc_s,mc_f,mc_ft
 CALL mc_lin(mc_mat,mc_pk,mc_tt,mc_f2,mc_ts,mc_s)
+mc_ft=mc_frac(mc_mat,mc_pk,mc_tt)
 IF (mc_s>0.0) THEN
  mc_f=mc_f2+mc_s*(mc_tt-mc_ts)
+ IF (ABS(mc_ft-mc_f2)<ABS(mc_f-mc_f2)) mc_f=mc_ft
 ELSE
- mc_f=mc_frac(mc_mat,mc_pk,mc_tt)
+ mc_f=mc_ft
 END IF
 mc_update=MIN(1.0D0,MAX(0.0D0,mc_f2+mc_relax*(mc_f-mc_f2)))
 END FUNCTION mc_update

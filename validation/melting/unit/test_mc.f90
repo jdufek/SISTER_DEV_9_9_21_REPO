@@ -1,4 +1,5 @@
 ! test_mc.f90 -- unit test of melt_curve.f90 (2026-12-19). Run in a folder with the repo tables linked.
+!  Arguments (optional): SOLIDUS_MIN SOLIDUS_DT_MAX.
 !  1. MC_GRID: f and slope for every material at P = 0..16 kbar (0.25) and T = 500..1600 C (1 C), for
 !     check_mc.py to compare with its own build of the curves from the tables.
 !  2. MC_ENERGY: one cell cooled at a constant rate q (W/m3) through the melting range with the solver's
@@ -8,6 +9,7 @@ PROGRAM test_mc
 USE run
 USE melt_curve
 IMPLICIT NONE
+CHARACTER(LEN=32)::tm_arg
 INTEGER::tm_i,tm_m,tm_n,tm_it,tm_k,tm_dir
 INTEGER,DIMENSION(8)::tm_mats=(/1,2,3,4,5,6,11,7/)
 DOUBLE PRECISION::tm_p,tm_t,tm_f,tm_s,tm_rho,tm_c,tm_l,tm_dt,tm_q,tm_t0,tm_f0,tm_f1,tm_f2,tm_su,tm_sp
@@ -15,6 +17,13 @@ DOUBLE PRECISION,DIMENSION(12)::tm_plist=(/0.5D0,2.5D0,3.0D0,6.3D0,9.0D0,12.7D0,
    tm_ylist=(/50.0D0,50.0D0,50.0D0,50.0D0,50.0D0,50.0D0,2000.0D0,2000.0D0,2000.0D0,2000.0D0,2000.0D0,2000.0D0/)
 DOUBLE PRECISION::tm_told,tm_tn,tm_err,tm_maxerr
 CALL read_thermo_tables
+! optional arguments: SOLIDUS_MIN SOLIDUS_DT_MAX (C), to test other limits
+IF (COMMAND_ARGUMENT_COUNT()>=2) THEN
+ CALL GET_COMMAND_ARGUMENT(1,tm_arg)
+ READ(tm_arg,*) SOLIDUS_MIN
+ CALL GET_COMMAND_ARGUMENT(2,tm_arg)
+ READ(tm_arg,*) SOLIDUS_DT_MAX
+END IF
 CALL init_melt_curves
 OPEN(31,FILE='MC_GRID')
 DO tm_i=1,8
