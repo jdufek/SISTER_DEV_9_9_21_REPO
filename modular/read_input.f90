@@ -153,6 +153,7 @@ READ(1000,200) HF_FREQUENCY
 ! (2026-12-18) Optional boundary settings, each a label line then a value (see run_mod.f90).
 ! Older INPUT files end above. (2026-12-19) Defaults for future runs: BOTTOM_BC 1 (starting temperature),
 ! RADIOGENIC 1 and GEOTHERM 1 (steady starting geotherm kept by the solver); were 0, 0, 0 (the original code).
+! SIDE_BC default 1 (sides held at the starting temperature) since 2026-12-19, was 0.
 READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_BC
 IF (opt_ios/=0) BOTTOM_BC=1
@@ -161,7 +162,7 @@ IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) BOTTOM_FLUX
 IF (opt_ios/=0) BOTTOM_FLUX=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SIDE_BC
-IF (opt_ios/=0) SIDE_BC=0
+IF (opt_ios/=0) SIDE_BC=1
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) RADIOGENIC
 IF (opt_ios/=0) RADIOGENIC=1
@@ -227,6 +228,17 @@ IF (opt_ios/=0) K_ROCK=3.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) K_MELT
 IF (opt_ios/=0) K_MELT=1.5
+! (2026-12-19) SPINUP_YEARS, SPINUP_DT (years): optional conduction before step 1 (default 0 0, none)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SPINUP_YEARS
+IF (opt_ios/=0) SPINUP_YEARS=0.0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SPINUP_DT
+IF (opt_ios/=0) SPINUP_DT=0.0
+IF (SPINUP_YEARS<0.0 .OR. SPINUP_DT<0.0) THEN
+ WRITE(*,*) 'read_input: SPINUP_YEARS and SPINUP_DT must not be negative:',SPINUP_YEARS,SPINUP_DT
+ STOP
+END IF
 IF (K_ROCK<=0.0 .OR. K_MELT<=0.0) THEN
  WRITE(*,*) 'read_input: CONDUCTIVITY and MELT_CONDUCTIVITY must be positive:',K_ROCK,K_MELT
  STOP

@@ -4,7 +4,8 @@
 !   heat-flux step (BOTTOM_BC=2) and the radiogenic heat production
 !   (RADIOGENIC=1). Called after init_coefficients, so the flux option uses
 !   the conductivity the solver uses. Writes BOUNDARY_INFO.
-! set_edges: the vertical edge cells where an x side meets a z side are in no
+! set_edges: (2026-12-19) first the bottom row (BOTTOM_BC 1, 2), see below.
+!   The vertical edge cells where an x side meets a z side are in no
 !   sweep; with SIDE_BC>0 they are set to the mean of their two face
 !   neighbors after each step (with SIDE_BC=0 they keep their starting value,
 !   as in the original code).
@@ -95,7 +96,18 @@ END SUBROUTINE init_boundaries
 SUBROUTINE set_edges
 USE run
 IMPLICIT NONE
-INTEGER::bJ
+INTEGER::bI,bJ,bK
+! (2026-12-19) bottom row: the x and z sweeps run over row 1 too and smear it sideways where it is not uniform
+! (relief); the y sweep has already used the boundary value, so only the stored row changes. Put it back.
+IF (BOTTOM_BC==1 .OR. BOTTOM_BC==2) THEN
+ DO bK=2,BASE_Z-1
+  DO bI=2,BASE_X-1
+   IF (BOTTOM_BC==1) newA(bI,1,bK)=TB_BOT(bI,bK)
+   IF (BOTTOM_BC==2) newA(bI,1,bK)=newA(bI,2,bK)+TB_BOT(bI,bK)
+   Temp(bI,1,bK)=newA(bI,1,bK)
+  END DO
+ END DO
+END IF
 IF (SIDE_BC==0) RETURN
 DO bJ=1,BASE_Y
  newA(1,bJ,1)=0.5*(newA(2,bJ,1)+newA(1,bJ,2))
@@ -130,9 +142,13 @@ END SUBROUTINE set_edges
 SUBROUTINE init_geotherm
 USE run
 IMPLICIT NONE
-INTEGER::gI,gJ,gK,gM,gS
+INTEGER::gI,gJ,gK,gM,gS,gSLOW
+DOUBLE PRECISION::gQB
+LOGICAL::gRELIEF
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:):: gtemp,gcond,gheat
 IF (GEOTHERM/=1) RETURN
+gSLOW=BASE_Y+1
+gQB=0.0
 ALLOCATE(gtemp(BASE_Y),gcond(BASE_Y),gheat(BASE_Y))
 !(2026-12-18) solved column by column: each column has its own ground (JSRF), layering (JLOFF) and depth
 DO gK=1,BASE_Z
@@ -156,6 +172,12 @@ DO gJ=MIN(gS,BASE_Y-1),2,-1
  gtemp(gJ-1)=gtemp(gJ)-(face_k(gcond(gJ),gcond(gJ+1))*(gtemp(gJ+1)-gtemp(gJ))+gheat(gJ)*deltaY**2) &
              /face_k(gcond(gJ),gcond(gJ-1))
 END DO
+! (2026-12-19) the heat flow up through the base (face between rows 1 and 2) of the column with the lowest ground
+IF (gS<gSLOW) THEN
+ gSLOW=gS
+ gQB=face_k(gcond(1),gcond(2))*(gtemp(1)-gtemp(2))/deltaY
+ GEO_QB=gQB
+END IF
 DO gJ=1,BASE_Y
  oldA(gI,gJ,gK)=gtemp(gJ)
  Temp(gI,gJ,gK)=gtemp(gJ)
@@ -176,4 +198,357 @@ END IF
 END DO
 END DO
 DEALLOCATE(gtemp,gcond,gheat)
+! (2026-12-19) with relief the columns above are not a steady state together (heat flows sideways under the
+! slopes): solve the 3-D steady state. Flat ground: every column is the same and the columns are exact.
+gRELIEF=.FALSE.
+DO gK=1,BASE_Z
+ DO gI=1,BASE_X
+  IF (JSRF(gI,gK)/=JSRF(1,1) .OR. JLOFF(gI,gK)/=JLOFF(1,1)) gRELIEF=.TRUE.
+ END DO
+END DO
+IF (gRELIEF .AND. SPINUP_YEARS<=0.0) CALL geotherm_3d(gQB)   ! with a spin-up the columns are its start
 END SUBROUTINE init_geotherm
+
+
+!----------------------------------------------------------------------------!
+! geotherm_3d (2026-12-19): the starting geotherm under relief, the 3-D steady
+!   state of the solver's own discrete equations:
+!     sum over the six faces of G*(T(n)-T(c)) + H(c)*V = 0   in every rock cell
+!   with G the face conductance of set_face_coefficients (face_k of the two
+!   cells' rock_conductivity, solid), H the heat production of init_geotherm
+!   (HRAD), and
+!   - top: air cells held at AIR_TEMP (no air: the top row at 0 C), also where
+!     air is beside a rock cell under a slope;
+!   - base: the same upward heat flow qb through the face between rows 1 and 2
+!     in every column, the value of the column with the lowest ground (whose
+!     surface heat flow is -qs, 65 mW/m2, as in the column solution); row 1 is
+!     then T(2)+qb*dy/k, and BOTTOM_BC=1 keeps it;
+!   - domain sides: no flux; the side cells are part of the solution, so
+!     SIDE_BC=1 (side cells held at their start) keeps the steady state.
+!   Under the peaks the surface heat flow is lower and in the valleys higher;
+!   the isotherms are smoothed below the relief instead of copying it.
+!   The system is symmetric positive definite; solved by conjugate gradients
+!   with each column's own equations (tridiagonal) as the preconditioner,
+!   starting from the column solution, to a residual of 1e-12 of the start.
+!   Writes GEOTHERM_3D (iterations, residual, surface heat flow range).
+!----------------------------------------------------------------------------!
+SUBROUTINE geotherm_3d(g3_qb)
+USE run
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::g3_qb
+INTEGER::g3i_,g3j_,g3k_,g3n_,g3it_,g3top_
+DOUBLE PRECISION::g3ax_,g3ay_,g3az_,g3tf_,g3rz_,g3rz0_,g3rzn_,g3pq_,g3al_,g3r0_,g3rn_,g3qs_,g3qmin_,g3qmax_
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::g3k3_,g3x_,g3b_,g3r_,g3z_,g3p_,g3q_,g3d_
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::g3gxp_,g3gxm_,g3gyp_,g3gym_,g3gzp_,g3gzm_
+INTEGER,ALLOCATABLE,DIMENSION(:,:)::g3jt_
+ALLOCATE(g3k3_(BASE_X,BASE_Y,BASE_Z),g3x_(BASE_X,BASE_Y,BASE_Z),g3b_(BASE_X,BASE_Y,BASE_Z),g3r_(BASE_X,BASE_Y,BASE_Z))
+ALLOCATE(g3z_(BASE_X,BASE_Y,BASE_Z),g3p_(BASE_X,BASE_Y,BASE_Z),g3q_(BASE_X,BASE_Y,BASE_Z),g3d_(BASE_X,BASE_Y,BASE_Z))
+ALLOCATE(g3gxp_(BASE_X,BASE_Y,BASE_Z),g3gxm_(BASE_X,BASE_Y,BASE_Z),g3gyp_(BASE_X,BASE_Y,BASE_Z),g3gym_(BASE_X,BASE_Y,BASE_Z))
+ALLOCATE(g3gzp_(BASE_X,BASE_Y,BASE_Z),g3gzm_(BASE_X,BASE_Y,BASE_Z),g3jt_(BASE_X,BASE_Z))
+g3ax_=deltaY*deltaZ/deltaX
+g3ay_=deltaX*deltaZ/deltaY
+g3az_=deltaX*deltaY/deltaZ
+IF (NAIR>0) THEN
+ g3tf_=AIR_TEMP
+ELSE
+ g3tf_=0.0
+END IF
+DO g3k_=1,BASE_Z
+ DO g3j_=1,BASE_Y
+  DO g3i_=1,BASE_X
+   g3k3_(g3i_,g3j_,g3k_)=rock_conductivity(MaterialSwitch(g3i_,g3j_,g3k_),0.0D0,0.0D0)
+  END DO
+ END DO
+END DO
+! unknowns: rows 2..g3jt_(I,K) of every column (the top rock row; with no air the row below the fixed top row)
+DO g3k_=1,BASE_Z
+ DO g3i_=1,BASE_X
+  g3jt_(g3i_,g3k_)=MIN(JSRF(g3i_,g3k_),BASE_Y-1)
+ END DO
+END DO
+! face conductances (W/K) and the right-hand side: heat production, fixed neighbors, heat flow from the base
+g3gxp_=0.0; g3gxm_=0.0; g3gyp_=0.0; g3gym_=0.0; g3gzp_=0.0; g3gzm_=0.0; g3b_=0.0; g3x_=0.0
+DO g3k_=1,BASE_Z
+ DO g3i_=1,BASE_X
+  g3top_=g3jt_(g3i_,g3k_)
+  DO g3j_=2,g3top_
+   IF (g3i_<BASE_X) g3gxp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_+1,g3j_,g3k_))*g3ax_
+   IF (g3i_>1)      g3gxm_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_-1,g3j_,g3k_))*g3ax_
+   IF (g3k_<BASE_Z) g3gzp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_+1))*g3az_
+   IF (g3k_>1)      g3gzm_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_,g3k_-1))*g3az_
+   g3gyp_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_+1,g3k_))*g3ay_
+   IF (g3j_>2) g3gym_(g3i_,g3j_,g3k_)=face_k(g3k3_(g3i_,g3j_,g3k_),g3k3_(g3i_,g3j_-1,g3k_))*g3ay_
+   g3d_(g3i_,g3j_,g3k_)=g3gxp_(g3i_,g3j_,g3k_)+g3gxm_(g3i_,g3j_,g3k_)+g3gzp_(g3i_,g3j_,g3k_)+g3gzm_(g3i_,g3j_,g3k_)+g3gyp_(g3i_,g3j_,g3k_)+g3gym_(g3i_,g3j_,g3k_)
+   g3b_(g3i_,g3j_,g3k_)=rho(MIN(g3j_+JLOFF(g3i_,g3k_),BASE_Y))*H0* &
+       exp(-1.*(ZSRF(g3i_,g3k_)-REAL(g3j_)*deltaY)/LL)*deltaX*deltaY*deltaZ
+   IF (g3j_==2) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3_qb*deltaX*deltaZ
+   IF (g3j_==g3top_) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3gyp_(g3i_,g3j_,g3k_)*g3tf_
+   IF (g3i_<BASE_X) THEN
+    IF (g3j_>g3jt_(g3i_+1,g3k_)) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3gxp_(g3i_,g3j_,g3k_)*g3tf_
+   END IF
+   IF (g3i_>1) THEN
+    IF (g3j_>g3jt_(g3i_-1,g3k_)) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3gxm_(g3i_,g3j_,g3k_)*g3tf_
+   END IF
+   IF (g3k_<BASE_Z) THEN
+    IF (g3j_>g3jt_(g3i_,g3k_+1)) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3gzp_(g3i_,g3j_,g3k_)*g3tf_
+   END IF
+   IF (g3k_>1) THEN
+    IF (g3j_>g3jt_(g3i_,g3k_-1)) g3b_(g3i_,g3j_,g3k_)=g3b_(g3i_,g3j_,g3k_)+g3gzm_(g3i_,g3j_,g3k_)*g3tf_
+   END IF
+   g3x_(g3i_,g3j_,g3k_)=Temp(g3i_,g3j_,g3k_)   ! start: the column solution
+  END DO
+ END DO
+END DO
+! conjugate gradients
+CALL g3_apply(g3x_,g3q_)
+g3r_=g3b_-g3q_
+CALL g3_precond(g3r_,g3z_)
+g3p_=g3z_
+g3rz_=g3_dot(g3r_,g3z_)
+g3r0_=SQRT(g3_dot(g3r_,g3r_))
+g3rn_=g3r0_
+g3it_=0
+DO WHILE (g3rn_>1.0D-12*MAX(g3r0_,1.0D-300) .AND. g3it_<20000)
+ g3it_=g3it_+1
+ CALL g3_apply(g3p_,g3q_)
+ g3pq_=g3_dot(g3p_,g3q_)
+ g3al_=g3rz_/g3pq_
+ g3x_=g3x_+g3al_*g3p_
+ g3r_=g3r_-g3al_*g3q_
+ g3rn_=SQRT(g3_dot(g3r_,g3r_))
+ CALL g3_precond(g3r_,g3z_)
+ g3rzn_=g3_dot(g3r_,g3z_)
+ g3p_=g3z_+(g3rzn_/g3rz_)*g3p_
+ g3rz_=g3rzn_
+END DO
+! the solution, row 1 from the base heat flow, the fixed cells
+g3qmin_=1.0D30
+g3qmax_=-1.0D30
+DO g3k_=1,BASE_Z
+ DO g3i_=1,BASE_X
+  g3top_=g3jt_(g3i_,g3k_)
+  DO g3j_=2,g3top_
+   Temp(g3i_,g3j_,g3k_)=g3x_(g3i_,g3j_,g3k_)
+  END DO
+  Temp(g3i_,1,g3k_)=g3x_(g3i_,2,g3k_)+g3_qb*deltaY/face_k(g3k3_(g3i_,1,g3k_),g3k3_(g3i_,2,g3k_))
+  DO g3j_=g3top_+1,BASE_Y
+   Temp(g3i_,g3j_,g3k_)=g3tf_
+  END DO
+  g3qs_=face_k(g3k3_(g3i_,g3top_,g3k_),g3k3_(g3i_,g3top_+1,g3k_))*(Temp(g3i_,g3top_,g3k_)-g3tf_)/deltaY
+  g3qmin_=MIN(g3qmin_,g3qs_)
+  g3qmax_=MAX(g3qmax_,g3qs_)
+  DO g3j_=1,BASE_Y
+   oldA(g3i_,g3j_,g3k_)=Temp(g3i_,g3j_,g3k_)
+   newA(g3i_,g3j_,g3k_)=Temp(g3i_,g3j_,g3k_)
+  END DO
+ END DO
+END DO
+DO g3j_=1,BASE_Y
+ W(g3j_)=Temp(BASE_X/2,g3j_,BASE_Z/2)
+ E(g3j_)=W(g3j_)
+END DO
+OPEN(987663,FILE='GEOTHERM_3D')
+WRITE(987663,'(A)') '3-D steady starting geotherm under relief (geotherm_3d, boundaries.f90)'
+WRITE(987663,'(A,I8,A,ES12.4)') 'conjugate-gradient iterations ',g3it_,'  residual / start ',g3rn_/MAX(g3r0_,1.0D-300)
+WRITE(987663,'(A,F10.3,A)') 'heat flow up through the base, every column ',1000.0*g3_qb,' mW/m2'
+WRITE(987663,'(A,2F10.3,A)') 'surface heat flow, lowest and highest column ',1000.0*g3qmin_,1000.0*g3qmax_,' mW/m2'
+WRITE(987663,'(A,F10.3)') 'center column: T at the base row (C) ',Temp(BASE_X/2,1,BASE_Z/2)
+CLOSE(987663)
+IF (g3it_>=20000) WRITE(*,*) 'geotherm_3d: not converged, residual / start',g3rn_/MAX(g3r0_,1.0D-300)
+DEALLOCATE(g3k3_,g3x_,g3b_,g3r_,g3z_,g3p_,g3q_,g3d_,g3gxp_,g3gxm_,g3gyp_,g3gym_,g3gzp_,g3gzm_,g3jt_)
+
+CONTAINS
+
+! dot product over the whole grid (SUM is a variable of module run)
+DOUBLE PRECISION FUNCTION g3_dot(da,db)
+DOUBLE PRECISION,INTENT(IN)::da(:,:,:),db(:,:,:)
+g3_dot=DOT_PRODUCT(RESHAPE(da,(/SIZE(da)/)),RESHAPE(db,(/SIZE(db)/)))
+END FUNCTION g3_dot
+
+! q = A v over the unknowns (zero elsewhere)
+SUBROUTINE g3_apply(av,aq)
+DOUBLE PRECISION,INTENT(IN)::av(:,:,:)
+DOUBLE PRECISION,INTENT(OUT)::aq(:,:,:)
+INTEGER::aI,aJ,aK
+aq=0.0
+!$OMP PARALLEL DO PRIVATE(aI,aJ,aK)
+DO aK=1,BASE_Z
+ DO aI=1,BASE_X
+  DO aJ=2,g3jt_(aI,aK)
+   aq(aI,aJ,aK)=g3d_(aI,aJ,aK)*av(aI,aJ,aK)-g3gyp_(aI,aJ,aK)*g3_v(av,aI,aJ+1,aK)-g3gym_(aI,aJ,aK)*g3_v(av,aI,aJ-1,aK) &
+     -g3gxp_(aI,aJ,aK)*g3_v(av,aI+1,aJ,aK)-g3gxm_(aI,aJ,aK)*g3_v(av,aI-1,aJ,aK) &
+     -g3gzp_(aI,aJ,aK)*g3_v(av,aI,aJ,aK+1)-g3gzm_(aI,aJ,aK)*g3_v(av,aI,aJ,aK-1)
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+END SUBROUTINE g3_apply
+
+! value of v at a cell if it is an unknown, else 0 (fixed cells are in the right-hand side)
+DOUBLE PRECISION FUNCTION g3_v(vv,vI,vJ,vK)
+DOUBLE PRECISION,INTENT(IN)::vv(:,:,:)
+INTEGER,INTENT(IN)::vI,vJ,vK
+g3_v=0.0
+IF (vI<1 .OR. vI>BASE_X .OR. vK<1 .OR. vK>BASE_Z) RETURN
+IF (vJ<2 .OR. vJ>g3jt_(vI,vK)) RETURN
+g3_v=vv(vI,vJ,vK)
+END FUNCTION g3_v
+
+! z = M^-1 r, M = each column's own equations (vertical couplings, full diagonal), solved by the Thomas algorithm
+SUBROUTINE g3_precond(pr,pz)
+DOUBLE PRECISION,INTENT(IN)::pr(:,:,:)
+DOUBLE PRECISION,INTENT(OUT)::pz(:,:,:)
+INTEGER::pI,pJ,pK,pT
+DOUBLE PRECISION::pm
+DOUBLE PRECISION::pc(BASE_Y),pd(BASE_Y)
+pz=0.0
+!$OMP PARALLEL DO PRIVATE(pI,pJ,pK,pT,pm,pc,pd)
+DO pK=1,BASE_Z
+ DO pI=1,BASE_X
+  pT=g3jt_(pI,pK)
+  IF (pT<2) CYCLE
+  pc(2)=-g3gyp_(pI,2,pK)/g3d_(pI,2,pK)
+  pd(2)=pr(pI,2,pK)/g3d_(pI,2,pK)
+  DO pJ=3,pT
+   pm=g3d_(pI,pJ,pK)+g3gym_(pI,pJ,pK)*pc(pJ-1)
+   pc(pJ)=-g3gyp_(pI,pJ,pK)/pm
+   pd(pJ)=(pr(pI,pJ,pK)+g3gym_(pI,pJ,pK)*pd(pJ-1))/pm
+  END DO
+  pz(pI,pT,pK)=pd(pT)
+  DO pJ=pT-1,2,-1
+   pz(pI,pJ,pK)=pd(pJ)-pc(pJ)*pz(pI,pJ+1,pK)
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+END SUBROUTINE g3_precond
+
+END SUBROUTINE geotherm_3d
+
+
+!----------------------------------------------------------------------------!
+! spinup_geotherm (2026-12-19): SPINUP_YEARS>0 (GEOTHERM=1): heat conducts for
+!   SPINUP_YEARS before step 1, from the depth-built columns of init_geotherm,
+!   with the run's own conduction solver (heat_solve_x/y/z, steps of SPINUP_DT
+!   years, or the run's step if 0) and no intrusion, eruption or tectonics.
+!   The boundaries are those of geotherm_3d, so a long spin-up ends at its
+!   steady state: air at AIR_TEMP, the heat flow GEO_QB up through the base of
+!   every column, no flux through the domain sides. Afterward the run's own
+!   boundaries start from the spun-up temperatures (BOTTOM_BC=1 holds the new
+!   bottom row, SIDE_BC=1 the new sides). No output file gets a record; MAXTEMP
+!   starts from the spun-up temperature. Writes SPINUP_INFO and SPINUP_PROFILE
+!   (center column at the end).
+!----------------------------------------------------------------------------!
+SUBROUTINE spinup_geotherm
+USE run
+IMPLICIT NONE
+INTEGER::sN,sNSTEP,sBB,sSB,sI,sJ,sK
+DOUBLE PRECISION::sDTRUN,sDT,sCH,sCHMAX
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::sT0
+IF (SPINUP_YEARS<=0.0) RETURN
+IF (GEOTHERM/=1) THEN
+ WRITE(*,*) 'spinup_geotherm: SPINUP_YEARS>0 needs GEOTHERM=1'
+ STOP 1
+END IF
+sDTRUN=deltaTime
+sDT=SPINUP_DT*3600.0*24.0*365.25
+IF (sDT<=0.0) sDT=sDTRUN
+sNSTEP=MAX(1,NINT(SPINUP_YEARS*3600.0*24.0*365.25/sDT))
+ALLOCATE(sT0(BASE_X,BASE_Y,BASE_Z))
+sT0=newA
+! the boundaries of geotherm_3d for the spin-up: base heat flow GEO_QB, insulated sides
+sBB=BOTTOM_BC
+sSB=SIDE_BC
+BOTTOM_BC=2
+SIDE_BC=2
+DO sK=1,BASE_Z
+ DO sI=1,BASE_X
+  TB_BOT(sI,sK)=GEO_QB*deltaY/face_k(kcond(sI,1,sK),kcond(sI,2,sK))
+ END DO
+END DO
+deltaTime=sDT
+sCH=0.0
+DO sN=1,sNSTEP
+ !$OMP PARALLEL DO PRIVATE(sI,sJ,sK)
+ DO sK=1,BASE_Z
+  DO sJ=1,BASE_Y
+   DO sI=1,BASE_X
+    ap0(sI,sJ,sK)=(density(sI,sJ,sK)*cp(sI,sJ,sK)*(deltaY*deltaX*deltaZ))/(deltaTime)
+   END DO
+  END DO
+ END DO
+ !$OMP END PARALLEL DO
+ CALL set_face_coefficients
+ CALL heat_solve_x
+ CALL heat_solve_y
+ CALL heat_solve_z
+ CALL set_edges
+ sCH=0.0
+ DO sK=1,BASE_Z
+  DO sJ=1,BASE_Y
+   DO sI=1,BASE_X
+    sCH=MAX(sCH,ABS(newA(sI,sJ,sK)-oldA(sI,sJ,sK)))
+    oldA(sI,sJ,sK)=newA(sI,sJ,sK)
+    Temp(sI,sJ,sK)=newA(sI,sJ,sK)
+    MeltFracDikeN2(sI,sJ,sK)=MIN(MAX(MeltFracDikeN2(sI,sJ,sK),0.0D0),1.0D0)
+    MeltFracDikeN1(sI,sJ,sK)=MeltFracDikeN2(sI,sJ,sK)
+    MeltFracCrockN1(sI,sJ,sK)=MeltFracCrockN2(sI,sJ,sK)
+    IF (MaterialSwitch(sI,sJ,sK)==2 .OR. MaterialSwitch(sI,sJ,sK)==MANTLE_MAT) THEN
+     kcond(sI,sJ,sK)=rock_conductivity(MaterialSwitch(sI,sJ,sK),MeltFracDikeN1(sI,sJ,sK),newA(sI,sJ,sK))
+    ELSE
+     kcond(sI,sJ,sK)=rock_conductivity(MaterialSwitch(sI,sJ,sK),MeltFracCrockN1(sI,sJ,sK),newA(sI,sJ,sK))
+    END IF
+   END DO
+  END DO
+ END DO
+END DO
+deltaTime=sDTRUN
+BOTTOM_BC=sBB
+SIDE_BC=sSB
+! the run's boundaries from the spun-up temperatures (as init_boundaries)
+DO sK=1,BASE_Z
+ DO sJ=1,BASE_Y
+  TB_XLO(sJ,sK)=Temp(1,sJ,sK)
+  TB_XHI(sJ,sK)=Temp(BASE_X,sJ,sK)
+ END DO
+END DO
+DO sJ=1,BASE_Y
+ DO sI=1,BASE_X
+  TB_ZLO(sI,sJ)=Temp(sI,sJ,1)
+  TB_ZHI(sI,sJ)=Temp(sI,sJ,BASE_Z)
+ END DO
+END DO
+DO sK=1,BASE_Z
+ DO sI=1,BASE_X
+  IF (BOTTOM_BC==2) THEN
+   IF (BOTTOM_FLUX>0.0) THEN
+    TB_BOT(sI,sK)=BOTTOM_FLUX*deltaY/kcond(sI,1,sK)
+   ELSE
+    TB_BOT(sI,sK)=Temp(sI,1,sK)-Temp(sI,2,sK)
+   END IF
+  ELSE
+   TB_BOT(sI,sK)=Temp(sI,1,sK)
+  END IF
+ END DO
+END DO
+DO sJ=1,BASE_Y
+ W(sJ)=Temp(BASE_X/2,sJ,BASE_Z/2)
+ E(sJ)=W(sJ)
+END DO
+MAXTEMP=newA
+sCHMAX=MAXVAL(ABS(newA-sT0))
+OPEN(987664,FILE='SPINUP_INFO')
+WRITE(987664,'(A,F14.1,A,F10.1,A,I8)') 'spin-up ',SPINUP_YEARS,' yr in steps of ',sDT/(3600.0*24.0*365.25),' yr: ',sNSTEP
+WRITE(987664,'(A,F10.3,A)') 'heat flow up through the base during the spin-up ',1000.0*GEO_QB,' mW/m2'
+WRITE(987664,'(A,ES12.4)') 'largest change in the last step (C) ',sCH
+WRITE(987664,'(A,F10.3)') 'largest change from the depth-built start (C) ',sCHMAX
+CLOSE(987664)
+OPEN(987665,FILE='SPINUP_PROFILE')
+WRITE(987665,'(A)') 'J  T_start(C)  T_end(C)  material   (center column; spinup_geotherm)'
+DO sJ=BASE_Y,1,-1
+ WRITE(987665,'(I5,2F12.4,I5)') sJ,sT0(BASE_X/2,sJ,BASE_Z/2),Temp(BASE_X/2,sJ,BASE_Z/2),MaterialSwitch(BASE_X/2,sJ,BASE_Z/2)
+END DO
+CLOSE(987665)
+DEALLOCATE(sT0)
+END SUBROUTINE spinup_geotherm
+

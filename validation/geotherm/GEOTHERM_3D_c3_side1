@@ -1,0 +1,5 @@
+3-D steady starting geotherm under relief (geotherm_3d, boundaries.f90)
+conjugate-gradient iterations      704  residual / start   9.9087E-13
+heat flow up through the base, every column     45.244 mW/m2
+surface heat flow, lowest and highest column      0.205   106.145 mW/m2
+center column: T at the base row (C)    831.841

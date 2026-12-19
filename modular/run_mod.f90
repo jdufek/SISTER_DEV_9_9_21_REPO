@@ -210,7 +210,7 @@ LOGICAL::SPHERE=.FALSE.
 DOUBLE PRECISION::SPHERE_RADIUS,SPHERE_DEPTH
 INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 ! Boundary options (boundaries.f90), added 2026-12-18. Read from optional lines at the end of INPUT;
-! an INPUT without them gets the defaults below (since 2026-12-19 BOTTOM_BC 1, RADIOGENIC 1, GEOTHERM 1; all 0 before).
+! an INPUT without them gets the defaults below (since 2026-12-19 BOTTOM_BC 1, SIDE_BC 1, RADIOGENIC 1, GEOTHERM 1; all 0 before).
 !  BOTTOM_BC  0: bottom row fixed at 1000 C (original); 1: fixed at its starting (geotherm) temperature;
 !             2: fixed heat flux BOTTOM_FLUX (W/m2) into the base; BOTTOM_FLUX<=0 uses the starting geotherm's flux
 !  SIDE_BC    0: side value of each row = average temperature of the row, every step (original);
@@ -219,7 +219,9 @@ INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
 !  GEOTHERM   0: starting geotherm from the layer-wise formula in init_properties (original; jumps at layer
 !                boundaries, capped at 900 C); 1: continuous steady state of the solver (boundaries.f90, init_geotherm)
 ! (2026-12-19) defaults BOTTOM_BC 1, RADIOGENIC 1, GEOTHERM 1 for future runs (0 0 0 = the original code)
-INTEGER::BOTTOM_BC=1,SIDE_BC=0,RADIOGENIC=1,GEOTHERM=1
+! (2026-12-19) SIDE_BC default 1: the row average of 0 mixes air and rock in a row under relief, and one value
+! per row cannot match columns with different ground; the 3-D starting geotherm (geotherm_3d) assumes held sides.
+INTEGER::BOTTOM_BC=1,SIDE_BC=1,RADIOGENIC=1,GEOTHERM=1
 ! Air layer (added 2026-12-18; air.f90). Optional INPUT lines AIR_THICKNESS (m) and AIR_TEMPERATURE (C) after
 ! GEOTHERM. The top NAIR=NINT(AIR_THICKNESS/dy) rows are air (material AIR_MAT), held at AIR_TEMP in all three
 ! sweeps. ZSURF is the height of the ground surface above the bottom (m) and JSURF the top rock row; every depth
@@ -273,6 +275,12 @@ INTEGER::MELT_LINEAR=0
 ! (GEOTHERM 0 and 1) all use it. Its arguments (material, melt fraction, temperature) are there for a later
 ! dependence on composition, melt and temperature; they are not used yet.
 DOUBLE PRECISION::K_ROCK=3.0,K_MELT=1.5
+! (2026-12-19) Starting geotherm under relief (boundaries.f90). SPINUP_YEARS=0 (default): the 3-D steady state
+! (geotherm_3d), solved directly. SPINUP_YEARS>0: start from the depth-built columns and let heat conduct for
+! SPINUP_YEARS with the run's own solver, steps of SPINUP_DT years (0: the run's step), before step 1: the
+! thermal state of relief of that age (spinup_geotherm). INPUT SPINUP_YEARS and SPINUP_DT after
+! MELT_CONDUCTIVITY. GEO_QB: heat flow up through the base (W/m2) used by both, set in init_geotherm.
+DOUBLE PRECISION::SPINUP_YEARS=0.0,SPINUP_DT=0.0,GEO_QB=0.0
 DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=50.0
 DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 LOGICAL::ERUPT_CLOSE=.TRUE.

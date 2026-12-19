@@ -49,3 +49,32 @@ Melt conductivity and face coefficients (2026-12-19, later)
   REG_kmelt.txt vs REG_k.txt: melt at the end up 6-30 % in the intruded cases (melt holds heat longer).
   CHECK_ERUPT_kmelt.txt: eruption room checks all hold (e_def0, e_eff0 as before).
 
+Starting geotherm under relief (2026-12-19, later)
+- Why it drifted: init_geotherm builds each column alone from its own ground, so under a cone every level is as
+  hot as the same depth under flat ground and the isotherms copy the relief down to the base (fig_relief.png, left).
+  That is no steady state: heat flows sideways. No-intrusion runs under the d_cone relief (4.5 km cone, 2.25 km air)
+  cooled up to 60 C in 100 kyr under the peak. The side rule SIDE_BC 0 (row average, air included) is not the cause
+  at the center (60 C also with SIDE_BC 1) but is wrong under relief near the sides.
+- Default (SPINUP_YEARS 0): geotherm_3d (boundaries.f90) solves the 3-D steady state of the solver's own discrete
+  equations: same face conductances (face_k), heat production as HRAD, air at AIR_TEMP (also beside rock under
+  slopes), heat flow GEO_QB up through the base the same in every column (the column with the lowest ground has
+  the surface heat flow -qs, 65 mW/m2), no flux through the domain sides. Conjugate gradients with each column as
+  preconditioner, from the column solution, about 700-740 iterations to 1e-12 (a second or two). Only with relief;
+  flat ground keeps the column solution (exact). GEOTHERM_3D_c3_side1: base heat flow 45.2 mW/m2, surface heat
+  flow 0.2-106 mW/m2 (the low value is the vertical flow out of the top of the peak's tip, which loses its heat
+  sideways to the air).
+  No-intrusion run (c3_side1): center column changes at most 0.0013 C in 100 kyr (60 C before). Flat runs identical.
+- Option (SPINUP_YEARS > 0, SPINUP_DT): spinup_geotherm starts from the depth-built columns and conducts with the
+  run's own solver for SPINUP_YEARS (no intrusions, no output records) with the boundaries of geotherm_3d, so a long
+  spin-up ends at the same state; it stands for relief of that age. Afterward the run's boundaries start from the
+  spun-up temperatures. Under the d_cone relief (SPINUP_INFO_*):
+    100 kyr (50-yr steps): 21 C from the steady state at the center, then drifts 6.6 C in 100 kyr
+    2 Myr (2000-yr steps): 13 C (deep; 1 C in the top 5 km), then drifts 0.12 C in 100 kyr
+    2 Myr (50-yr steps): within 0.24 C of the 2000-yr steps (large spin-up steps are fine)
+  The deep part settles slowly here because the cone covers most of the 9 km domain and the sides are insulated:
+  the excess heat must leave upward through 55 km (tens of Myr). With flat ground around a cone it goes sideways too.
+- Also: set_edges puts the stored bottom row back after the sweeps (BOTTOM_BC 1, 2): the x and z sweeps run over row 1
+  and smeared it where it varies sideways (the y sweep had already used the boundary value). SIDE_BC default now 1.
+- Regression (REG_geo3d.txt): flat cases identical; relief cases d_step, d_cone, d_cone_lr1 melt 20-35 % less
+  (the crust under the relief starts cooler).
+
