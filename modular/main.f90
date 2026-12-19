@@ -25,6 +25,7 @@ CALL init_surface       ! ground surface and Moho row of each column; TOPO file 
 CALL init_properties
 CALL init_air           ! air rows above JSURF (2026-12-18); nothing without air
 CALL init_geotherm       ! GEOTHERM=1: continuous steady starting geotherm (2026-12-18)
+CALL init_pressure       ! lithostatic pressure of every cell; PRESSURE_MODE (2026-12-18)
 CALL init_melt_fraction
 CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (2026-12-18)
 CALL init_coefficients
@@ -40,6 +41,7 @@ DO ZZ=1,TIMESTEPS
   CALL intrude_dikes_sills
   CALL eruption
   END IF
+  CALL update_pressure    ! pressure from the current materials (2026-12-18)
   CALL record_intrusion_flux
   CALL prepare_heat_solve
   CALL heat_solve_x

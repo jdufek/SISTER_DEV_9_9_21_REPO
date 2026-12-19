@@ -181,7 +181,7 @@ FSLOPECROCKER=FSLOPECROCKER1 !(-3.7035e-8)*(newA(I,J,K)**2)+(7.4216e-5)*(newA(I,
  !3_6_25:
 
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
+PRESSURE_1=LITHO_P(I,J,K)   ! lithostatic pressure of the cell, pressure.f90 (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 
@@ -501,7 +501,7 @@ IF (MaterialSwitch(I,J,K)==11) Then
  !3_6_25:
 
 !Determine nearest pressure
-PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! depth below the local ground (2026-12-18)
+PRESSURE_1=LITHO_P(I,J,K)   ! lithostatic pressure of the cell, pressure.f90 (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 

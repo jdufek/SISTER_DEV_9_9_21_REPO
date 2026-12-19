@@ -62,6 +62,11 @@ cpCrock2=1100
 deltaX=Width/REAL(BASE_X)
 deltaY=Height/REAL(BASE_Y)
 deltaZ=WidthZ/REAL(BASE_Z)
+! (2026-12-18) DX, DY, DZ were first set in eruption, so they were 0 during set-up (the starting melt
+! fraction of material 11 used 0 pressure) and in sphere runs, which never call eruption. Same values as there.
+DX=(WIDTH/REAL(BASE_X))
+DY=(HEIGHT/REAL(BASE_Y))
+DZ=(WIDTHZ/REAL(BASE_Z))
 area1=deltaX*deltaZ
 area2=deltaY*deltaZ
 area3=deltaX*deltaY

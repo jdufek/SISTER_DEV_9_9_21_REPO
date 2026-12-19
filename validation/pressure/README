@@ -1,0 +1,18 @@
+Density-integrated (lithostatic) pressure, PRESSURE_MODE (2026-12-18). Runs in ~/Magma_Dynamics_Work/SURFACE_DEV/pressure.
+
+rerun.sh SRC DST EXE PM: reruns an earlier test directory (its INPUT, TOPO, SPHERE) with the optional INPUT lines
+filled in at their defaults and PRESSURE_MODE PM appended. cmpdir.sh A B lists output files that differ.
+
+Results
+- PRESSURE_MODE 0 (2700 kg/m3 x depth) is byte-identical to the step 4 build (f282f3c) for all ten step 3/4 test
+  cases (SURFACE_DEV/topo n_def n_er n_sed n_tup n_dist n_dair d_flat d_step d_cone d_cone_lr1), with and without
+  the DX/DY/DZ set-up fix.
+- PRESSURE_MODE 1 is also identical in those cases: none has material 11, the only material whose melting uses the
+  table pressure (sills are material 2).
+- Starting mush box (INPUT lines 60 and 78 = 1, box 3 km thick, 200 steps):
+    box 4-7 km deep: both modes identical (both under 1 kbar, the first table row).
+    box 15-18 km deep: results differ. The eruptive residual is read from the 3 kbar row instead of 4 kbar;
+    mush melt at the end is 10.11 vs 9.93 km3 (+1.7 %).
+- PRESSURE_INFO_cone_mode1: center column under the 4.5 km cone summit. Against 2700 x depth the integrated
+  pressure is about 7 % lower in the porous upper crust (102 vs 113 MPa at 4.4 km, 304 vs 328 MPa at 12.5 km),
+  equal near 40 km, and higher in the mantle (1678 vs 1573 MPa at the base, 59.5 km).

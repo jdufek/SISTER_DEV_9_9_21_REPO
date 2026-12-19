@@ -517,7 +517,7 @@ DO I=1,BASE_X
   
 
 SUM=0.0
-  DO JJ=J,BASE_Y
+  DO JJ=J,JSRF(I,K)   ! rock rows only; was BASE_Y, which added the air rows (2026-12-18)
     SUM=SUM+DENSITY(I,JJ,K)*DY
   END DO
     PRESSURE(I,J,K)=SUM*9.81

@@ -70,7 +70,7 @@ IF (MaterialSwitch(I,J,K)==2 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
+PRESSURE_1=LITHO_P(I,J,K)   ! lithostatic pressure of the cell, pressure.f90 (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -116,7 +116,7 @@ IF (MaterialSwitch(I,J,K)==11 .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
 !Determine eruptive residual temperature
 !First determine nearest pressure
 
-PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
+PRESSURE_1=LITHO_P(I,J,K)   ! lithostatic pressure of the cell, pressure.f90 (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)
@@ -169,7 +169,7 @@ END IF
 !Same treatment as the sill cells, with the residual temperature from the cell's own melting line.
 IF ((MaterialSwitch(I,J,K)==1 .or. (MaterialSwitch(I,J,K)>=3 .and. MaterialSwitch(I,J,K)<=6)) .and. TOTAL_MELT_LC>MIN_ERUPT_VOLUME) THEN
  IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
-PRESSURE_1=DY*REAL(JSRF(I,K)-J)*9.81*2700.0   ! below the local ground (2026-12-18)
+PRESSURE_1=LITHO_P(I,J,K)   ! lithostatic pressure of the cell, pressure.f90 (2026-12-18)
 PRESSURE_2=PRESSURE_1/(1000.0*1e5) !Converts to kbar
 PRESSURE_3=int(PRESSURE_2)
 II=INT(CRITICAL_MELT/.05)

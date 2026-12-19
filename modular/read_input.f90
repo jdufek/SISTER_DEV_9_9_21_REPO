@@ -182,6 +182,10 @@ USE_TOPO=(LEN_TRIM(TOPO_FILE)>0 .AND. TRIM(TOPO_FILE)/='none' .AND. TRIM(TOPO_FI
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) LAYER_REFERENCE
 IF (opt_ios/=0) LAYER_REFERENCE=0
+! (2026-12-18) PRESSURE_MODE: 1 density-integrated lithostatic pressure (default), 0 the earlier 2700*g*depth
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) PRESSURE_MODE
+IF (opt_ios/=0) PRESSURE_MODE=1
 ! (2026-12-18) air rows, ground surface height ZSURF and top rock row JSURF (whole cells)
 NAIR=MAX(0,NINT(AIR_THICKNESS/(HEIGHT/REAL(BASE_Y))))
 JSURF=BASE_Y-NAIR
