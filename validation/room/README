@@ -52,3 +52,6 @@ Mantle as its own material; sills entirely in the crust (2026-12-18, commit afte
   every column of the down, up, mix and cone runs; side room alone no longer moves the Moho.
 - Focused 80^3 runs: same melt totals and eruptions as stage A (only geotherm/density files near the Moho
   differ). Distributed runs: final melt -7 % to +30 % (different sill sequence).
+
+fig_room2.py s / fig_room_step6.png (2026-12-19): the same sections from the step-6 build runs (sr_down, sr_up40,
+sr_mix, sr_side, sr_coneup), final record, with the mantle (7). White above the air: outside the shorter grids.

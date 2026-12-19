@@ -29,3 +29,11 @@ Results: removed = floor + roof + side cells in every run; ground change of ever
 roof; air exactly above the ground; deposit + carried + lost = erupted melt volume. Weights 1 0 0 without air
 reproduce the previous build (hard-coded floor up) byte for byte except ERUPTION_PARAMETERS (temperature fix).
 Regression: the 10 earlier cases and 7 sill-room runs unchanged except n_er (default now roof down).
+
+fig_erupt.py / fig_erupt.png (2026-12-19): final material and temperature in the x-y section through the center
+and plan view of the ground change, zoomed on the eruption zone, for e_floor, e_roof, e_side, e_mix, e_eff.
+Roof down: air notches at the ground and the layers above the erupted cells sag; floor up and sides: ground flat;
+effusive: lava up to 2 rows on the ground, hot where fresh. The ring of subsiding columns (center columns 0)
+is which columns erupt: identical per-column totals in the old floor-up run (ERUPTION_SHIFT_MAP of room/c_n_er).
+Tephra: 0.18 km3 per eruption, 6 km3 in all, over 45 x 45 km is 9 cm per eruption, 3 m in all, against cells of
+225-562 m, so explosive eruptions keep removing it.
