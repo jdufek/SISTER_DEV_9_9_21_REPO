@@ -30,11 +30,11 @@ write(1110022) newA
  DO I=1,BASE_X
  DO J=1,BASE_Y
   DO K=1,BASE_Z
-  IF (MaterialSwitch(I,J,K)/=2) Then     ! JOE
+  IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) Then     ! JOE
    MeltFracCrust(I,J,K)=MeltFracCrockN2(I,J,K)
    MeltFracMafic(I,J,K)=0.0
    TOTAL_MELT(I,J,K)=MeltFracCrockN2(I,J,K)
- ELSE IF (MaterialSwitch(I,J,K)==2) THEN
+ ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
   MeltFracCrust(I,J,K)=0.0
   MeltFracMafic(I,J,K)=MeltFracDikeN2(I,J,K)
   TOTAL_MELT(I,J,K)=MeltFracDikeN2(I,J,K)
@@ -336,7 +336,7 @@ END IF
 
 
 !2 Is mantle derived intrusions
-IF (MaterialSwitch(I,J,K)==2) Then
+IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
 !composition SiO2, Al2O3, CaO, Na2O, K2O 
 x=MeltFracMafic(I,J,K)
 
@@ -384,7 +384,7 @@ END IF
 
 
   !Set solid fraction based on differences from melt_fraction and ex_water
-IF (MaterialSwitch(I,J,K)==2) Then
+IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
    x=MeltFracMafic(I,J,K)
 ELSE
    x=MeltFracCrust(I,J,K)
@@ -424,7 +424,7 @@ DO I=1,BASE_X
 DENSITYOLD(I,J,K)=DENSITY(I,J,K)
 
 !Calculate equivalent pressure changes
-IF (MaterialSwitch(I,J,K)==2) Then
+IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
 x=MeltFracMafic(I,J,K)
 ELSE
 x=MeltFracCrust(I,J,K)

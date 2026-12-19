@@ -22,7 +22,6 @@ DO aK=1,BASE_Z
   DO aI=1,BASE_X
    IF (aJ<=JSRF(aI,aK)) CYCLE   ! (2026-12-18) air above the ground of each column (topography)
    MaterialSwitch(aI,aJ,aK)=AIR_MAT
-   MaterialSwitch_B(aI,aJ,aK)=AIR_MAT
    oldA(aI,aJ,aK)=AIR_TEMP
    Temp(aI,aJ,aK)=AIR_TEMP
    newA(aI,aJ,aK)=AIR_TEMP

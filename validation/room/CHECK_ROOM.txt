@@ -1,42 +1,49 @@
-r_down:  weights up down side        0.0000  1.0000  0.0000 | cells up down side                   0        9618           0 | up cells made down (top)             0 | side rows made up/down               0
+br_down:  weights up down side        0.0000  1.0000  0.0000 | cells up down side                   0        9618           0 | up cells made down (top)             0 | side rows made up/down               0 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 0 rows (0.00 km), min rise 0
   3. rock cells 392000 -> 392000: change 0, up cells 0
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 27; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 21 (of which with no mantle at the bottom 21); Moho lowered by up to 45 rows; raised in 0 columns
-r_up10:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                3937        5681           0 | up cells made down (top)          5681 | side rows made up/down               0
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 21 (of which with no mantle at the bottom 21); Moho lowered by up to 45 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 62553
+br_up10:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                3950        5668           0 | up cells made down (top)          5668 | side rows made up/down               0 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 10 rows (2.25 km), min rise 0
-  3. rock cells 392000 -> 395937: change 3937, up cells 3937
+  3. rock cells 392000 -> 395950: change 3950, up cells 3950
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 25; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 7 (of which with no mantle at the bottom 7); Moho lowered by up to 45 rows; raised in 0 columns
-r_up40:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                9213         405           0 | up cells made down (top)           405 | side rows made up/down               0
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 7 (of which with no mantle at the bottom 7); Moho lowered by up to 45 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 66388
+br_up40:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                9240         378           0 | up cells made down (top)           378 | side rows made up/down               0 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 40 rows (9.00 km), min rise 0
-  3. rock cells 392000 -> 401213: change 9213, up cells 9213
+  3. rock cells 392000 -> 401240: change 9240, up cells 9240
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 32 rows; raised in 0 columns
-r_mix:  weights up down side        0.5000  0.5000  0.0000 | cells up down side                4695        4923           0 | up cells made down (top)             0 | side rows made up/down               0
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 29 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 71622
+br_mix:  weights up down side        0.5000  0.5000  0.0000 | cells up down side                4694        4924           0 | up cells made down (top)             0 | side rows made up/down               0 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
-  2. columns where ground rise != up cells: 0; max rise 31 rows (6.98 km), min rise 0
-  3. rock cells 392000 -> 396695: change 4695, up cells 4695
+  2. columns where ground rise != up cells: 0; max rise 33 rows (7.42 km), min rise 0
+  3. rock cells 392000 -> 396694: change 4694, up cells 4694
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 15; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 32 rows; raised in 0 columns
-r_side:  weights up down side        0.0000  0.0000  1.0000 | cells up down side                   0           0        9618 | up cells made down (top)             0 | side rows made up/down               0
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 33 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 67076
+br_side:  weights up down side        0.0000  0.0000  1.0000 | cells up down side                   0           0        9618 | up cells made down (top)             0 | side rows made up/down               0 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 0 rows (0.00 km), min rise 0
   3. rock cells 392000 -> 392000: change 0, up cells 0
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 2; columns without it whose Moho row != max(0, start - down) 58; columns whose mantle cell count != start - down 60 (of which with no mantle at the bottom 0); Moho lowered by up to 2 rows; raised in 0 columns
-r_all:  weights up down side        0.3333  0.3333  0.3333 | cells up down side                3206        3245        3167 | up cells made down (top)             0 | side rows made up/down               5
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 0 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 72000
+br_all:  weights up down side        0.3333  0.3333  0.3333 | cells up down side                3212        3288        3118 | up cells made down (top)             0 | side rows made up/down              11 | sill columns skipped                 0
   1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 21 rows (4.73 km), min rise 0
-  3. rock cells 392000 -> 395206: change 3206, up cells 3206
+  3. rock cells 392000 -> 395212: change 3212, up cells 3212
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 70; columns without it whose Moho row != max(0, start - down) 33; columns whose mantle cell count != start - down 102 (of which with no mantle at the bottom 0); Moho lowered by up to 21 rows; raised in 0 columns
-r_coneup:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                9322         242           0 | up cells made down (top)           242 | side rows made up/down               0
-  1. 398 sills placed; columns whose room differs from the footprint count: 0 (room cells 9564, footprint 9564)
+  5. Moho: columns with mantle left above a sill 9; columns without it whose Moho row != max(0, start - down) 17; columns whose mantle cell count != start - down 26 (of which with no mantle at the bottom 0); Moho lowered by up to 22 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 13; mantle cells 68679
+br_coneup:  weights up down side        1.0000  0.0000  0.0000 | cells up down side                9404         214           0 | up cells made down (top)           214 | side rows made up/down               0 | sill columns skipped                 0
+  1. 400 sills placed; columns whose room differs from the footprint count: 0 (room cells 9618, footprint 9618)
   2. columns where ground rise != up cells: 0; max rise 48 rows (10.80 km), min rise 0
-  3. rock cells 398572 -> 407894: change 9322, up cells 9322
+  3. rock cells 398572 -> 407976: change 9404, up cells 9404
   4. air cells below rock 0; air T 0.0000 to 0.0000 C (material record 1, TEMP record 2)
-  5. Moho: columns with mantle left above a sill 1; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 24 rows; raised in 0 columns
+  5. Moho: columns with mantle left above a sill 0; columns without it whose Moho row != max(0, start - down) 0; columns whose mantle cell count != start - down 0 (of which with no mantle at the bottom 0); Moho lowered by up to 24 rows; raised in 0 columns
+  6. sill cells at or below the Moho 0; mantle cells above it 0; mantle cells 78358

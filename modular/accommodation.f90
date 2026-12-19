@@ -23,9 +23,9 @@
 ! The sill cells are contiguous: from bottom to top the down rows, the up
 ! rows, then the side rows (the side rows are the drawn sill rows, the
 ! up/down rows are added below them).
-! The Moho moves with the material: sill cells are crust (MANTLE=0), so room
-! made down pushes the mantle marker and the Moho row down, room made up
-! leaves them in place (update_surface finds JMOHO again from MANTLE).
+! The Moho moves with the material: the mantle is its own material
+! (MANTLE_MAT), so room made down pushes the mantle and the Moho row down,
+! room made up leaves them in place (update_surface finds JMOHO again).
 !
 ! init_accommodation: checks and normalizes the weights, allocates the maps.
 ! write_accommodation (end of run): SILL_ROOM_MAP (I K up down side, cells,
@@ -81,6 +81,7 @@ WRITE(987666,'(A,3F8.4)') 'weights up down side      ',ROOM_UP,ROOM_DOWN,ROOM_SI
 WRITE(987666,'(A,3I12)')  'cells up down side        ',w_up,w_dn,w_sd
 WRITE(987666,'(A,I12)')   'up cells made down (top)  ',ROOM_UP_LOST
 WRITE(987666,'(A,I12)')   'side rows made up/down    ',ROOM_SIDE_LOST
+WRITE(987666,'(A,I12)')   'sill columns skipped      ',ROOM_COL_SKIP
 CLOSE(987666)
 ! final ground and Moho row of every column (the Moho moves with the material)
 OPEN(987667,FILE='MOHO_MAP')
@@ -91,7 +92,7 @@ DO wK=1,BASE_Z
   w_n=0
   w_top=0
   DO wJ=1,BASE_Y
-   IF (MANTLE(wI,wJ,wK)==1) THEN
+   IF (MaterialSwitch(wI,wJ,wK)==MANTLE_MAT) THEN
     w_n=w_n+1
     w_top=wJ
    END IF

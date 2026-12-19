@@ -147,7 +147,7 @@ INTEGER,ALLOCATABLE,DIMENSION(:):: test
 
 CHARACTER(10):: date,time2,zone
 
-INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::MaterialSwitch_B,MaterialSwitch
+INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::MaterialSwitch
 !1=country rock, 2=dike
 INTEGER::I,J,K,L,BASE_Y,BASE_X,BASE_Z,IterationCount,ZZ,M,TIMESTEPS,Widther,kstep
 DOUBLE PRECISION,DIMENSION(25)::fslopedike,fslopecrock,DikeInterv,CrockInterv,DikeMF   !10 -> 25: table curve (2026-12-15)
@@ -223,6 +223,9 @@ INTEGER::BOTTOM_BC=0,SIDE_BC=0,RADIOGENIC=0,GEOTHERM=0
 ! sweeps. ZSURF is the height of the ground surface above the bottom (m) and JSURF the top rock row; every depth
 ! in the model is measured from ZSURF. With no air, ZSURF=HEIGHT and JSURF=BASE_Y (the original top row).
 INTEGER,PARAMETER::AIR_MAT=20
+! (2026-12-18) material code of the mantle (peridotite). Same properties as material 2 (sill basalt) except its
+! melting curve (refractory: FreezeDike 1300, MeltDike 1500 C); sills stay 2, so the Moho is the top of material 7.
+INTEGER,PARAMETER::MANTLE_MAT=7
 INTEGER::NAIR=0,JSURF
 DOUBLE PRECISION::AIR_THICKNESS=0.0,AIR_TEMP=0.0,ZSURF
 DOUBLE PRECISION::BOTTOM_FLUX=0.0
@@ -248,11 +251,9 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::LITHO_P
 DOUBLE PRECISION::ROOM_UP=0.0,ROOM_DOWN=1.0,ROOM_SIDE=0.0,ROOM_SIDE_ACC=0.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ROOM_ACC
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
-INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0
+INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0,ROOM_COL_SKIP=0   ! ROOM_COL_SKIP: sill columns whose crust is thinner than a sill
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
-! (2026-12-18) MANTLE(I,J,K)=1 for mantle cells, 0 for crust, sills and air: a composition marker that moves with
-! the material (shift_column, shift_row). JMOHO(I,K) is the top of the mantle at the bottom of each column,
-! found again from MANTLE after every move (update_surface); 0 if the column has no mantle left.
-INTEGER(KIND=1),ALLOCATABLE,DIMENSION(:,:,:)::MANTLE
+! (2026-12-18) JMOHO(I,K) is the top of the mantle (material MANTLE_MAT) joined to the bottom of each column, found
+! again after every move (update_surface); 0 if the column has no mantle left. The Moho moves with the material.
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ZSRF
 END MODULE run

@@ -129,7 +129,16 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
   END IF
 
 
-  IF (MaterialSwitch(I,J,K)==2) Then
+  IF (MaterialSwitch(I,J,K)==MANTLE_MAT) Then   ! (2026-12-18) mantle: refractory limits of the sweeps
+      IF (newA(I,J,K)<1300.0) Then
+         MeltFracDikeN1(I,J,K)=0.0
+      ElSE IF (newA(I,J,K)<1500.0) Then
+         MeltFracDikeN1(I,J,K)=(newA(I,J,K)-1300.0)/200.0
+      ELSE
+         MeltFracDikeN1(I,J,K)=1.0
+      END IF
+  END IF
+  IF (MaterialSwitch(I,J,K)==2) Then   ! sill basalt (the mantle used this curve too, before 2026-12-18)
       IF (newA(I,J,K)<FreezeDike) Then
          MeltFracDikeN1(I,J,K)=0.0
       ElSE IF (newA(I,J,K)>FreezeDike .and. newA(I,J,K)<MeltDike) Then

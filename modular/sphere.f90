@@ -63,7 +63,6 @@ DO K=1,BASE_Z
    IF (sp_dist2<=sp_r2) THEN
     sp_ncell=sp_ncell+1
     MaterialSwitch(I,J,K)=2
-    MaterialSwitch_B(I,J,K)=2
     oldA(I,J,K)=DikeTemp
     newA(I,J,K)=DikeTemp
     Temp(I,J,K)=DikeTemp
@@ -107,8 +106,8 @@ DO sp_k=1,BASE_Z
  DO sp_j=1,BASE_Y
   DO sp_i=1,BASE_X
    IF (MaterialSwitch(sp_i,sp_j,sp_k)==2) THEN
-    IF (MANTLE(sp_i,sp_j,sp_k)==0) sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
-   ELSE
+    sp_vmagma=sp_vmagma+MeltFracDikeN1(sp_i,sp_j,sp_k)*sp_dv
+   ELSE IF (MaterialSwitch(sp_i,sp_j,sp_k)/=MANTLE_MAT) THEN
     sp_vhost=sp_vhost+MeltFracCrockN1(sp_i,sp_j,sp_k)*sp_dv
    END IF
   END DO
@@ -137,7 +136,7 @@ USE run
 IMPLICIT NONE
 INTEGER,INTENT(IN)::sp_step,sp_axis,sp_n,sp_i,sp_j,sp_k
 DOUBLE PRECISION::sp_f
-IF (MaterialSwitch(sp_i,sp_j,sp_k)==2) THEN
+IF (MaterialSwitch(sp_i,sp_j,sp_k)==2 .OR. MaterialSwitch(sp_i,sp_j,sp_k)==MANTLE_MAT) THEN
  sp_f=MeltFracDikeN1(sp_i,sp_j,sp_k)
 ELSE
  sp_f=MeltFracCrockN1(sp_i,sp_j,sp_k)

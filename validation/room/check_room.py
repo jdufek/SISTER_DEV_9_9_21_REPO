@@ -12,7 +12,9 @@ Checks:
  5. the Moho moves with the material (MOHO_MAP, if present): final Moho row = max(0, starting row - down cells)
     in every column without mantle left above a sill (a sill cut into a column's mantle); the mantle cells of a
     column = starting Moho row - down cells (cells leave only at the bottom; side room moves rows sideways, so
-    there it need not hold).
+    there it need not hold);
+ 6. with the mantle as its own material (7): sill cells (material 2) at or below their column's Moho row, and
+    mantle cells above it, in the final material field (0 expected unless side room pushed rows sideways).
 """
 import sys
 import numpy as np
@@ -89,6 +91,9 @@ for d in sys.argv[1:]:
                    f'start - down {int((nm != jm0 - dn)[c].sum())} (of which with no mantle at the bottom '
                    f'{int(((nm != jm0 - dn) & (jm1 == 0))[c].sum())}); Moho lowered by up to {int((jm0 - jm1).max())} '
                    f'rows; raised in {int((jm1 > jm0)[c].sum())} columns')
+        jmc = jm1[1:, 1:].T[:, None, :]           # (nz, 1, nx)
+        out.append(f'6. sill cells at or below the Moho {int(((mat == 2) & (jj <= jmc)).sum())}; mantle cells above it '
+                   f'{int(((mat == 7) & (jj > jmc)).sum())}; mantle cells {int((mat == 7).sum())}')
     except OSError:
         pass
     print('\n  '.join(out))

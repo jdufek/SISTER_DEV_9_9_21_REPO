@@ -50,9 +50,9 @@ TotalMMelt=0.0
 DO I=2,BASE_X-1
  DO J=2,BASE_Y-1
   DO K=2,BASE_Z-1
-IF (MaterialSwitch(I,J,K)/=2) Then
+IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) Then
 TotalSMelt=TotalSmelt+MeltFracCrockN1(I,J,K)
-ELSE IF (MaterialSwitch(I,J,K)==2) Then
+ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
 TotalMMelt=TotalMMelt+ MeltFracDikeN1(I,J,K)
 END IF
  END DO

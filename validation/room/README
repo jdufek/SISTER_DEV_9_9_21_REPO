@@ -33,3 +33,22 @@ Moho moves with the material (2026-12-18, commit after a7943e7)
   fixed Moho row was treated as refractory mantle (MeltDike 1500/FreezeDike 1300, MeltFracDikeN2 zeroed), so it
   froze; now it stays basalt, and the sill depth range follows the deepening Moho (lowest sill bottom row 44 -> 8).
   In these tests the mantle is pushed out of the bottom under the sill zone (37 columns in r_down).
+
+Mantle as its own material; sills entirely in the crust (2026-12-18, commit after 1bf94cf)
+- The mantle is material 7 (MANTLE_MAT), no longer 2, the sill code; the MANTLE marker and the unused
+  MaterialSwitch_B array are gone. Material 7 has the properties of 2 except its refractory melting curve.
+  Stage A (code only): byte-identical to the marker build in all 17 cases (10 step 3/4 cases, 7 room runs) once that
+  build's marker is set one row lower to match its layering (below), except COMPOSITION and PRESSURE_INFO (the
+  mantle shows as 7) and the order of the lines in TotalM (solver iteration counts written by parallel threads).
+- Stage B: the mantle is set last in init_properties (material and the 1-D starting-geotherm layering), so it
+  fills rows 1..Moho row; each crustal loop started at the row where the one below ended and overwrote the top
+  mantle row (the old Moho test still called that amphibolite row mantle). The mantle starts on its refractory
+  curve (it started on the basalt curve). Sills lie entirely above the Moho: the depth draw keeps the sill bottom
+  above the start column's Moho, and each footprint column lifts its part of the sill above its own Moho; no sill
+  is rejected for lying below the Moho any more (columns whose crust is thinner than a sill would take none;
+  counted, 0 here).
+- check 6 (CHECK_ROOM.txt, runs br_*): no sill cell at or below its column's Moho in any run; no mantle above it
+  except 13 cells in 1/1/1 (side room pushes whole x-rows past columns with a higher Moho). Check 5 now holds in
+  every column of the down, up, mix and cone runs; side room alone no longer moves the Moho.
+- Focused 80^3 runs: same melt totals and eruptions as stage A (only geotherm/density files near the Moho
+  differ). Distributed runs: final melt -7 % to +30 % (different sill sequence).

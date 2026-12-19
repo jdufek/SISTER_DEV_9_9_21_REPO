@@ -58,11 +58,6 @@ cp_melt_crock2=1100 !1000
 cp_solid_crock2=cp_metased
 
 
-DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
-rho(J)=rho_mantle   !upper mantle
-k0(J)=k_mantle
-cp0(J)=cp_dike
-END DO
 
 DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
 rho(J)=rho_amphibolite !lower crust, amphibolite.
@@ -80,6 +75,14 @@ DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),BASE_Y
 rho(J)=rho_sed     !unconsolidated sediments (Fuis et al., 1984)
 k0(J)=k_sed
 cp0(J)=cp_sed
+END DO
+
+!(2026-12-18) the mantle is set last, so that it fills rows 1..Moho row (BASE_CRUST below the ground): each
+!crustal loop starts at the row where the one below ends, and the first one overwrote the top mantle row
+DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
+rho(J)=rho_mantle   !upper mantle
+k0(J)=k_mantle
+cp0(J)=cp_dike
 END DO
 
 ! calculate the initial mantle heat flux using the initial surface heat flux to
@@ -188,25 +191,15 @@ DO I=1,BASE_X
  DO J=1,BASE_Y
   DO K=1,BASE_Z
   MaterialSwitch(I,J,K)=1        ! This is for amphibolite layer
-  MaterialSwitch_B(I,J,K)=1
  END DO
 END DO
 END DO
 
-DO I=1,BASE_X
- DO K=1,BASE_Z
- DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
-  MaterialSwitch(I,J,K)=2     ! mantle peridotite
-  MaterialSwitch_B(I,J,K)=2
- END DO
-END DO
-END DO
 
 DO I=1,BASE_X
  DO K=1,BASE_Z
  DO J=int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)),int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y))
-   MaterialSwitch(I,J,K)=1     ! 
-   MaterialSwitch_B(I,J,K)=1   ! 
+   MaterialSwitch(I,J,K)=1   !      ! 
  END DO
 END DO
 END DO
@@ -215,7 +208,6 @@ DO I=1,BASE_X
  DO K=1,BASE_Z
  DO J=int((ZSURF-BASEMENT_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=3
-  MaterialSwitch_B(I,J,K)=3  ! 
  END DO
 END DO
 END DO
@@ -224,7 +216,6 @@ DO I=1,BASE_X
 DO K=1,BASE_Z
  DO J=int((ZSURF-SUBVOLCANIC_PLUTONS)/(HEIGHT/BASE_Y)),int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=4
-  MaterialSwitch_B(I,J,K)=4  ! 
  END DO
 END DO
 END DO
@@ -233,7 +224,6 @@ DO I=1,BASE_X
  DO K=1,BASE_Z
  DO J=int((ZSURF-META_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=5
-  MaterialSwitch_B(I,J,K)=5  ! 
  END DO
 END DO
 END DO
@@ -243,7 +233,16 @@ DO I=1,BASE_X
 DO K=1,BASE_Z
  DO J=int((ZSURF-NEO_VOLCANICS)/(HEIGHT/BASE_Y)),int((ZSURF)/(HEIGHT/BASE_Y))
   MaterialSwitch(I,J,K)=6
-  MaterialSwitch_B(I,J,K)=6  ! 
+ END DO
+END DO
+END DO
+
+!(2026-12-18) the mantle is set last, so that it fills rows 1..Moho row (BASE_CRUST below the ground): each
+!crustal loop starts at the row where the one below ends, so the first one overwrote the top mantle row
+DO I=1,BASE_X
+ DO K=1,BASE_Z
+ DO J=1,int((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
+  MaterialSwitch(I,J,K)=MANTLE_MAT     ! mantle peridotite (was 2, the sill code; 2026-12-18)
  END DO
 END DO
 END DO
@@ -257,7 +256,6 @@ DO I=1,BASE_X
   IF (JLOFF(I,K)>0) THEN
    DO J=1,BASE_Y-JLOFF(I,K)
     MaterialSwitch(I,J,K)=MaterialSwitch(I,J+JLOFF(I,K),K)
-    MaterialSwitch_B(I,J,K)=MaterialSwitch_B(I,J+JLOFF(I,K),K)
    END DO
   END IF
  END DO
@@ -312,7 +310,7 @@ x=0.0
 density(I,J,K)=1000.0*(-3.107E0*(x**5) + 1.093E1*(x**4) - 1.288E1*(x**3) +5.658E0*(x**2) - 9.759E-1*(x) + 3.174E0)
 END IF
 
-IF (MaterialSwitch(I,J,K)==2) Then
+IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
 x=0.0
 density(I,J,K)= 1000.*( 2.187E0*(x**4) - 4.564E0*(x**3) + 2.898E0*(x**2) - 9.230E-1*(x) +3.229E0)
 END IF
@@ -321,7 +319,7 @@ DENSITYOLD(I,J,K)=density(I,J,K)
 
 
 
-  IF (MaterialSwitch(I,J,K)/=2) THEN   !CHECKPOINT NEEDS MODIFIED
+  IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   !CHECKPOINT NEEDS MODIFIED
 !   k(I,J)=kCrock
 !   cp(I,J)=cpCrock
  
@@ -335,7 +333,7 @@ DENSITYOLD(I,J,K)=density(I,J,K)
    cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock2
   
  !density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock2+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock2
-  ELSE IF (MaterialSwitch(I,J,K)==2 ) THEN
+  ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT ) THEN
 !   k(I,J)=kdike
 !   cp(I,J)=cpdike
  kcond(I,J,K)=MeltFracCrockN1(I,J,K)*k_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*k_solid_basalt

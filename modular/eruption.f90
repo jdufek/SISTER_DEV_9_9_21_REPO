@@ -504,12 +504,10 @@ EF_J=MIN(J,JSRF(II,KK)-1)   ! (2026-12-18) just below the ground of this column 
 DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
    MaterialSwitch(II,EF_J-SILL_WIDTH+JJ,KK)=11
-   MaterialSwitch_B(II,EF_J-SILL_WIDTH+JJ,KK)=11
    oldA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
   newA(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
    Temp(II,EF_J-SILL_WIDTH+JJ,KK)=Temp_Erupt_Avg !DikeTemp
    MeltFracCrockN1(II,EF_J-SILL_WIDTH+JJ,KK)=Erupt_Avg_MF
-   MANTLE(II,EF_J-SILL_WIDTH+JJ,KK)=0   ! deposit is crust (2026-12-18)
 S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
 !END IF
 

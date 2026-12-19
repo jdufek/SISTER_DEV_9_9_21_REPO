@@ -17,7 +17,6 @@ IMPLICIT NONE
 INTEGER,INTENT(IN)::sI,sK
 INTEGER,INTENT(IN)::SRC(BASE_Y)
 MaterialSwitch(sI,:,sK)=MaterialSwitch(sI,SRC,sK)
-MaterialSwitch_B(sI,:,sK)=MaterialSwitch_B(sI,SRC,sK)
 oldA(sI,:,sK)=oldA(sI,SRC,sK)
 newA(sI,:,sK)=newA(sI,SRC,sK)
 Temp(sI,:,sK)=Temp(sI,SRC,sK)
@@ -28,7 +27,6 @@ MeltFracDikeN3(sI,:,sK)=MeltFracDikeN3(sI,SRC,sK)
 MeltFracCrockN1(sI,:,sK)=MeltFracCrockN1(sI,SRC,sK)
 MeltFracCrockN2(sI,:,sK)=MeltFracCrockN2(sI,SRC,sK)
 MeltFracCrockN3(sI,:,sK)=MeltFracCrockN3(sI,SRC,sK)
-MANTLE(sI,:,sK)=MANTLE(sI,SRC,sK)   ! mantle marker (2026-12-18)
 END SUBROUTINE shift_column
 
 
@@ -43,7 +41,6 @@ IMPLICIT NONE
 INTEGER,INTENT(IN)::sJ,sK
 INTEGER,INTENT(IN)::SRC(BASE_X)
 MaterialSwitch(:,sJ,sK)=MaterialSwitch(SRC,sJ,sK)
-MaterialSwitch_B(:,sJ,sK)=MaterialSwitch_B(SRC,sJ,sK)
 oldA(:,sJ,sK)=oldA(SRC,sJ,sK)
 newA(:,sJ,sK)=newA(SRC,sJ,sK)
 Temp(:,sJ,sK)=Temp(SRC,sJ,sK)
@@ -54,5 +51,4 @@ MeltFracDikeN3(:,sJ,sK)=MeltFracDikeN3(SRC,sJ,sK)
 MeltFracCrockN1(:,sJ,sK)=MeltFracCrockN1(SRC,sJ,sK)
 MeltFracCrockN2(:,sJ,sK)=MeltFracCrockN2(SRC,sJ,sK)
 MeltFracCrockN3(:,sJ,sK)=MeltFracCrockN3(SRC,sJ,sK)
-MANTLE(:,sJ,sK)=MANTLE(SRC,sJ,sK)
 END SUBROUTINE shift_row

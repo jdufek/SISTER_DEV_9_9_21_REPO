@@ -10,7 +10,7 @@ INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_colum
 INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
 INTEGER::DK_I0,DK_K0,DK_J0,DK_JTOP,DK_JCOL   ! (2026-12-18) dike start column and row, sill top row, sill row of a column
 INTEGER::RM_I1,RM_I2,RM_K1,RM_K2,RM_NS,RM_NW,RM_NE,RM_M,RM_NUP,RM_NDN,RM_PLANE,RM_SB   ! (2026-12-18) sill room
-INTEGER::RM_SRCX(BASE_X)
+INTEGER::RM_SRCX(BASE_X),RM_JLO
 LOGICAL::RM_OK
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 !----------------Start of random diking routine---------------------------!
@@ -38,7 +38,6 @@ DO I=int((START_WIDTH)/(WIDTH/BASE_X)),int((START_WIDTH+INTRUSION_WIDTH)/(WIDTH/
    Temp(I,J,K)=INTRUSION_TEMPERATURE
    newA(I,J,K)=INTRUSION_TEMPERATURE
 MaterialSwitch(I,J,K)=11
-   MaterialSwitch_B(I,J,K)=11
 !Initial Estimate of melt fraction
    MeltFracCrockN1(I,J,K)=(INTRUSION_TEMPERATURE-FreezeCrock11)/(MeltCrock11-FreezeCrock11)
 IF (MeltFracCrockN1(I,J,K)>1.0) MeltFracCrockN1(I,J,K)=1.0
@@ -179,8 +178,8 @@ random_input=rand2
 !The top of the sill top row is (randomL-1)*deltaY below the surface; it is kept at INJECT_HEIGHT or deeper.
 CALL dike_start_column
 SILL_ROW_TOP=CEILING(INJECT_HEIGHT/deltaY-1.0d-6)+1                ! smallest randomL (shallowest sill top)
-SILL_ROW_N=JSRF(DK_I0,DK_K0)-(SILL_ROW_TOP-1)-MAX(JMOHO(DK_I0,DK_K0),SILL_WIDTH-1)   ! number of allowed sill-top rows (dike start
-!column); a sill keeps its rows inside the grid where the mantle has been pushed out of the bottom (2026-12-18)
+SILL_ROW_N=JSRF(DK_I0,DK_K0)-(SILL_ROW_TOP-1)-(JMOHO(DK_I0,DK_K0)+SILL_WIDTH-1)   ! number of allowed sill-top rows (dike
+!start column): the whole sill lies above the Moho (2026-12-18)
 IF (SILL_ROW_N<1) THEN
  WRITE(*,*) 'intrude_dikes_sills: no crust rows between INJECT_HEIGHT and the Moho',INJECT_HEIGHT,BASE_CRUST
  STOP 1
@@ -324,7 +323,7 @@ END DO  !J
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
 
-IF (J>JMOHO(MAX(1,MIN(BASE_X,I)),MAX(1,MIN(BASE_Z,K))) .AND. J>=SILL_WIDTH) THEN   ! above the Moho of the sill column, rows in the grid (2026-12-18)
+IF (J>=SILL_WIDTH) THEN   ! (2026-12-18) every sill is placed: each footprint column keeps it above its own Moho (below)
 
 !Sill lengths (changed 2026-12-14): each horizontal length is drawn uniformly between DIKE_WIDTH and
 !SILL_LENGTH and rounded to whole cells (at least 1). The old rule, half-width int(ran2*SILL_P1) redrawn
@@ -376,11 +375,17 @@ RM_K2=MIN(BASE_Z,KSL1+SILL_NZ-1)
 !The rock in rows J-RM_NS+1..J is pushed along x out of the footprint, RM_NW cells west and RM_NE east,
 !leaving through the x boundaries. Only if those rows are below the ground across each whole x-row.
 RM_NS=0
+RM_JLO=0   ! lowest sill top row that keeps the sill above the Moho in every footprint column
+DO KK=RM_K1,RM_K2
+ DO II=RM_I1,RM_I2
+  RM_JLO=MAX(RM_JLO,JMOHO(II,KK)+SILL_WIDTH)
+ END DO
+END DO
 IF (ROOM_SIDE>0.0 .AND. RM_I1<=RM_I2 .AND. RM_K1<=RM_K2) THEN
  ROOM_SIDE_ACC=ROOM_SIDE_ACC+ROOM_SIDE*REAL(SILL_WIDTH)
  RM_NS=MIN(SILL_WIDTH,INT(ROOM_SIDE_ACC+1.0D-9))
  ROOM_SIDE_ACC=ROOM_SIDE_ACC-REAL(RM_NS)
- RM_OK=(J-RM_NS+1>=1)
+ RM_OK=(J-RM_NS+1>=1 .AND. J>=RM_JLO)   ! side rows: one band, above the Moho of the whole footprint
  DO KK=RM_K1,RM_K2
   IF (J>MINVAL(JSRF(:,KK))) RM_OK=.FALSE.
  END DO
@@ -412,6 +417,13 @@ DO KK=RM_K1,RM_K2
 DO II=RM_I1,RM_I2
 !(2026-12-18) the sill top in this column is kept at or below its ground (topography; flat: DK_JCOL=J)
 DK_JCOL=MIN(J,JSRF(II,KK))
+!(2026-12-18) the sill stays entirely in the crust: where this column's Moho is higher than the sill bottom,
+!the sill is lifted to sit just above it; a column whose crust is thinner than the sill takes none
+IF (DK_JCOL-SILL_WIDTH+1<=JMOHO(II,KK)) DK_JCOL=JMOHO(II,KK)+SILL_WIDTH
+IF (DK_JCOL>JSRF(II,KK)) THEN
+ ROOM_COL_SKIP=ROOM_COL_SKIP+1
+ CYCLE
+END IF
 !Up / down shares of the remaining RM_M rows in this column (remainder carried in ROOM_ACC). Up rows that
 !would lift the ground past the top of the grid are made down instead.
 RM_M=SILL_WIDTH-RM_NS
@@ -455,14 +467,12 @@ ROOM_SIDE_MAP(II,KK)=ROOM_SIDE_MAP(II,KK)+RM_NS
    DO JJ=1,SILL_WIDTH
 ! IF (J>JJ) THEN
    MaterialSwitch(II,RM_SB-1+JJ,KK)=2
-   MaterialSwitch_B(II,RM_SB-1+JJ,KK)=2
    oldA(II,RM_SB-1+JJ,KK)=DikeTemp
    newA(II,RM_SB-1+JJ,KK)=DikeTemp
    Temp(II,RM_SB-1+JJ,KK)=DikeTemp
    MeltFracDikeN1(II,RM_SB-1+JJ,KK)=1.0
    MeltFracDikeN2(II,RM_SB-1+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
    MeltFracDikeN3(II,RM_SB-1+JJ,KK)=1.0
-   MANTLE(II,RM_SB-1+JJ,KK)=0   ! sill cells are crust (2026-12-18)
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
@@ -473,12 +483,10 @@ END IF
 
 IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    MaterialSwitch(II,RM_SB-1+JJ,KK)=11
-   MaterialSwitch_B(II,RM_SB-1+JJ,KK)=11
    oldA(II,RM_SB-1+JJ,KK)=MeltCrock11
    newA(II,RM_SB-1+JJ,KK)=MeltCrock11
    Temp(II,RM_SB-1+JJ,KK)=MeltCrock11
    MeltFracCrockN1(II,RM_SB-1+JJ,KK)=1.0
-   MANTLE(II,RM_SB-1+JJ,KK)=0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*MeltCrock11+LatentCrock)

@@ -41,7 +41,7 @@ END IF
 
 DO I=1,BASE_X
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
-IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
+IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
  MeltDike=MeltDikeC
  FreezeDike=FreezeDikeC
 ELSE
@@ -205,7 +205,7 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
 
 
 
- IF (MaterialSwitch(I,J,K)==2) Then
+ IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
    IF (newA(I,J,K)<=FreezeDike) Then
    Sp(I,J,K)=0.0
    Su(I,J,K)=0.0
@@ -302,7 +302,7 @@ END DO
 
 DO I=2,BASE_X-1
 !(2026-12-18) crust or mantle by the Moho row of this column (topography); the test above is per row
-IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
+IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
  MeltDike=MeltDikeC
  FreezeDike=FreezeDikeC
 ELSE
@@ -559,7 +559,7 @@ MeltFracCrockN3(I,J,K)=MeltFracCrockN2(I,J,K)+relax*FSLOPECROCKER*(newA(I,J,K)-(
 
 
 
-   IF (MaterialSwitch(I,J,K)==2) Then
+   IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
     IF (newA(I,J,K)<=FreezeDike) Then
      MeltFracDikeN3(I,J,K)=0.0
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
@@ -595,14 +595,14 @@ MeltDifference=0.0
 DO I=2,BASE_X-1
  IF (J>1 .and. J<BASE_Y) THEN
   IF (K>1 .and. K<BASE_Y) THEN
-  If(MaterialSwitch(I,J,K)/=2) THEN
+  If(MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN
    MeltDifference=MeltDifference+abs(MeltFracCrockN3(I,J,K)-MeltFracCrockN2(I,J,K))
    !write(12123,*)'MaterialSwitch'
    !write(12123,*)MaterialSwitch(I,J)
    !write(12123,*) 'MeltDifference',MeltDifference
    !write(12123,*) 'N2',MeltFracCrockN3(I,J)
    !write(12123,*) 'N3',MeltFracCrockN2(I,J)
-  ELSE IF (MaterialSwitch(I,J,K)==2) THEN
+  ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
    MeltDifference=MeltDifference+abs(MeltFracDikeN3(I,J,K)-MeltFracDikeN2(I,J,K))
   ! write(12123,*)'MaterialSwitch','Dike'
   ! write(12123,*)MaterialSwitch(I,J)
@@ -676,7 +676,7 @@ DO K=1,BASE_Z
   END IF
 
 
-IF (MANTLE(I,J,K)==1) THEN   ! mantle cell (was J<BASE_Y-INT(BASE_CRUST/deltaY), from the grid top; 2026-12-18)
+IF (MaterialSwitch(I,J,K)==MANTLE_MAT) THEN   ! mantle cell (was J<BASE_Y-INT(BASE_CRUST/deltaY), from the grid top; 2026-12-18)
   MeltFracDikeN2(I,J,K)=0.0
 END IF
 

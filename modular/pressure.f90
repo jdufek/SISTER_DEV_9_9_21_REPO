@@ -96,14 +96,14 @@ END SUBROUTINE update_pressure
 ! Solid density (kg/m3, no melt) of a material, from the init_properties
 ! formulas at melt fraction 0. Air weighs nothing here.
 DOUBLE PRECISION FUNCTION litho_rho(lr_mat,lr_phi)
-USE run, ONLY: AIR_MAT
+USE run, ONLY: AIR_MAT,MANTLE_MAT
 IMPLICIT NONE
 INTEGER,INTENT(IN)::lr_mat
 DOUBLE PRECISION,INTENT(IN)::lr_phi
 SELECT CASE (lr_mat)
 CASE (1)
  litho_rho=3174.0
-CASE (2)
+CASE (2,MANTLE_MAT)
  litho_rho=3229.0
 CASE (3)
  litho_rho=3135.0

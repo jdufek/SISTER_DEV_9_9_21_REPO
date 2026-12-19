@@ -46,7 +46,7 @@ DO J=1,BASE_Y
 
 
 !Determine if in Crust or refractory mantle
-IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
+IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -215,7 +215,7 @@ FSLOPECROCKER11=1./(MeltCrock11-FreezeCrock11)
 
 
 
- IF (MaterialSwitch(I,J,K)==2) Then
+ IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
    IF (newA(I,J,K)<=FreezeDike) Then
    Sp(I,J,K)=0.0
    Su(I,J,K)=0.0
@@ -310,7 +310,7 @@ DO J=2,BASE_Y-1
 
 
 !Determine if in Crust or refractory mantle
-IF (MANTLE(I,J,K)==0) THEN   ! crust (mantle marker, moves with the material; 2026-12-18)
+IF (MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! not mantle (the mantle is its own material; 2026-12-18)
 MeltDike=MeltDikeC
 FreezeDike=FreezeDikeC
 ELSE
@@ -547,7 +547,7 @@ END IF
 
 
 
-   IF (MaterialSwitch(I,J,K)==2) Then
+   IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
     IF (newA(I,J,K)<=FreezeDike) Then
      MeltFracDikeN3(I,J,K)=0.0
    ElSE IF (newA(I,J,K)>=FreezeDike .and. newA(I,J,K)<MeltDike) Then
@@ -586,9 +586,9 @@ ELSE IF (newA(I,J,K)>=MeltDike)Then
 MeltDifference=0.0
 
 DO J=2,BASE_Y-1
-  If(MaterialSwitch(I,J,K)/=2 ) THEN
+  If(MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT ) THEN
    MeltDifference=MeltDifference+abs(MeltFracCrockN3(I,J,K)-MeltFracCrockN2(I,J,K))
-  ELSE IF (MaterialSwitch(I,J,K)==2) THEN
+  ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
    MeltDifference=MeltDifference+abs(MeltFracDikeN3(I,J,K)-MeltFracDikeN2(I,J,K))
   END IF
  END DO
