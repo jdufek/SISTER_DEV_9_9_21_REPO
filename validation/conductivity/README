@@ -1,8 +1,9 @@
 Conductivity by composition and temperature; geotherm anchored on the mantle heat flow (2026-12-19, surface-dev)
 
 Model (rock_conductivity, run_mod.f90; init_conductivity, conductivity.f90). INPUT CONDUCTIVITY 0 (default):
-- k0 (room temperature) of materials 1-6 and 11 from the MELTS mineral tables (mass fractions of the whole system
-  with LIQUID_n): first row with melt, solid part renormalized, geometric mean of mineral conductivities weighted
+- k0 (room temperature) of materials 1-6 and 11 from the MELTS mineral tables (volume fractions of the whole
+  system with LIQUID_n, as the drivers write them from MELTS's phase volume fraction): first row with melt, solid part
+  renormalized, geometric mean of mineral conductivities weighted
   by the mode, averaged over the 10 pressure columns. Mantle 7: assumed spinel lherzolite (olivine Fo90 0.60,
   orthopyroxene 0.25, clinopyroxene 0.15). Values in CONDUCTIVITY_INFO.
 - Mineral conductivities (W/m/K): albite 2.31, anorthite 1.68, sanidine 2.31, quartz 7.69, diopside 4.66,

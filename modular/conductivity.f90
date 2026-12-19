@@ -2,7 +2,7 @@
 ! init_conductivity (2026-12-19): room-temperature solid conductivity k0 of
 !   each material (K0_MAT, run_mod.f90) from its MELTS mineral mode, used by
 !   rock_conductivity when CONDUCTIVITY (K_ROCK) is 0.
-!   For materials 1-6 and 11: the mineral tables (ALBITE_n ... SPINEL_n, mass
+!   For materials 1-6 and 11: the mineral tables (ALBITE_n ... SPINEL_n, volume
 !   fractions of the whole system with LIQUID_n) at the first row with melt,
 !   the solid part renormalized to 1, in each of the 10 pressure columns;
 !   k0 = geometric mean of the mineral conductivities weighted by the mode
