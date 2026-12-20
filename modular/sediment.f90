@@ -69,6 +69,10 @@ IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! tect_apply reads it (base gradient; tecto
  ALLOCATE(TECT_G0(BASE_X,BASE_Z))
  TECT_G0=MAX(0.0D0,Temp(:,1,:)-Temp(:,2,:))
 END IF
+! a cell is sediment only while it is material 6: a sill, dike or deposit written over a marked cell (the sill's
+! push-down copies the rows above it into the rows it then fills) leaves the mark behind, which would count the sill as
+! sediment (and let compaction remove it as a sediment row)
+WHERE (MaterialSwitch/=6) SEDMARK=0
 s_add=SEDIMENT_RATE*DeltaTime/(86400.0*365.0)/deltaY   ! supply this step (rows)
 s_rs=litho_rho(6,SED_PHI,0.0D0)
 s_ev=0
