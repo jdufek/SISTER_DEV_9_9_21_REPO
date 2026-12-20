@@ -338,7 +338,10 @@ DOUBLE PRECISION::SEDIMENT_FILL=0.0,SEDIMENT_RATE=1.0D-3
 DOUBLE PRECISION,PARAMETER::SED_PHI=0.30
 INTEGER,ALLOCATABLE::SEDMARK(:,:,:),SED_JREF(:,:),SED_NS(:,:)
 DOUBLE PRECISION,ALLOCATABLE::SED_ACC(:,:),SED_SC(:,:)
-INTEGER::SED_CELLS=0
+! (2026-12-20) compaction thins the sediment: SED_CG grains gained by porosity loss not yet given back by removing a
+! row (cells of grain); SED_THIN rows removed
+DOUBLE PRECISION,ALLOCATABLE::SED_CG(:,:)
+INTEGER::SED_CELLS=0,SED_THIN=0
 LOGICAL::SED_ON=.FALSE.
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)

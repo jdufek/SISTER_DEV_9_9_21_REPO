@@ -19,8 +19,9 @@
 ! deflection TECT_Q and tect_flexure spreads it along x and moves the columns (tectonics.f90), so the basin deepens as
 ! it fills (about 1/(1 - f*rho_sed/rho_mantle) times the unfilled depth when local).
 ! (2026-12-20) Compaction: buried sediment takes the starting crust's porosity-depth law (init_properties; sed_porosity),
-! at most SED_PHI and never increasing; the cell keeps its size (its thickness does not shrink), and the grains that
-! fill the lost pore space add to the load. Pore water: the heat solve sees the grains mixed with water
+! at most SED_PHI and never increasing; grains are conserved: the grain gained by the fixed-size cells is given back
+! by removing a sediment row when it adds up to that row's grains, so the layer thins and the net load change is the
+! expelled water. Pore water: the heat solve sees the grains mixed with water
 ! (sed_pore_water: density, heat capacity, conductivity); the pressure and the load already counted it.
 ! Writes SEDIMENT_INFO.
 !----------------------------------------------------------------------------!
@@ -36,9 +37,9 @@ IF (NAIR<=0) THEN
 END IF
 IF (SED_RATE>0.0) WRITE(*,*) 'init_sediment: NOTE the old SED_RATE line (strip shift) still runs; set it to 0 with', &
    ' SEDIMENT_FILL'
-ALLOCATE(SED_JREF(BASE_X,BASE_Z),SED_ACC(BASE_X,BASE_Z),SED_SC(BASE_X,BASE_Z),SED_NS(BASE_X,BASE_Z))
+ALLOCATE(SED_JREF(BASE_X,BASE_Z),SED_ACC(BASE_X,BASE_Z),SED_SC(BASE_X,BASE_Z),SED_NS(BASE_X,BASE_Z),SED_CG(BASE_X,BASE_Z))
 SED_JREF=JSRF
-SED_ACC=0.0; SED_SC=0.0; SED_NS=0
+SED_ACC=0.0; SED_SC=0.0; SED_NS=0; SED_CG=0.0
 OPEN(987679,FILE='SEDIMENT',form='unformatted')
 OPEN(987678,FILE='SEDIMENT_INFO')
 WRITE(987678,'(A,F6.3,A,ES10.3,A,F5.2)') '# SEDIMENT_FILL',SEDIMENT_FILL,'  SEDIMENT_RATE (m/yr)',SEDIMENT_RATE, &
@@ -50,8 +51,8 @@ IF (ELASTIC_THICKNESS>0.0) THEN
 ELSE
  WRITE(987678,'(A)') '# load: local Airy'
 END IF
-WRITE(987678,'(A)') '# step time_yr sediment_km3 | center column: sediment_rows ground_row starting_ground_row '// &
-   'rows_sunk_by_load(Airy)'
+WRITE(987678,'(A)') '# step time_yr sediment_km3 (deposited) | center column: sediment_rows ground_row starting_ground_row '// &
+   'rows_sunk_by_load(Airy) | grains deposited_km3 in_domain_km3 (less what left through the x sides), rows removed by compaction'
 WRITE(*,'(A,F6.3,A,ES10.3,A)') ' init_sediment: SEDIMENT_FILL',SEDIMENT_FILL,', at most',SEDIMENT_RATE,' m/yr'
 END SUBROUTINE init_sediment
 
@@ -59,9 +60,9 @@ END SUBROUTINE init_sediment
 SUBROUTINE sedimentation
 USE run
 IMPLICIT NONE
-INTEGER::sI,sK,sJ,s_ns,s_n,s_ev,s_jg
+INTEGER::sI,sK,sJ,s_ns,s_n,s_ev,s_jg,s_r
 INTEGER::SRC(BASE_Y)
-DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi
+DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi,s_gr
 DOUBLE PRECISION,EXTERNAL::litho_rho,sed_porosity
 IF (.NOT. SED_ON) RETURN
 IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! tect_apply reads it (base gradient; tectonics sets it when on)
@@ -76,19 +77,44 @@ DO sK=1,BASE_Z
   s_rm=litho_rho(MaterialSwitch(sI,1,sK),POROSITY(sI,1,sK),LITHO_P(sI,1,sK)/1.0e8)   ! base cell (compensation)
   s_load=0.0
   ! compaction: buried sediment takes the porosity of the starting crust's depth law (init_properties) at its depth
-  ! below the ground of its column, never more than SED_PHI and never increasing; the cell keeps its size, so the
-  ! solid that fills the lost pore space adds (1000 kg/m3 water replaced by grains) to the column's load
+  ! below the ground of its column, never more than SED_PHI and never increasing. Grains are conserved: the porosity
+  ! lost (grain gained by the fixed-size cells, SED_CG, in cells of grain) is given back by removing a sediment row
+  ! (the most compacted, the deepest of equals; the column above moves down one row, air enters at the top) each time
+  ! it reaches that row's grain content 1-phi. The load follows the mass: + grain gain, - the removed cell, so the
+  ! net is the expelled pore water (1000 kg/m3 times the volume lost) leaving the column.
   DO sJ=1,JSRF(sI,sK)
    IF (SEDMARK(sI,sJ,sK)/=1) CYCLE
    s_phi=MIN(POROSITY(sI,sJ,sK),sed_porosity(ZSRF(sI,sK)-REAL(sJ)*deltaY))
    IF (s_phi<POROSITY(sI,sJ,sK)) THEN
     s_load=s_load+(POROSITY(sI,sJ,sK)-s_phi)*(litho_rho(6,0.0D0,LITHO_P(sI,sJ,sK)/1.0e8)-1000.0)/s_rm
+    SED_CG(sI,sK)=SED_CG(sI,sK)+(POROSITY(sI,sJ,sK)-s_phi)
     POROSITY(sI,sJ,sK)=s_phi
    END IF
   END DO
+  DO
+   s_r=0; s_gr=2.0
+   DO sJ=1,BASE_Y
+    IF (SEDMARK(sI,sJ,sK)/=1 .OR. MaterialSwitch(sI,sJ,sK)==AIR_MAT) CYCLE
+    IF (POROSITY(sI,sJ,sK)<s_gr) THEN
+     s_r=sJ; s_gr=POROSITY(sI,sJ,sK)
+    END IF
+   END DO
+   IF (s_r==0) EXIT
+   IF (SED_CG(sI,sK)<1.0-POROSITY(sI,s_r,sK)-1.0D-12) EXIT
+   SED_CG(sI,sK)=SED_CG(sI,sK)-(1.0-POROSITY(sI,s_r,sK))
+   s_load=s_load-litho_rho(6,POROSITY(sI,s_r,sK),LITHO_P(sI,s_r,sK)/1.0e8)/s_rm
+   DO sJ=1,BASE_Y
+    SRC(sJ)=sJ
+   END DO
+   DO sJ=s_r,BASE_Y-1
+    SRC(sJ)=sJ+1
+   END DO
+   CALL tect_apply(sI,sK,SRC,.FALSE.,.FALSE.)
+   SED_THIN=SED_THIN+1
+  END DO
   CALL sed_deposit(sI,sK,s_n)
   s_load=s_load+REAL(s_n)*s_rs/s_rm
-  IF (s_load<=0.0) CYCLE
+  IF (s_load==0.0) CYCLE
   ! load
   IF (ELASTIC_THICKNESS>0.0) THEN
    TECT_Q(sI,sK)=TECT_Q(sI,sK)+s_load
@@ -107,6 +133,19 @@ DO sK=1,BASE_Z
     CALL tect_apply(sI,sK,SRC,.FALSE.,.TRUE.)
     SED_NS(sI,sK)=SED_NS(sI,sK)+1
    END DO
+   DO WHILE (SED_SC(sI,sK)<=-1.0)         ! load removed (expelled water): the column moves up one row, base inflow
+    SED_SC(sI,sK)=SED_SC(sI,sK)+1.0
+    IF (MaterialSwitch(sI,BASE_Y,sK)/=AIR_MAT) THEN
+     WRITE(*,*) 'sedimentation: the ground reached the top of the grid; more AIR_THICKNESS is needed'
+     STOP 1
+    END IF
+    SRC(1)=1
+    DO sJ=2,BASE_Y
+     SRC(sJ)=sJ-1
+    END DO
+    CALL tect_apply(sI,sK,SRC,.TRUE.,.TRUE.)
+    SED_NS(sI,sK)=SED_NS(sI,sK)-1
+   END DO
   END IF
  END DO
 END DO
@@ -118,8 +157,23 @@ IF (MOD(ZZ,100)==0) THEN
   IF (SEDMARK(sI,sJ,sK)==1) s_ns=s_ns+1
   IF (s_jg==0 .AND. MaterialSwitch(sI,sJ,sK)/=AIR_MAT) s_jg=sJ
  END DO
- WRITE(987678,'(I8,F12.1,F12.3,3X,I6,2I6,I6)') ZZ,REAL(ZZ)*DeltaTime/(86400.0*365.0), &
-    REAL(SED_CELLS)*deltaX*deltaY*deltaZ/1.0D9,s_ns,s_jg,SED_JREF(sI,sK),SED_NS(sI,sK)
+ s_gr=0.0     ! grains in the domain (cells of grain): sediment cells less the carried gains
+ DO sK=1,BASE_Z
+  DO sJ=1,BASE_Y
+   DO sI=1,BASE_X
+    IF (SEDMARK(sI,sJ,sK)==1 .AND. MaterialSwitch(sI,sJ,sK)/=AIR_MAT) s_gr=s_gr+(1.0-POROSITY(sI,sJ,sK))
+   END DO
+  END DO
+ END DO
+ DO sK=1,BASE_Z
+  DO sI=1,BASE_X
+   s_gr=s_gr-SED_CG(sI,sK)   ! gained by the cells and not yet given back by a row removal
+  END DO
+ END DO
+ sI=BASE_X/2; sK=BASE_Z/2
+ WRITE(987678,'(I8,F12.1,F12.3,3X,I6,2I6,I6,2F12.3,I8)') ZZ,REAL(ZZ)*DeltaTime/(86400.0*365.0), &
+    REAL(SED_CELLS)*deltaX*deltaY*deltaZ/1.0D9,s_ns,s_jg,SED_JREF(sI,sK),SED_NS(sI,sK), &
+    REAL(SED_CELLS)*(1.0-SED_PHI)*deltaX*deltaY*deltaZ/1.0D9,s_gr*deltaX*deltaY*deltaZ/1.0D9,SED_THIN
  FLUSH(987678)
 END IF
 CONTAINS
@@ -130,7 +184,13 @@ INTEGER,INTENT(IN)::dI,dK
 INTEGER,INTENT(OUT)::d_n
 INTEGER::d_jg,d_ns,d_jb,d_room,dJ
 d_n=0
-d_jg=JSRF(dI,dK)                        ! ground (update_surface has run)
+d_jg=1                                  ! ground (a compaction row removal may have moved it this step)
+DO dJ=BASE_Y,1,-1
+ IF (MaterialSwitch(dI,dJ,dK)/=AIR_MAT) THEN
+  d_jg=dJ
+  EXIT
+ END IF
+END DO
 d_ns=0                                  ! sediment rows at the top of the column
 DO dJ=d_jg,1,-1
  IF (SEDMARK(dI,dJ,dK)/=1) EXIT
