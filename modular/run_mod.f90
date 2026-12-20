@@ -329,6 +329,17 @@ INTEGER::FEEDER_DIKE=0,FEEDER_CELLS=0,FEEDER_NOROOM=0,FEEDER_SKIP=0,FEEDER_NX=0
 INTEGER,PARAMETER::FEEDER_MIN_CELLS=3
 DOUBLE PRECISION::FEEDER_WIDTH=100.0,FEEDER_ZFRAC=0.25
 LOGICAL::FEEDER_ON=.FALSE.
+! (2026-12-20, design step 7) sedimentation (sediment.f90; INPUT after FEEDER_DIKE): SEDIMENT_FILL (0-1, default 0 off)
+! is the fraction of each column's depression below its starting ground (extension basin, flexural moat, caldera) that
+! sediment fills, deposited no faster than SEDIMENT_RATE (m/yr, the supply). Sediment is material 6 with porosity
+! SED_PHI, marked by SEDMARK; its weight loads the column (local Airy, or flexure with ELASTIC_THICKNESS > 0).
+! SED_JREF: starting ground row; SED_ACC: supply not yet deposited (rows); SED_SC: Airy load not yet moved (rows)
+DOUBLE PRECISION::SEDIMENT_FILL=0.0,SEDIMENT_RATE=1.0D-3
+DOUBLE PRECISION,PARAMETER::SED_PHI=0.30
+INTEGER,ALLOCATABLE::SEDMARK(:,:,:),SED_JREF(:,:),SED_NS(:,:)
+DOUBLE PRECISION,ALLOCATABLE::SED_ACC(:,:),SED_SC(:,:)
+INTEGER::SED_CELLS=0
+LOGICAL::SED_ON=.FALSE.
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)
 INTEGER,ALLOCATABLE::TECT_NC(:,:,:)

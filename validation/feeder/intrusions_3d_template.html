@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Intrusions in 3-D (sills and feeder dikes)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f6f5f2; color: #222; font: 13px/1.35 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  #bar { position: absolute; top: 0; left: 0; right: 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+         background: rgba(246,245,242,0.94); border-bottom: 1px solid #ddd; z-index: 3; }
+  #bar .grp { display: flex; gap: 4px; align-items: center; }
+  #bar .lab { color: #666; margin-right: 2px; }
+  button, select { font: inherit; padding: 3px 8px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222; cursor: pointer; }
+  button.on { background: #222; color: #fff; border-color: #222; }
+  #wrap { position: absolute; top: 44px; left: 0; right: 0; bottom: 0; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #gl { cursor: grab; }
+  #gl.drag { cursor: grabbing; }
+  #ov { pointer-events: none; }
+  #legend { margin-left: auto; }
+  #legend .bar { width: 160px; height: 10px; border-radius: 2px; }
+  #legend .ticks { display: flex; justify-content: space-between; width: 160px; color: #444; font-size: 11px; margin-top: 2px; }
+  #info { flex-basis: 100%; color: #444; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="grp"><span class="lab">Run</span><select id="run"></select></div>
+  <div class="grp"><span class="lab">View</span>
+    <button data-view="oblique">Oblique</button>
+    <button data-view="alongz">Looking along z</button>
+    <button data-view="alongx">Looking along x</button>
+    <button data-view="map">Map (from above)</button>
+    <button id="four">Four views</button>
+  </div>
+  <div class="grp"><span class="lab">Depth compressed</span><select id="vs">
+    <option value="1">1× (true scale)</option><option value="2">2×</option><option value="4">4×</option>
+    <option value="8" selected>8×</option><option value="16">16×</option></select></div>
+  <div class="grp"><button id="png">Save PNG</button></div>
+  <div id="legend"><div style="margin-bottom:2px;color:#333;font-size:12px">Depth below the ground (km)</div>
+    <div class="bar" id="lbar"></div><div class="ticks"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span></div></div>
+  <div id="info"></div>
+</div>
+<div id="wrap"><canvas id="gl"></canvas><canvas id="ov"></canvas></div>
+<script>
+const DATA = __DATA__;
+const G = __GRID__;
+const W = G.NX * G.DX, D = G.NZ * G.DZ, YB = -G.JG * G.DY;     // domain width (x), depth extent (z), base below the ground (m)
+// sequential ramp, shallow (light) -> deep (dark), one hue family
+const RAMP = ['#fdd9a0', '#fdb46e', '#f58a4b', '#e2592e', '#c03218', '#8f1a0e', '#5c0f08'];
+const DMAX = 50000;
+document.getElementById('lbar').style.background = 'linear-gradient(to right,' + RAMP.join(',') + ')';
+function hex(c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }
+const RGB = RAMP.map(hex);
+function rampColor(t) {
+  t = Math.max(0, Math.min(1, t)) * (RGB.length - 1); const i = Math.min(RGB.length - 2, Math.floor(t)), f = t - i;
+  return [0, 1, 2].map(q => RGB[i][q] + f * (RGB[i + 1][q] - RGB[i][q]));
+}
+const gl = document.getElementById('gl').getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+const ov = document.getElementById('ov'), ctx = ov.getContext('2d');
+if (!gl) document.getElementById('info').textContent = 'WebGL2 is not available in this browser.';
+const VS = `#version 300 es
+in vec3 p; in vec3 n; in vec3 c; uniform mat4 M; uniform mat3 R; uniform float s; out vec3 vc; out vec3 vn;
+void main() { vec3 q = vec3(p.x, p.y * s, p.z); gl_Position = M * vec4(q, 1.0); vc = c; vn = R * n; }`;
+const FS = `#version 300 es
+precision mediump float; in vec3 vc; in vec3 vn; out vec4 o;
+void main() { vec3 L = normalize(vec3(-0.35, 0.55, 0.75)); float d = max(dot(normalize(vn), L), 0.0);
+  float b = 0.42 + 0.58 * d; o = vec4(vc * b, 1.0); }`;
+const LVS = `#version 300 es
+in vec3 p; uniform mat4 M; uniform float s; void main() { gl_Position = M * vec4(p.x, p.y * s, p.z, 1.0); }`;
+const LFS = `#version 300 es
+precision mediump float; uniform vec4 col; out vec4 o; void main() { o = col; }`;
+function prog(v, f) {
+  const P = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(sh); gl.attachShader(P, sh);
+  }
+  gl.linkProgram(P); return P;
+}
+const PM = prog(VS, FS), PL = prog(LVS, LFS);
+// geometry of one run: a quad per exposed face (dir 0..5: -x +x -y +y -z +z)
+const NRM = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+const meshes = {};
+function build(key) {
+  const r = DATA[key], raw = Uint8Array.from(atob(r.b64), ch => ch.charCodeAt(0)), nf = r.nfaces;
+  const pos = new Float32Array(nf * 12), nrm = new Int8Array(nf * 12), col = new Uint8Array(nf * 12), idx = new Uint32Array(nf * 6);
+  for (let f = 0; f < nf; f++) {
+    const i = raw[4 * f], j = raw[4 * f + 1], k = raw[4 * f + 2], dir = raw[4 * f + 3];
+    const x0 = i * G.DX - W / 2, x1 = x0 + G.DX, y0 = (j - G.JG) * G.DY, y1 = y0 + G.DY, z0 = k * G.DZ - D / 2, z1 = z0 + G.DZ;
+    let q;
+    if (dir < 2) { const x = dir ? x1 : x0; q = [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]]; }
+    else if (dir < 4) { const y = dir === 3 ? y1 : y0; q = [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]; }
+    else { const z = dir === 5 ? z1 : z0; q = [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]; }
+    const c = rampColor(-(y0 + y1) / 2 / DMAX);
+    for (let v = 0; v < 4; v++) {
+      pos.set(q[v], 12 * f + 3 * v); nrm.set(NRM[dir].map(a => a * 127), 12 * f + 3 * v); col.set(c, 12 * f + 3 * v);
+    }
+    idx.set([4 * f, 4 * f + 1, 4 * f + 2, 4 * f, 4 * f + 2, 4 * f + 3], 6 * f);
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const att = (name, arr, type, norm) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(PM, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, type, norm, 0, 0); };
+  att('p', pos, gl.FLOAT, false); att('n', nrm, gl.BYTE, true); att('c', col, gl.UNSIGNED_BYTE, true);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  // deepest and shallowest intrusion cells, for the info line
+  let jmin = 255, jmax = 0; for (let f = 0; f < nf; f++) { jmin = Math.min(jmin, raw[4 * f + 1]); jmax = Math.max(jmax, raw[4 * f + 1]); }
+  meshes[key] = { vao, n: nf * 6, cells: r.cells, label: r.label, top: (G.JG - jmax - 1) * G.DY, bot: (G.JG - jmin) * G.DY };
+}
+// domain box, ground square, starting Moho (45 km) outline
+const lines = [];
+function seg(a, b) { lines.push(...a, ...b); }
+const xs = [-W / 2, W / 2], zs = [-D / 2, D / 2];
+for (const y of [0, YB]) { seg([xs[0], y, zs[0]], [xs[1], y, zs[0]]); seg([xs[1], y, zs[0]], [xs[1], y, zs[1]]);
+  seg([xs[1], y, zs[1]], [xs[0], y, zs[1]]); seg([xs[0], y, zs[1]], [xs[0], y, zs[0]]); }
+for (const x of xs) for (const z of zs) seg([x, 0, z], [x, YB, z]);
+const boxN = lines.length / 3;
+const ym = -45000; seg([xs[0], ym, zs[0]], [xs[1], ym, zs[0]]); seg([xs[1], ym, zs[0]], [xs[1], ym, zs[1]]);
+seg([xs[1], ym, zs[1]], [xs[0], ym, zs[1]]); seg([xs[0], ym, zs[1]], [xs[0], ym, zs[0]]);
+const lvao = gl.createVertexArray(); gl.bindVertexArray(lvao);
+const lb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
+const ll = gl.getAttribLocation(PL, 'p'); gl.enableVertexAttribArray(ll); gl.vertexAttribPointer(ll, 3, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+// camera: orthographic; yaw about the vertical, pitch above the horizontal
+const VIEWS = { oblique: [-35, 22, 'Oblique'], alongz: [0, 0, 'Looking along z (dike thickness in x)'],
+                alongx: [-90, 0, 'Looking along x (dike length in z)'], map: [0, 89.9, 'Map view, from above'] };
+let st = { yaw: -35, pitch: 22, zoom: 1, s: 1 / 8, four: false, run: 'q_on', view: 'oblique' };
+function rot(yaw, pitch) {
+  const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  // world -> view: rotate about y by yaw, then about x by pitch (columns: x, y, z axes in view space)
+  return [ca, sb * sa, -cb * sa, 0, cb, sb, sa, -sb * ca, cb * ca];   // column-major 3x3 (images of world x, y, z)
+}
+function mats(yaw, pitch, zoom, aspect) {
+  // fit the domain box: its vertical and horizontal extents seen at this pitch, with a margin
+  const r = rot(yaw, pitch), b = Math.abs(pitch) * Math.PI / 180, diag = Math.hypot(W, D);
+  const hv = 0.5 * (Math.abs(YB) * st.s * Math.cos(b) + diag * Math.sin(b)), hh = 0.5 * diag;
+  const H = 1.2 * Math.max(hv, hh / aspect) / zoom;
+  const yc = YB * st.s / 2;                     // middle of the domain's depth
+  const sx = 1 / (H * aspect), sy = 1 / H, sz = -1 / 1e5;
+  // M = P * R * T(0,-yc,0), column-major for WebGL
+  const R4 = [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, 0, 0, 0, 1];
+  const ty = -yc; const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, ty, 0, 1];
+  const P = [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1];
+  const mul = (A, B) => { const C = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) C[j * 4 + i] += A[k * 4 + i] * B[j * 4 + k]; return C; };
+  return { M: mul(P, mul(R4, T)), R: r };
+}
+function project(m, p, vp) {   // world point -> overlay pixel in viewport vp
+  const q = [p[0], p[1] * st.s, p[2], 1], M = m.M; const o = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) o[i] += M[k * 4 + i] * q[k];
+  return [vp[0] + (o[0] / o[3] * 0.5 + 0.5) * vp[2], vp[1] + (1 - (o[1] / o[3] * 0.5 + 0.5)) * vp[3]];
+}
+function drawView(vt, yaw, pitch, zoom, title, dpr) {
+  const vp = [vt[0], vt[1] + 24, vt[2], vt[3] - 24];   // room for the title
+  const H = ov.height; gl.viewport(vp[0] * dpr, H - (vp[1] + vp[3]) * dpr, vp[2] * dpr, vp[3] * dpr);
+  gl.scissor(vp[0] * dpr, H - (vp[1] + vp[3]) * dpr, vp[2] * dpr, vp[3] * dpr);
+  const m = mats(yaw, pitch, zoom, vp[2] / vp[3]);
+  gl.useProgram(PM); gl.uniformMatrix4fv(gl.getUniformLocation(PM, 'M'), false, m.M);
+  gl.uniformMatrix3fv(gl.getUniformLocation(PM, 'R'), false, m.R); gl.uniform1f(gl.getUniformLocation(PM, 's'), st.s);
+  gl.bindVertexArray(meshes[st.run].vao); gl.drawElements(gl.TRIANGLES, meshes[st.run].n, gl.UNSIGNED_INT, 0);
+  gl.useProgram(PL); gl.uniformMatrix4fv(gl.getUniformLocation(PL, 'M'), false, m.M); gl.uniform1f(gl.getUniformLocation(PL, 's'), st.s);
+  gl.bindVertexArray(lvao);
+  gl.uniform4f(gl.getUniformLocation(PL, 'col'), 0.45, 0.45, 0.45, 1); gl.drawArrays(gl.LINES, 0, boxN);
+  gl.uniform4f(gl.getUniformLocation(PL, 'col'), 0.18, 0.55, 0.52, 1); gl.drawArrays(gl.LINES, boxN, lines.length / 3 - boxN);
+  gl.bindVertexArray(null);
+  // overlay: title, depth ticks on one vertical edge, axis names
+  ctx.save(); ctx.font = '12px -apple-system, Helvetica, Arial, sans-serif'; ctx.fillStyle = '#222';
+  ctx.fillText(title, vt[0] + 10, vt[1] + 17);
+  ctx.fillStyle = '#555'; ctx.font = '11px -apple-system, Helvetica, Arial, sans-serif';
+  if (pitch < 89) {
+    let ex = xs[0], ez = zs[0], best = 1e9;     // the vertical box edge farthest left on screen
+    for (const x of xs) for (const z of zs) { const q = project(m, [x, 0, z], vp); if (q[0] < best) { best = q[0]; ex = x; ez = z; } }
+    for (let dkm = 0; dkm <= 50; dkm += 10) { const p = project(m, [ex, -dkm * 1000, ez], vp); ctx.fillText(dkm + ' km', p[0] - 40, p[1] + 4); }
+    const pm = project(m, [ex, ym, ez], vp); ctx.fillStyle = '#2e8c85'; ctx.fillText('Moho at the start', pm[0] - 98, pm[1] - 6);
+  } else {
+    // label the corners where they land on screen (z = 0 is the k = 1 side)
+    for (const [x, z, t] of [[xs[0], zs[0], 'x 0, z 0'], [xs[1], zs[0], 'x 3, z 0 km'], [xs[0], zs[1], 'x 0, z 3 km'], [xs[1], zs[1], 'x 3, z 3 km']]) {
+      const q = project(m, [x, 0, z], vp), cx = vp[0] + vp[2] / 2, cy = vp[1] + vp[3] / 2;
+      ctx.fillText(t, q[0] + (q[0] < cx ? -ctx.measureText(t).width - 4 : 4), q[1] + (q[1] < cy ? -4 : 12));
+    }
+  }
+  ctx.restore();
+}
+function draw() {
+  if (!gl) return;
+  const dpr = window.devicePixelRatio || 1, el = document.getElementById('wrap');
+  el.style.top = document.getElementById('bar').offsetHeight + 'px';
+  const w = el.clientWidth, h = el.clientHeight;
+  for (const c of [gl.canvas, ov]) { if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; } }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ov.width, ov.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, gl.canvas.width, gl.canvas.height);
+  gl.clearColor(0.965, 0.961, 0.949, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  if (st.four) {
+    const hw = w / 2, hh = h / 2, k = ['oblique', 'alongz', 'alongx', 'map'];
+    k.forEach((v, n) => drawView([(n % 2) * hw, Math.floor(n / 2) * hh, hw, hh], VIEWS[v][0], VIEWS[v][1], st.zoom, VIEWS[v][2], dpr));
+    ctx.strokeStyle = '#ccc'; ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+  } else {
+    const t = st.view && VIEWS[st.view] && VIEWS[st.view][0] === st.yaw && VIEWS[st.view][1] === st.pitch ? VIEWS[st.view][2] : 'Drag to spin, wheel to zoom';
+    drawView([0, 0, w, h], st.yaw, st.pitch, st.zoom, t, dpr);
+  }
+  const ms = meshes[st.run];
+  document.getElementById('info').innerHTML = `<b>${ms.label}</b> — d_flat case on 3 km × 3 km, 30 m cells in x and z, 225 m rows; ` +
+    `intrusions (material 2) after 20 kyr: ${ms.cells.toLocaleString()} cells (${(ms.cells * G.DX * G.DY * G.DZ / 1e9).toFixed(1)} km³), ` +
+    `${(ms.top / 1000).toFixed(1)}–${(ms.bot / 1000).toFixed(1)} km deep. Depth is compressed ${1 / st.s}× (box: the domain, 0–55 km).`;
+}
+// controls
+const runSel = document.getElementById('run');
+for (const k of Object.keys(DATA)) { const o = document.createElement('option'); o.value = k; o.textContent = DATA[k].label; runSel.appendChild(o); }
+runSel.onchange = () => { st.run = runSel.value; if (!meshes[st.run]) build(st.run); draw(); };
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const v = VIEWS[b.dataset.view]; st.yaw = v[0]; st.pitch = v[1];
+  st.view = b.dataset.view; st.four = false; marks(); draw(); });
+document.getElementById('four').onclick = () => { st.four = !st.four; marks(); draw(); };
+document.getElementById('vs').onchange = e => { st.s = 1 / Number(e.target.value); draw(); };
+function marks() { document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', !st.four && b.dataset.view === st.view &&
+  VIEWS[st.view][0] === st.yaw && VIEWS[st.view][1] === st.pitch)); document.getElementById('four').classList.toggle('on', st.four); }
+document.getElementById('png').onclick = () => {
+  draw(); const c = document.createElement('canvas'); c.width = gl.canvas.width; c.height = gl.canvas.height; const x = c.getContext('2d');
+  x.drawImage(gl.canvas, 0, 0); x.drawImage(ov, 0, 0); const a = document.createElement('a'); a.download = 'intrusions_3d.png';
+  a.href = c.toDataURL('image/png'); a.click();
+};
+const cv = document.getElementById('gl'); let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, st.yaw, st.pitch]; cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
+  if (st.four) { st.four = false; } });
+cv.addEventListener('pointermove', e => { if (!drag) return; st.yaw = drag[2] + (e.clientX - drag[0]) * 0.4;
+  st.pitch = Math.max(-89.9, Math.min(89.9, drag[3] + (e.clientY - drag[1]) * 0.4)); marks(); draw(); });
+cv.addEventListener('pointerup', () => { drag = null; cv.classList.remove('drag'); });
+cv.addEventListener('wheel', e => { e.preventDefault(); st.zoom = Math.max(0.3, Math.min(12, st.zoom * Math.exp(-e.deltaY * 0.0015))); draw(); }, { passive: false });
+cv.addEventListener('dblclick', () => { st.zoom = 1; draw(); });
+window.addEventListener('resize', draw);
+if (gl) { build('q_on'); marks(); draw(); }
+</script>
+</body>
+</html>

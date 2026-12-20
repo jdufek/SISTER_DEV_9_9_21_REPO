@@ -8,6 +8,7 @@ IMPLICIT NONE
 if (mod(ZZ,FREQ_WRITEOUT)==0.0) then
 write(11) newA
 write(111) MaterialSwitchReal
+IF (SED_ON) write(987679) DBLE(SEDMARK)   ! (2026-12-20) sediment marker, file SEDIMENT
 !write(601,300) density
 !write(602,300) cp
 !write(603,300) k

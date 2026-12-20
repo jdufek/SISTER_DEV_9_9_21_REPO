@@ -7,8 +7,9 @@
 !   (sill push-down), eruption (compaction) and tectonic_adjustment (strip
 !   shifts, sedimentation) all call this routine instead of keeping their
 !   own copies and lists. Arrays that stay in place (not moved by any of the
-!   three before either): kcond, cp, density, POROSITY, PRESSURE, the melt
-!   composition fields, ERUPT_MARK, ...
+!   three before either): kcond, cp, density, PRESSURE, the melt
+!   composition fields, ERUPT_MARK, ... (2026-12-20) POROSITY now moves with the rock: rock moved into
+!   former air cells (uplift, sill room up, column moves) took the air's porosity 1 (water density) before.
 !   shift_row (below) moves the same arrays along x: keep the two lists in step.
 !----------------------------------------------------------------------------!
 SUBROUTINE shift_column(sI,sK,SRC)
@@ -28,6 +29,8 @@ MeltFracCrockN1(sI,:,sK)=MeltFracCrockN1(sI,SRC,sK)
 MeltFracCrockN2(sI,:,sK)=MeltFracCrockN2(sI,SRC,sK)
 MeltFracCrockN3(sI,:,sK)=MeltFracCrockN3(sI,SRC,sK)
 UCMARK(sI,:,sK)=UCMARK(sI,SRC,sK)   ! (2026-12-19) upper-crust marker
+SEDMARK(sI,:,sK)=SEDMARK(sI,SRC,sK)   ! (2026-12-20) sediment marker
+POROSITY(sI,:,sK)=POROSITY(sI,SRC,sK)   ! (2026-12-20) moves with the rock (it stayed in place before)
 END SUBROUTINE shift_column
 
 
@@ -53,4 +56,6 @@ MeltFracCrockN1(:,sJ,sK)=MeltFracCrockN1(SRC,sJ,sK)
 MeltFracCrockN2(:,sJ,sK)=MeltFracCrockN2(SRC,sJ,sK)
 MeltFracCrockN3(:,sJ,sK)=MeltFracCrockN3(SRC,sJ,sK)
 UCMARK(:,sJ,sK)=UCMARK(SRC,sJ,sK)   ! (2026-12-19) upper-crust marker
+SEDMARK(:,sJ,sK)=SEDMARK(SRC,sJ,sK)   ! (2026-12-20) sediment marker
+POROSITY(:,sJ,sK)=POROSITY(SRC,sJ,sK)   ! (2026-12-20) moves with the rock (it stayed in place before)
 END SUBROUTINE shift_row

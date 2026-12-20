@@ -285,6 +285,18 @@ IF (opt_ios/=0) THEN
  FEEDER_WIDTH=100.0
  FEEDER_ZFRAC=0.25
 END IF
+! (2026-12-20) SEDIMENT_FILL (fraction of the depression below the starting ground filled, 0 off) and SEDIMENT_RATE
+! (m/yr, the fastest deposition), one line
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SEDIMENT_FILL,SEDIMENT_RATE
+IF (opt_ios/=0) THEN
+ SEDIMENT_FILL=0.0
+ SEDIMENT_RATE=1.0D-3
+END IF
+IF (SEDIMENT_FILL<0.0 .OR. SEDIMENT_FILL>1.0 .OR. SEDIMENT_RATE<0.0) THEN
+ WRITE(*,*) 'read_input: SEDIMENT_FILL must be in [0,1] and SEDIMENT_RATE not negative:',SEDIMENT_FILL,SEDIMENT_RATE
+ STOP
+END IF
 IF ((FEEDER_DIKE/=0 .AND. FEEDER_DIKE/=1) .OR. FEEDER_WIDTH<=0.0 .OR. FEEDER_ZFRAC<=0.0 .OR. FEEDER_ZFRAC>1.0) THEN
  WRITE(*,*) 'read_input: FEEDER_DIKE must be 0 or 1, FEEDER_WIDTH positive, FEEDER_ZFRAC in (0,1]:',FEEDER_DIKE, &
     FEEDER_WIDTH,FEEDER_ZFRAC
