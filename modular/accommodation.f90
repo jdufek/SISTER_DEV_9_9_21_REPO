@@ -106,6 +106,11 @@ WRITE(987666,'(A,3I12)')  'cells up down side        ',w_up,w_dn,w_sd
 WRITE(987666,'(A,I12)')   'up cells made down (top)  ',ROOM_UP_LOST
 WRITE(987666,'(A,I12)')   'side rows made up/down    ',ROOM_SIDE_LOST
 WRITE(987666,'(A,I12)')   'sill columns skipped      ',ROOM_COL_SKIP
+IF (FEEDER_ON) THEN   ! (2026-12-20)
+ WRITE(987666,'(A,I12)')  'feeder dike cells placed  ',FEEDER_CELLS
+ WRITE(987666,'(A,I12)')  'feeder dike rows no room  ',FEEDER_NOROOM
+ WRITE(987666,'(A,I12)')  'feeder cells skipped (mantle/air)',FEEDER_SKIP
+END IF
 CLOSE(987666)
 ! eruption room and effusive deposits (step 6)
 OPEN(987668,FILE='ERUPT_ROOM_MAP')

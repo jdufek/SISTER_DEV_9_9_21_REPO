@@ -15,6 +15,7 @@ INTEGER::RM_I1,RM_I2,RM_K1,RM_K2,RM_NS,RM_NW,RM_NE,RM_M,RM_NUP,RM_NDN,RM_PLANE,R
 INTEGER::RM_SRCX(BASE_X),RM_JLO
 LOGICAL::RM_OK
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
+INTEGER::FD_NZ,FD_SEED   ! (2026-12-20) feeder dike z length (cells) and its random seed
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
 
@@ -259,6 +260,19 @@ DIKE_LENGTH=randomL-INT((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 
 INTRUSION=1
 
+!(2026-12-20) Feeder dike (FEEDER_DIKE=1, resolved grids only, setup_intrusion_schedule): its z length, uniform
+!between 0.5 and 1.5 times FEEDER_LENGTH (mean FEEDER_LENGTH), at least one cell and at most the z length of this
+!intrusion's sill (the same draw as the sill below: ran2 restarts from each negative seed, so these draws change no
+!other random number).
+FD_NZ=0
+IF (FEEDER_ON) THEN
+ FD_SEED=rand4-2
+ FD_NZ=MAX(1,NINT((DIKE_WIDTH+ran2(FD_SEED)*(SILL_LENGTH-DIKE_WIDTH))/deltaZ))   ! the sill's SILL_NZ
+ IF (FLAG_MUSH_INTRUSION==1) FD_NZ=MIN(FD_NZ,INTRUDE_K2-INTRUDE_K1+1)
+ FD_SEED=rand4-500009
+ FD_NZ=MIN(FD_NZ,MAX(1,NINT(FEEDER_LENGTH*(0.5+ran2(FD_SEED))/deltaZ)))
+END IF
+
 
 
 IF (INTRUSION==1) THEN
@@ -309,10 +323,14 @@ rand3=rand3-1
 
 dikeshift=PDIKE/2
 
-
+!(2026-12-20) feeder dike: this row of the dike (see feeder_row)
+IF (FEEDER_ON) CALL feeder_row(J,I,K)
 
 END IF  !SILL_HEIGHT
 END DO  !J 
+
+!(2026-12-20) the feeder also fills the sill's row on the dike line (the sill sits on it, with no gap of rock)
+IF (FEEDER_ON) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(BtermZ))/MtermZ)))
 
 
 !put in sills
@@ -532,6 +550,62 @@ END DO  ! END OF RANDOM
 ! formats used in this routine
 300 FORMAT(1F40.15)
 CONTAINS
+!(2026-12-20) One row fJ of the feeder dike at the dike line (fI,fK), as the old (commented) dike loop did in 2-D:
+!EXTENSION: the rock of the row moves away from the dike along x, dikeshift=PDIKE/2 cells west and PDIKE-dikeshift
+!east (the edge cells leave through the x sides, as for the sill side room), then PDIKE cells are drawn in at the
+!sill temperature (the liquidus at the cell pressure), molten. In 3-D the dike is a sheet: this is done in every
+!z row KK of its strike length FD_NZ centered on fK. No room is made in a z row where the dike row reaches above
+!the ground somewhere along x (FEEDER_NOROOM; the dike replaces the rock there); mantle and air cells take no dike.
+SUBROUTINE feeder_row(fJ,fI,fK)
+ INTEGER,INTENT(IN)::fJ,fI,fK
+ INTEGER::fI1,fI2,fK1,fK2,fNW,fNE,fII,fKK
+ INTEGER::fSRC(BASE_X)
+ DOUBLE PRECISION::fT
+ IF (fJ<1 .OR. fJ>BASE_Y) RETURN
+ fI1=MAX(1,MIN(BASE_X-PDIKE+1,fI-PDIKE/2))      ! dike cells fI1..fI2 (x)
+ fI2=fI1+PDIKE-1
+ fK1=MAX(1,MIN(BASE_Z-FD_NZ+1,fK-FD_NZ/2))      ! strike fK1..fK2 (z)
+ fK2=MIN(BASE_Z,fK1+FD_NZ-1)
+ fNW=PDIKE/2
+ fNE=PDIKE-fNW
+ DO fII=1,BASE_X
+  fSRC(fII)=fII
+ END DO
+ DO fII=1,fI1-1
+  fSRC(fII)=fII+fNW              ! west of the dike: the rock moves fNW cells west
+ END DO
+ DO fII=fI2+1,BASE_X
+  fSRC(fII)=fII-fNE              ! east of the dike: fNE cells east
+ END DO
+ DO fKK=fK1,fK2
+  IF (fJ<=MINVAL(JSRF(:,fKK))) THEN
+   CALL shift_row(fJ,fKK,fSRC)
+   IF (RADIOGENIC==1) HRAD(:,fJ,fKK)=HRAD(fSRC,fJ,fKK)
+  ELSE
+   FEEDER_NOROOM=FEEDER_NOROOM+1
+  END IF
+  DO fII=fI1,fI2
+   IF (MaterialSwitch(fII,fJ,fKK)==MANTLE_MAT .OR. MaterialSwitch(fII,fJ,fKK)==AIR_MAT .OR. fJ>JSRF(fII,fKK)) THEN
+    FEEDER_SKIP=FEEDER_SKIP+1
+    CYCLE
+   END IF
+   fT=DikeTemp
+   IF (MELT_LINEAR==0) fT=mc_temp(2,LITHO_P(fII,fJ,fKK)/1.0e8,1.0D0)
+   MaterialSwitch(fII,fJ,fKK)=2
+   oldA(fII,fJ,fKK)=fT
+   newA(fII,fJ,fKK)=fT
+   Temp(fII,fJ,fKK)=fT
+   MeltFracDikeN1(fII,fJ,fKK)=1.0
+   MeltFracDikeN2(fII,fJ,fKK)=1.0
+   MeltFracDikeN3(fII,fJ,fKK)=1.0
+   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
+   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
+   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+mc_rho(2,LITHO_P(fII,fJ,fKK)/1.0e8,1.0D0,rho_melt_basalt)*deltaX*deltaY*deltaZ* &
+      (mc_cp(2,LITHO_P(fII,fJ,fKK)/1.0e8,1.0D0,fT,cp_melt_basalt)*fT+mc_lavg(2,LITHO_P(fII,fJ,fKK)/1.0e8,1.0D0,0.0D0,Latentdike))
+   FEEDER_CELLS=FEEDER_CELLS+1
+  END DO
+ END DO
+END SUBROUTINE feeder_row
 !(2026-12-18) the dike line (Bterm..MtermZ, the form of the dike loop) and its column at the Moho row of the
 !highest ground: DK_I0, DK_K0, clamped into the grid; DK_J0 is the Moho row of that column, where the dike starts.
 SUBROUTINE dike_start_column

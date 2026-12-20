@@ -276,6 +276,17 @@ IF (opt_ios/=0) TECTONIC_WIDTHS=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ELASTIC_THICKNESS
 IF (opt_ios/=0) ELASTIC_THICKNESS=0.0
+! (2026-12-20) FEEDER_DIKE (0 off, 1 on) and FEEDER_LENGTH (m, mean z length of the feeder dike sheet), one line
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) FEEDER_DIKE,FEEDER_LENGTH
+IF (opt_ios/=0) THEN
+ FEEDER_DIKE=0
+ FEEDER_LENGTH=0.0
+END IF
+IF ((FEEDER_DIKE/=0 .AND. FEEDER_DIKE/=1) .OR. FEEDER_LENGTH<0.0) THEN
+ WRITE(*,*) 'read_input: FEEDER_DIKE must be 0 or 1 and FEEDER_LENGTH not negative:',FEEDER_DIKE,FEEDER_LENGTH
+ STOP
+END IF
 IF (ELASTIC_THICKNESS<0.0) THEN
  WRITE(*,*) 'read_input: ELASTIC_THICKNESS must not be negative:',ELASTIC_THICKNESS
  STOP

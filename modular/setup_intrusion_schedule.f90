@@ -90,6 +90,12 @@ SED_RATE=SED_RATE/(365.0*24.0*60.0*60.0)
 
 PDIKE=INT(DIKE_WIDTH)/(INT(WIDTH)/BASE_X)
 WRITE(1103,*)DIKE_WIDTH,INT(WIDTH)/BASE_X,PDIKE
+!(2026-12-20) feeder dike only where the grid resolves it: at least FEEDER_MIN_CELLS cells across (x)
+FEEDER_ON=(FEEDER_DIKE==1 .AND. PDIKE>=FEEDER_MIN_CELLS)
+IF (FEEDER_DIKE==1 .AND. .NOT. FEEDER_ON) WRITE(*,'(A,F8.1,A,I3,A,I2,A)') ' setup: FEEDER_DIKE ignored: DIKE WIDTH', &
+   DIKE_WIDTH,' m is',PDIKE,' cells across; the feeder dike needs at least',FEEDER_MIN_CELLS,' (finer x cells)'
+IF (FEEDER_ON) WRITE(*,'(A,I3,A,F9.1,A)') ' setup: feeder dikes on,',PDIKE,' cells thick (x), mean z length', &
+   FEEDER_LENGTH,' m'
 
 !Sill thickness in cells: nearest whole number (changed 2026-12-14; integer division gave 600/225 -> 2 cells)
 SILL_WIDTH=MAX(1,NINT(SILL_THICKNESS/(HEIGHT/REAL(BASE_Y))))
