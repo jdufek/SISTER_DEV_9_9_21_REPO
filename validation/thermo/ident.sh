@@ -8,7 +8,7 @@ cp "$src/INPUT" "$dst/"; for f in TOPO SPHERE; do [ -f "$src/$f" ] && cp "$src/$
 cd "$dst"
 printf 'SILL_ROOM (weights up down side)\n0 1 0\nERUPT_ROOM (weights floor roof side)\n0 1 0\nMELT_LINEAR\n%s\n' $ml >> INPUT
 # env MT (2026-12-19): also append the later optional lines with their defaults and MELTS_THERMO MT
-if [ -n "${MT:-}" ]; then printf 'SOLIDUS_MIN SOLIDUS_DT_MAX\n650.0 50.0\nTABLE_P1\n1.0 1.0 1.0 1.0 1.0 1.0 1.0\nCONDUCTIVITY\n0.0\nMELT_CONDUCTIVITY\n1.5\nSPINUP_YEARS\n0\nSPINUP_DT\n0\nMANTLE_HEAT_FLOW (W/m2)\n0.030\nMELTS_THERMO\n%s\n' $MT >> INPUT; fi
+if [ -n "${MT:-}" ]; then printf 'SOLIDUS_MIN SOLIDUS_DT_MAX\n650.0 50.0\nTABLE_P1\n1.0 1.0 1.0 1.0 1.0 1.0 1.0\nCONDUCTIVITY\n%s\nMELT_CONDUCTIVITY\n1.5\nSPINUP_YEARS\n0\nSPINUP_DT\n0\nMANTLE_HEAT_FLOW (W/m2)\n0.030\nMELTS_THERMO\n%s\n' ${COND:-0.0} $MT >> INPUT; fi
 for f in $W/talapas_repo_tables/*; do case ${f##*/} in MAXTEMP_*) continue;; esac; ln -s "$f" .; done
 s=$(date +%s); OMP_NUM_THREADS=2 "$exe" > stdout 2> stderr || true
 echo "exit after $(( $(date +%s) - s )) s" >> stdout

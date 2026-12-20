@@ -1,0 +1,12 @@
+# regression cases, table curves, mantle heat flow 30 mW/m2 (2026-12-19): final melt (km3) and run time (s)
+case          k3.0+const  k3.0+MELTS  k(T)+const  k(T)+MELTS   |  k3.0+const  k3.0+MELTS  k(T)+const  k(T)+MELTS
+n_def               0.09        0.10        0.14        0.14   |           4           4           4           4
+n_er                0.05        0.05        0.08        0.09   |          12          14          12          14
+n_sed               0.08        0.09        0.13        0.14   |           4           4           3           4
+n_tup               0.13        0.13        0.17        0.17   |           4           4           4           4
+n_dist              2.66        3.21        6.13        7.65   |          36          40          34          38
+n_dair              2.44        2.98        6.31        8.43   |          38          42          36          39
+d_flat              2.44        2.98        6.31        8.43   |          32          36          31          34
+d_step              2.10        2.48        4.41        5.19   |          53          57         147         151
+d_cone              2.23        2.76        5.40        6.49   |          52          56         136         139
+d_cone_lr1          2.30        2.66        3.71        4.60   |          51          53         121         122
