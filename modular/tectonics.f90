@@ -209,6 +209,10 @@ DO tL=1,3
    TECT_BAND(tjb,tK,2)=tect_layer(BASE_X,tjb,tK)
   END DO
  END DO
+ ! (2026-12-20) rows of air above the far-field ground move with the upper crust: where the ground stands higher than at
+ ! the edge (a thickened, uplifted center; flexure; relief) its top rows would otherwise stay while the rock below them
+ ! moves, leaving one-column steps in the ground (air moved over air changes nothing)
+ WHERE (TECT_BAND==0) TECT_BAND=1
  TECT_OPEN(tL)=TECT_OPEN(tL)+t_v(tL)*t_dt
  TECT_CUM(tL)=TECT_CUM(tL)+t_v(tL)*t_dt
  DO WHILE (TECT_OPEN(tL)>=deltaX)

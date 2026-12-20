@@ -2,14 +2,14 @@
 # geo_run.sh NAME GEOTHERM BOTTOM_BC SIDE_BC RADIOGENIC AIR_M [NSTEP NOUT] -- the d_flat test (40x255x40, 225 m rows)
 # with the given starting-geotherm and boundary options and NSTEP steps (default 1), writeout every NOUT.
 # No intrusions (sphere test mode, radius -1 m; center profile every 100 steps in SPHERE_PROFILES). Env TOPO: a TOPO file.
-# Env RAD, SD, PEVERY: sphere radius (m; -1 none), center depth (m), profile interval. Env MT, MD, TR ("u l m" m/yr), UCD: MELTS_THERMO, MELTS_DENSITY, TECTONIC_RATES, UPPER_CRUST_DEPTH, TW ("u l m" m): TECTONIC_WIDTHS, TE (m): ELASTIC_THICKNESS (with SPIN). Env DT: time step (yr). Env NX NZ WX WZ: BASE_X, BASE_Z, WIDTH, ZWIDTH (m, with a decimal point) for a wider grid.
+# Env RAD, SD, PEVERY: sphere radius (m; -1 none), center depth (m), profile interval. Env MT, MD, TR ("u l m" m/yr), UCD: MELTS_THERMO, MELTS_DENSITY, TECTONIC_RATES, UPPER_CRUST_DEPTH, TW ("u l m" m): TECTONIC_WIDTHS, TE (m): ELASTIC_THICKNESS (with SPIN). Env DT: time step (yr). Env NX NZ WX WZ: BASE_X, BASE_Z, WIDTH, ZWIDTH (m, with a decimal point) for a wider grid. Env NY: BASE_Y (225 m rows kept: HEIGHT = 225*NY) for a deeper grid.
 set -eu
 W=$HOME/Magma_Dynamics_Work; R=$(cd "$(dirname "$0")" && pwd)
 d=$1; g=$2; bb=$3; sb=$4; rg=$5; air=$6; ns=${7:-1}; no=${8:-1}
 rm -rf "$R/$d"; mkdir -p "$R/$d"; cd "$R/$d"
 topo=none; [ -n "${TOPO:-}" ] && { cp "$TOPO" TOPO; topo=TOPO; }
-awk -v nx="${NX:-}" -v nz="${NZ:-}" -v wx="${WX:-}" -v wz="${WZ:-}" -v dt="${DT:-}" -v topo=$topo -v g=$g -v bb=$bb -v sb=$sb -v rg=$rg -v air=$air -v ns=$ns -v no=$no '
- NR==2 && nx!=""{print nx;next} NR==6 && nz!=""{print nz;next} NR==8 && wx!=""{print wx;next} NR==12 && wz!=""{print wz;next}
+awk -v ny="${NY:-}" -v nx="${NX:-}" -v nz="${NZ:-}" -v wx="${WX:-}" -v wz="${WZ:-}" -v dt="${DT:-}" -v topo=$topo -v g=$g -v bb=$bb -v sb=$sb -v rg=$rg -v air=$air -v ns=$ns -v no=$no '
+ NR==4 && ny!=""{print ny;next} NR==10 && ny!=""{print 225*ny".";next} NR==2 && nx!=""{print nx;next} NR==6 && nz!=""{print nz;next} NR==8 && wx!=""{print wx;next} NR==12 && wz!=""{print wz;next}
  (NR==30 || NR==48) && wx!=""{print 3*wx/nx;next}
  NR==16 && dt!=""{print (index(dt,".")?dt:dt".0");next} NR==18{print ns;next} NR==20{print no;next}
  prev~/^GEOTHERM/{print g;prev=$0;next} prev~/^BOTTOM_BC/{print bb;prev=$0;next} prev~/^SIDE_BC/{print sb;prev=$0;next}
