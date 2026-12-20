@@ -314,6 +314,12 @@ INTEGER::MELTS_DENSITY=1
 DOUBLE PRECISION::TECTONIC_RATES(3)=(/0.0,0.0,0.0/),UPPER_CRUST_DEPTH=15000.0
 ! TECTONIC_WIDTHS (m): Gaussian width (standard deviation) of each layer's thinning zone, centered in x (0: uniform)
 DOUBLE PRECISION::TECTONIC_WIDTHS(3)=(/0.0,0.0,0.0/)
+! ELASTIC_THICKNESS (m): elastic thickness Te of the lithosphere for flexural isostasy of localized thinning
+! (0: local Airy isostasy). TECT_Q: each column's Airy deflection (rows, cumulative), TECT_S: rows it has moved
+! down; TECT_FK, TECT_FL, TECT_FR: flexure weights (distance in cells; far field left, right); TECT_ALPHA (m)
+DOUBLE PRECISION::ELASTIC_THICKNESS=0.0,TECT_ALPHA=0.0
+DOUBLE PRECISION,ALLOCATABLE::TECT_Q(:,:),TECT_FK(:),TECT_FL(:),TECT_FR(:)
+INTEGER,ALLOCATABLE::TECT_S(:,:)
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)
 INTEGER,ALLOCATABLE::TECT_NC(:,:,:)

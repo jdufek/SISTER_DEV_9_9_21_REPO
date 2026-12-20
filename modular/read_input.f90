@@ -272,6 +272,14 @@ IF (opt_ios/=0) UPPER_CRUST_DEPTH=15000.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TECTONIC_WIDTHS
 IF (opt_ios/=0) TECTONIC_WIDTHS=0.0
+! (2026-12-20) ELASTIC_THICKNESS (m: elastic thickness of the lithosphere for flexure; 0 local Airy isostasy)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ELASTIC_THICKNESS
+IF (opt_ios/=0) ELASTIC_THICKNESS=0.0
+IF (ELASTIC_THICKNESS<0.0) THEN
+ WRITE(*,*) 'read_input: ELASTIC_THICKNESS must not be negative:',ELASTIC_THICKNESS
+ STOP
+END IF
 IF (ANY(TECTONIC_WIDTHS<0.0)) THEN
  WRITE(*,*) 'read_input: TECTONIC_WIDTHS must not be negative:',TECTONIC_WIDTHS
  STOP

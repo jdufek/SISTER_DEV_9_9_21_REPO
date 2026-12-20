@@ -32,6 +32,16 @@
 !    a row of that column removed when that adds up to one, with its own Airy split (local isostasy, no flexure);
 !    these accumulators move with the rock in the column moves (positions fixed in x would thin columns unevenly as
 !    the rock passes through them). All column moves of a step come before its vertical moves.
+!  - flexural isostasy (INPUT ELASTIC_THICKNESS Te > 0, localized thinning): each removed (or repeated) row closes
+!    from below, and adds its Airy deflection (rho_mantle - rho_row)/rho_mantle rows (TECT_Q, moving with the
+!    rock) to its column. The column deflection is the Airy deflection spread along x by a thin elastic plate over
+!    the mantle with air above (Turcotte and Schubert 2014, line load on an unbroken plate):
+!    w(x) = sum over columns of q*dx*exp(-|x|/a)*(cos(|x|/a)+sin(|x|/a))/(2a), a = (4D/(rho_mantle*g))**0.25,
+!    D = E*Te**3/(12*(1-nu**2)), E = 70 GPa, nu = 0.25, integrated over each cell so the weights add up to 1 (load
+!    beyond the sides: the edge column's, the far field). Each column then moves down (rows move down one, the
+!    base row leaves, air enters at the top) or up (rows move up one, base inflow, the top air row leaves) to the
+!    nearest whole row of its deflection (TECT_S). Te -> 0 is local Airy; the flexure of uniform (width 0) layers
+!    is their Airy split (a uniform load). No thermal (temperature) density: crystal densities only, as for Airy.
 !  - Airy isostasy closes each removed row from above (everything above moves down one row, air enters at the
 !    top) or from below (everything below moves up one row, mantle enters at the base), in the proportion
 !    (rho_mantle - rho_row)/rho_mantle from above, the rest from below (densities: the lithostatic crystal
@@ -119,6 +129,27 @@ DO tJ=1,3
  END DO
  TECT_GW(:,tJ)=TECT_GW(:,tJ)/(t_r(1)*deltaX)
 END DO
+! flexure weights (ELASTIC_THICKNESS > 0): fraction of a column's Airy deflection that lands d cells away
+ALLOCATE(TECT_Q(BASE_X,BASE_Z),TECT_S(BASE_X,BASE_Z),TECT_FK(0:BASE_X-1),TECT_FL(BASE_X),TECT_FR(BASE_X))
+TECT_Q=0.0; TECT_S=0; TECT_FK=0.0; TECT_FL=0.0; TECT_FR=0.0
+TECT_FK(0)=1.0
+IF (ELASTIC_THICKNESS>0.0) THEN
+ t_r(1)=7.0D10*DBLE(ELASTIC_THICKNESS)**3/(12.0D0*(1.0D0-0.25D0**2))   ! flexural rigidity D (N m)
+ TECT_ALPHA=(4.0D0*t_r(1)/(3229.0D0*9.81D0))**0.25D0                  ! flexural parameter (m), mantle density
+ t_r(2)=0.5D0*deltaX/TECT_ALPHA
+ TECT_FK(0)=1.0D0-EXP(-t_r(2))*COS(t_r(2))
+ DO tI=1,BASE_X-1
+  t_r(2)=(DBLE(tI)-0.5D0)*deltaX/TECT_ALPHA
+  t_r(3)=(DBLE(tI)+0.5D0)*deltaX/TECT_ALPHA
+  TECT_FK(tI)=0.5D0*(EXP(-t_r(2))*COS(t_r(2))-EXP(-t_r(3))*COS(t_r(3)))
+ END DO
+ DO tI=1,BASE_X
+  t_r(2)=(DBLE(tI)-0.5D0)*deltaX/TECT_ALPHA
+  t_r(3)=(DBLE(BASE_X-tI)+0.5D0)*deltaX/TECT_ALPHA
+  TECT_FL(tI)=0.5D0*EXP(-t_r(2))*COS(t_r(2))
+  TECT_FR(tI)=0.5D0*EXP(-t_r(3))*COS(t_r(3))
+ END DO
+END IF
 IF (TECT_ON .AND. NAIR<=0) THEN
  WRITE(*,*) 'init_tectonics: extension/compression needs air rows above the ground (AIR_THICKNESS > 0)'
  STOP 1
@@ -134,8 +165,15 @@ IF (TH_N>0) WRITE(987675,'(A,I4,A)') '# rates from TECTONIC_HISTORY (',TH_N,' li
 WRITE(987675,'(A,F10.1,A,F8.1,A)') '# domain width W ',REAL(BASE_X)*deltaX,' m, cell ',deltaX,' m'
 WRITE(987675,'(A,3F10.1,A)') '# TECTONIC_WIDTHS (m, Gaussian thinning zone; 0 uniform)',TECTONIC_WIDTHS, &
    '; localized layers: rows_removed and closed_from_above/below count the center column'
+IF (ELASTIC_THICKNESS>0.0) THEN
+ WRITE(987675,'(A,F9.1,A,F9.1,A)') '# flexural isostasy: ELASTIC_THICKNESS',ELASTIC_THICKNESS,' m, flexural parameter', &
+    TECT_ALPHA,' m'
+ELSE
+ WRITE(987675,'(A)') '# local (Airy) isostasy (ELASTIC_THICKNESS 0)'
+END IF
 OPEN(987676,FILE='TECTONICS_PROFILE')
-WRITE(987676,'(A)') '# every 100 steps, middle K: step time_yr I x_m rows upper lower mantle, ground row, Moho row'
+WRITE(987676,'(A)') '# every 100 steps, middle K: step time_yr I x_m rows upper lower mantle, ground row, Moho row, '// &
+   'Airy deflection (rows), flexural rows moved down'
 WRITE(987675,'(A)') '# step time_yr opening_m(upper,lower,mantle) columns_gained(u,l,m) rows_removed(u,l,m) '// &
    'closed_from_above closed_from_below | center column: rows upper lower mantle, ground row, Moho row'
 CALL tect_info
@@ -193,6 +231,7 @@ IF (t_loc) THEN
  DO tL=1,3
   CALL tect_vertical(tL,t_v(tL)*t_dt,t_ev)
  END DO
+ IF (ELASTIC_THICKNESS>0.0) CALL tect_flexure(t_ev)
 END IF
 IF (t_ev>0 .OR. MOD(ZZ,100)==0) CALL tect_info
 IF (MOD(ZZ,100)==0) CALL tect_profile
@@ -374,7 +413,11 @@ DO tK=1,BASE_Z
  ! localized thinning: the per-column accumulators move with the rock (each column keeps its own strain history)
  TECT_RC(:,tK,tL)=TECT_RC(SRC,tK,tL)
  TECT_NC(:,tK,tL)=TECT_NC(SRC,tK,tL)
- IF (tL==1) TECT_SC(:,tK)=TECT_SC(SRC,tK)
+ IF (tL==1) THEN
+  TECT_SC(:,tK)=TECT_SC(SRC,tK)
+  TECT_Q(:,tK)=TECT_Q(SRC,tK)
+  TECT_S(:,tK)=TECT_S(SRC,tK)
+ END IF
 END DO
 END SUBROUTINE tect_column
 
@@ -432,7 +475,6 @@ DOUBLE PRECISION,INTENT(IN)::tu
 LOGICAL,INTENT(IN)::t_above
 INTEGER::tJ,tjb,tjt,tnl,tjr
 INTEGER::SRC(BASE_Y)
-DOUBLE PRECISION::t1,t2
 CALL tect_span(tI,tK,tL,tjb,tjt)
 tnl=tjt-tjb+1
 IF (tnl<1) RETURN
@@ -465,22 +507,84 @@ ELSE                                     ! repeat row tjr; below moves down, the
   SRC(tJ)=tJ+1
  END DO
 END IF
+CALL tect_apply(tI,tK,SRC,tdir==1 .AND. .NOT. t_above,.NOT. t_above)
+END SUBROUTINE tect_move
+
+
+! column (tI,tK) rearranged by SRC (rows from SRC(J) to J), with base inflow (t_in: the base row repeated, warmer
+! by the base gradient), the stored boundary temperatures and, if the base changed (t_base), the bottom temperature
+SUBROUTINE tect_apply(tI,tK,SRC,t_in,t_base)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::tI,tK
+INTEGER,INTENT(IN)::SRC(BASE_Y)
+LOGICAL,INTENT(IN)::t_in,t_base
+DOUBLE PRECISION::t1,t2
 t1=newA(tI,1,tK)
 t2=MAX(t1,MIN(t1+TECT_G0(tI,tK),TECT_TASTH))   ! inflow temperature
 CALL shift_column(tI,tK,SRC)
 IF (RADIOGENIC==1) HRAD(tI,:,tK)=HRAD(tI,SRC,tK)
-IF (tdir==1 .AND. .NOT. t_above) THEN    ! the geotherm continues below the base
+IF (t_in) THEN                           ! the geotherm continues below the base
  newA(tI,1,tK)=t2
  oldA(tI,1,tK)=newA(tI,1,tK)
  Temp(tI,1,tK)=newA(tI,1,tK)
  MAXTEMP(tI,1,tK)=MAX(MAXTEMP(tI,1,tK),newA(tI,1,tK))
 END IF
-IF (tI==1) CALL tect_side(TB_XLO(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-IF (tI==BASE_X) CALL tect_side(TB_XHI(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-IF (tK==1) CALL tect_side(TB_ZLO(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-IF (tK==BASE_Z) CALL tect_side(TB_ZHI(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-IF (BOTTOM_BC==1 .AND. .NOT. t_above) TB_BOT(tI,tK)=newA(tI,1,tK)
-END SUBROUTINE tect_move
+IF (tI==1) CALL tect_side(TB_XLO(:,tK),SRC,t_in,TECT_G0(tI,tK))
+IF (tI==BASE_X) CALL tect_side(TB_XHI(:,tK),SRC,t_in,TECT_G0(tI,tK))
+IF (tK==1) CALL tect_side(TB_ZLO(tI,:),SRC,t_in,TECT_G0(tI,tK))
+IF (tK==BASE_Z) CALL tect_side(TB_ZHI(tI,:),SRC,t_in,TECT_G0(tI,tK))
+IF (BOTTOM_BC==1 .AND. t_base) TB_BOT(tI,tK)=newA(tI,1,tK)
+END SUBROUTINE tect_apply
+
+
+! flexural isostasy: the deflection of every column (Airy deflections TECT_Q spread by the plate weights), each
+! column moved down or up whole rows to the nearest row of its deflection
+SUBROUTINE tect_flexure(t_ev)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(INOUT)::t_ev
+INTEGER::tI,tK,tj2,tn,tJ
+INTEGER::SRC(BASE_Y)
+DOUBLE PRECISION::tw(BASE_X)
+DO tK=1,BASE_Z
+ DO tI=1,BASE_X
+  tw(tI)=TECT_FL(tI)*TECT_Q(1,tK)+TECT_FR(tI)*TECT_Q(BASE_X,tK)
+  DO tj2=1,BASE_X
+   tw(tI)=tw(tI)+TECT_FK(ABS(tI-tj2))*TECT_Q(tj2,tK)
+  END DO
+ END DO
+ DO tI=1,BASE_X
+  tn=NINT(tw(tI))
+  DO WHILE (TECT_S(tI,tK)<tn)              ! down: the base row leaves, air enters at the top
+   IF (MaterialSwitch(tI,BASE_Y,tK)/=AIR_MAT) THEN
+    WRITE(*,*) 'tectonics: the ground reached the top of the grid; more AIR_THICKNESS is needed'
+    STOP 1
+   END IF
+   DO tJ=1,BASE_Y-1
+    SRC(tJ)=tJ+1
+   END DO
+   SRC(BASE_Y)=BASE_Y
+   CALL tect_apply(tI,tK,SRC,.FALSE.,.TRUE.)
+   TECT_S(tI,tK)=TECT_S(tI,tK)+1
+   IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) t_ev=t_ev+1
+  END DO
+  DO WHILE (TECT_S(tI,tK)>tn)              ! up: base inflow, the top (air) row leaves
+   IF (MaterialSwitch(tI,BASE_Y,tK)/=AIR_MAT) THEN
+    WRITE(*,*) 'tectonics: the ground reached the top of the grid; more AIR_THICKNESS is needed'
+    STOP 1
+   END IF
+   SRC(1)=1
+   DO tJ=2,BASE_Y
+    SRC(tJ)=tJ-1
+   END DO
+   CALL tect_apply(tI,tK,SRC,.TRUE.,.TRUE.)
+   TECT_S(tI,tK)=TECT_S(tI,tK)-1
+   IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) t_ev=t_ev+1
+  END DO
+ END DO
+END DO
+END SUBROUTINE tect_flexure
 
 
 ! localized thinning: one row of layer tL removed (tdir=1) or repeated (tdir=-1) in column (tI,tK) alone, with the
@@ -501,9 +605,14 @@ tjr=tjb+MIN(tjt-tjb,INT(tu*REAL(tjt-tjb+1)))
 t_rr=litho_rho(MaterialSwitch(tI,tjr,tK),POROSITY(tI,tjr,tK),LITHO_P(tI,tjr,tK)/1.0e8)
 t_rm=litho_rho(MaterialSwitch(tI,1,tK),POROSITY(tI,1,tK),LITHO_P(tI,1,tK)/1.0e8)
 t_fa=MAX(0.0D0,MIN(1.0D0,(t_rm-t_rr)/t_rm))
-TECT_SC(tI,tK)=TECT_SC(tI,tK)+t_fa
-t_above=(TECT_SC(tI,tK)>=1.0)
-IF (t_above) TECT_SC(tI,tK)=TECT_SC(tI,tK)-1.0
+TECT_Q(tI,tK)=TECT_Q(tI,tK)+REAL(tdir)*t_fa   ! Airy deflection (rows; the flexural load)
+IF (ELASTIC_THICKNESS>0.0) THEN               ! flexure: close from below; the column moves in tect_flexure
+ t_above=.FALSE.
+ELSE
+ TECT_SC(tI,tK)=TECT_SC(tI,tK)+t_fa
+ t_above=(TECT_SC(tI,tK)>=1.0)
+ IF (t_above) TECT_SC(tI,tK)=TECT_SC(tI,tK)-1.0
+END IF
 IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) THEN
  TECT_NV(tL)=TECT_NV(tL)+1
  IF (t_above) THEN
@@ -579,8 +688,8 @@ DO tI=1,BASE_X
   tn(tect_layer(tI,tJ,tK))=tn(tect_layer(tI,tJ,tK))+1
   IF (tect_layer(tI,tJ,tK)/=0) tg=tJ
  END DO
- WRITE(987676,'(I8,F12.1,I6,F11.1,3I5,2I6)') ZZ,REAL(ZZ)*DeltaTime/(86400.0*365.0),tI,(REAL(tI)-0.5)*deltaX, &
-    tn(1),tn(2),tn(3),tg,tn(3)
+ WRITE(987676,'(I8,F12.1,I6,F11.1,3I5,2I6,F9.2,I6)') ZZ,REAL(ZZ)*DeltaTime/(86400.0*365.0),tI,(REAL(tI)-0.5)*deltaX, &
+    tn(1),tn(2),tn(3),tg,tn(3),TECT_Q(tI,tK),TECT_S(tI,tK)
 END DO
 FLUSH(987676)
 END SUBROUTINE tect_profile
