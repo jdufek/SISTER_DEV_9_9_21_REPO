@@ -8,6 +8,10 @@
 !   3 mantle (MANTLE_MAT) down to the base of the domain.
 ! Equal rates give uniform (McKenzie) stretching; different rates give crustal (upper vs lower crust) or
 ! lithospheric (crust vs mantle) depth-dependent thinning (Royden and Keen 1980; Svartman Dias et al. 2016).
+! Localized thinning (INPUT TECTONIC_WIDTHS > 0 for a layer): the layer's strain rate across x is a Gaussian of
+! that width (standard deviation) centered in the domain, eps(x) = v*g(x) with the integral of g over the width 1,
+! so the center thins more than the edges (a rift neck); different widths per layer give the depth-dependent
+! geometry of Svartman Dias et al. (2016, Fig. 1): e.g. a mantle zone narrower than the crust's. Width 0: uniform.
 ! A file TECTONIC_HISTORY in the run folder (lines: time_yr v_upper v_lower v_mantle; # comments) overrides the
 ! INPUT rates, linear in time between its lines and constant outside them.
 !
@@ -16,12 +20,18 @@
 !    row of the layer (the layer of a row is taken at the insertion column) the cells on the far side of an
 !    insertion column, away from the center, move out by one cell; the edge cell leaves the domain. Compression:
 !    the cell at the column is removed, the far side moves in and the edge cell is repeated (far field).
-!    Insertion columns follow a golden-ratio sequence over each half, alternating sides, so the displacement is
-!    on average proportional to the distance from the center (uniform strain).
+!    Insertion columns follow a golden-ratio sequence over each half, alternating sides, mapped through the
+!    cumulative strain weight of that half, so the displacement is on average the integral of the strain rate from
+!    the center (uniform strain: proportional to the distance). A row moves with the layer it belongs to in the far
+!    field (the edge column of that side, before the layer's column moves; flat layers there), so each row moves once per
+!    column gained even where the layer boundaries slope (horizontal velocity by depth band, an approximation).
 !  - vertical (volume): each column gained removes NROWS/BASE_X rows of the layer (NROWS: its rows at the center
 !    column); a whole row of the layer is removed in every column when that adds up to one (a row at a
 !    golden-ratio fraction of the layer's thickness), so a layer's thickness follows H0*exp(-opening/W).
-!    Compression repeats a row.
+!    Compression repeats a row. Localized thinning: each column instead thins at its own rate, eps(x)*NROWS(x),
+!    a row of that column removed when that adds up to one, with its own Airy split (local isostasy, no flexure);
+!    these accumulators move with the rock in the column moves (positions fixed in x would thin columns unevenly as
+!    the rock passes through them). All column moves of a step come before its vertical moves.
 !  - Airy isostasy closes each removed row from above (everything above moves down one row, air enters at the
 !    top) or from below (everything below moves up one row, mantle enters at the base), in the proportion
 !    (rho_mantle - rho_row)/rho_mantle from above, the rest from below (densities: the lithostatic crystal
@@ -91,6 +101,24 @@ IF (t_ios==0) THEN
  TH_N=t_n
 END IF
 TECT_ON=(ANY(TECTONIC_RATES/=0.0) .OR. TH_N>0)
+! strain weight of each column for each layer (1/m; uniform, or a Gaussian of width TECTONIC_WIDTHS centered in x)
+ALLOCATE(TECT_GW(BASE_X,3),TECT_RC(BASE_X,BASE_Z,3),TECT_SC(BASE_X,BASE_Z),TECT_NC(BASE_X,BASE_Z,3))
+ALLOCATE(TECT_BAND(BASE_Y,BASE_Z,2))
+TECT_RC=0.0; TECT_SC=0.0; TECT_NC=0
+DO tJ=1,3
+ DO tI=1,BASE_X
+  IF (TECTONIC_WIDTHS(tJ)>0.0) THEN
+   TECT_GW(tI,tJ)=EXP(-0.5*(((REAL(tI)-0.5)*deltaX-0.5*REAL(BASE_X)*deltaX)/TECTONIC_WIDTHS(tJ))**2)
+  ELSE
+   TECT_GW(tI,tJ)=1.0
+  END IF
+ END DO
+ t_r(1)=0.0   ! (the run module has a variable SUM, so no SUM intrinsic here)
+ DO tI=1,BASE_X
+  t_r(1)=t_r(1)+TECT_GW(tI,tJ)
+ END DO
+ TECT_GW(:,tJ)=TECT_GW(:,tJ)/(t_r(1)*deltaX)
+END DO
 IF (TECT_ON .AND. NAIR<=0) THEN
  WRITE(*,*) 'init_tectonics: extension/compression needs air rows above the ground (AIR_THICKNESS > 0)'
  STOP 1
@@ -104,18 +132,24 @@ WRITE(987675,'(A,3F10.5,A,F9.1,A)') '# TECTONIC_RATES (m/yr: upper crust, lower 
    '  UPPER_CRUST_DEPTH',UPPER_CRUST_DEPTH,' m'
 IF (TH_N>0) WRITE(987675,'(A,I4,A)') '# rates from TECTONIC_HISTORY (',TH_N,' lines)'
 WRITE(987675,'(A,F10.1,A,F8.1,A)') '# domain width W ',REAL(BASE_X)*deltaX,' m, cell ',deltaX,' m'
+WRITE(987675,'(A,3F10.1,A)') '# TECTONIC_WIDTHS (m, Gaussian thinning zone; 0 uniform)',TECTONIC_WIDTHS, &
+   '; localized layers: rows_removed and closed_from_above/below count the center column'
+OPEN(987676,FILE='TECTONICS_PROFILE')
+WRITE(987676,'(A)') '# every 100 steps, middle K: step time_yr I x_m rows upper lower mantle, ground row, Moho row'
 WRITE(987675,'(A)') '# step time_yr opening_m(upper,lower,mantle) columns_gained(u,l,m) rows_removed(u,l,m) '// &
    'closed_from_above closed_from_below | center column: rows upper lower mantle, ground row, Moho row'
 CALL tect_info
+IF (TECT_ON) CALL tect_profile
 END SUBROUTINE init_tectonics
 
 
 SUBROUTINE tectonics
 USE run
 IMPLICIT NONE
-INTEGER::tL,t_nr,t_ev
+INTEGER::tL,t_nr,t_ev,tK,tjb
+LOGICAL::t_loc
 DOUBLE PRECISION::t_v(3),t_dt,t_yr
-INTEGER,EXTERNAL::tect_nrows
+INTEGER,EXTERNAL::tect_nrows,tect_layer
 IF (.NOT. TECT_ON) RETURN
 IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! base gradient (C per row) of the geotherm at the first step (after any spin-up)
  ALLOCATE(TECT_G0(BASE_X,BASE_Z))
@@ -127,36 +161,82 @@ t_dt=DeltaTime/(86400.0*365.0)
 t_yr=REAL(ZZ)*t_dt
 CALL tect_rates(t_yr,t_v)
 t_ev=0
+! localized thinning (any TECTONIC_WIDTHS > 0): the column moves of every layer first, then the vertical moves,
+! so the far-field bands match the rows they move; uniform: layer by layer (as first built)
+t_loc=ANY(TECTONIC_WIDTHS>0.0)
 DO tL=1,3
+ DO tK=1,BASE_Z   ! far-field layer of each row (edge columns), for this layer's column moves
+  DO tjb=1,BASE_Y
+   TECT_BAND(tjb,tK,1)=tect_layer(1,tjb,tK)
+   TECT_BAND(tjb,tK,2)=tect_layer(BASE_X,tjb,tK)
+  END DO
+ END DO
  TECT_OPEN(tL)=TECT_OPEN(tL)+t_v(tL)*t_dt
  TECT_CUM(tL)=TECT_CUM(tL)+t_v(tL)*t_dt
  DO WHILE (TECT_OPEN(tL)>=deltaX)
   TECT_OPEN(tL)=TECT_OPEN(tL)-deltaX
   t_nr=tect_nrows(tL)
   CALL tect_column(tL,1)
-  TECT_ROWS(tL)=TECT_ROWS(tL)+REAL(t_nr)/REAL(BASE_X)
+  IF (TECTONIC_WIDTHS(tL)<=0.0) TECT_ROWS(tL)=TECT_ROWS(tL)+REAL(t_nr)/REAL(BASE_X)
   t_ev=t_ev+1
  END DO
  DO WHILE (TECT_OPEN(tL)<=-deltaX)
   TECT_OPEN(tL)=TECT_OPEN(tL)+deltaX
   t_nr=tect_nrows(tL)
   CALL tect_column(tL,-1)
-  TECT_ROWS(tL)=TECT_ROWS(tL)-REAL(t_nr)/REAL(BASE_X)
+  IF (TECTONIC_WIDTHS(tL)<=0.0) TECT_ROWS(tL)=TECT_ROWS(tL)-REAL(t_nr)/REAL(BASE_X)
   t_ev=t_ev+1
  END DO
- DO WHILE (TECT_ROWS(tL)>=1.0)
-  TECT_ROWS(tL)=TECT_ROWS(tL)-1.0
-  CALL tect_row(tL,1)
-  t_ev=t_ev+1
- END DO
- DO WHILE (TECT_ROWS(tL)<=-1.0)
-  TECT_ROWS(tL)=TECT_ROWS(tL)+1.0
-  CALL tect_row(tL,-1)
-  t_ev=t_ev+1
- END DO
+ IF (.NOT. t_loc) CALL tect_vertical(tL,t_v(tL)*t_dt,t_ev)
 END DO
+IF (t_loc) THEN
+ DO tL=1,3
+  CALL tect_vertical(tL,t_v(tL)*t_dt,t_ev)
+ END DO
+END IF
 IF (t_ev>0 .OR. MOD(ZZ,100)==0) CALL tect_info
+IF (MOD(ZZ,100)==0) CALL tect_profile
 END SUBROUTINE tectonics
+
+
+! vertical moves of layer tL in one step (t_open: its opening this step, m): localized, each column at its own rate;
+! uniform, whole rows as the columns gained add up (TECT_ROWS)
+SUBROUTINE tect_vertical(tL,t_open,t_ev)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::tL
+DOUBLE PRECISION,INTENT(IN)::t_open
+INTEGER,INTENT(INOUT)::t_ev
+INTEGER::tI,tK,tjb,tjt
+IF (TECTONIC_WIDTHS(tL)>0.0) THEN
+ DO tK=1,BASE_Z
+  DO tI=1,BASE_X
+   CALL tect_span(tI,tK,tL,tjb,tjt)
+   TECT_RC(tI,tK,tL)=TECT_RC(tI,tK,tL)+t_open*TECT_GW(tI,tL)*REAL(MAX(0,tjt-tjb+1))
+   DO WHILE (TECT_RC(tI,tK,tL)>=1.0)
+    TECT_RC(tI,tK,tL)=TECT_RC(tI,tK,tL)-1.0
+    CALL tect_row_local(tI,tK,tL,1)
+    IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) t_ev=t_ev+1
+   END DO
+   DO WHILE (TECT_RC(tI,tK,tL)<=-1.0)
+    TECT_RC(tI,tK,tL)=TECT_RC(tI,tK,tL)+1.0
+    CALL tect_row_local(tI,tK,tL,-1)
+    IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) t_ev=t_ev+1
+   END DO
+  END DO
+ END DO
+END IF
+DO WHILE (TECT_ROWS(tL)>=1.0)
+ TECT_ROWS(tL)=TECT_ROWS(tL)-1.0
+ CALL tect_row(tL,1)
+ t_ev=t_ev+1
+END DO
+DO WHILE (TECT_ROWS(tL)<=-1.0)
+ TECT_ROWS(tL)=TECT_ROWS(tL)+1.0
+ CALL tect_row(tL,-1)
+ t_ev=t_ev+1
+END DO
+END SUBROUTINE tect_vertical
 
 
 ! rates (m/yr) of the three layers at time t_yr: INPUT, or TECTONIC_HISTORY interpolated
@@ -221,7 +301,7 @@ IMPLICIT NONE
 INTEGER,INTENT(IN)::tL,tdir
 INTEGER::tI,tJ,tK,tc,tii,tside,tn
 INTEGER::SRC(BASE_X)
-DOUBLE PRECISION::tu
+DOUBLE PRECISION::tu,tcum,tsum
 INTEGER,EXTERNAL::tect_layer
 TECT_NH(tL)=TECT_NH(tL)+1
 tn=TECT_NH(tL)
@@ -233,7 +313,21 @@ DO tI=1,BASE_X
  SRC(tI)=tI
 END DO
 IF (tside==1) THEN
- tii=MIN(BASE_X,tc+1+INT(tu*REAL(BASE_X-tc)))
+ IF (TECTONIC_WIDTHS(tL)>0.0) THEN   ! first column whose cumulative weight from the center reaches tu
+  tsum=0.0
+  DO tI=tc+1,BASE_X
+   tsum=tsum+TECT_GW(tI,tL)
+  END DO
+  tcum=0.0; tii=BASE_X
+  DO tI=tc+1,BASE_X
+   tcum=tcum+TECT_GW(tI,tL)/tsum
+   IF (tcum>=tu) THEN
+    tii=tI; EXIT
+   END IF
+  END DO
+ ELSE
+  tii=MIN(BASE_X,tc+1+INT(tu*REAL(BASE_X-tc)))
+ END IF
  IF (tdir==1) THEN
   DO tI=tii+1,BASE_X
    SRC(tI)=tI-1
@@ -244,7 +338,21 @@ IF (tside==1) THEN
   END DO
  END IF
 ELSE
- tii=MAX(1,tc-INT(tu*REAL(tc)))
+ IF (TECTONIC_WIDTHS(tL)>0.0) THEN
+  tsum=0.0
+  DO tI=1,tc
+   tsum=tsum+TECT_GW(tI,tL)
+  END DO
+  tcum=0.0; tii=1
+  DO tI=tc,1,-1
+   tcum=tcum+TECT_GW(tI,tL)/tsum
+   IF (tcum>=tu) THEN
+    tii=tI; EXIT
+   END IF
+  END DO
+ ELSE
+  tii=MAX(1,tc-INT(tu*REAL(tc)))
+ END IF
  IF (tdir==1) THEN
   DO tI=1,tii-1
    SRC(tI)=tI+1
@@ -257,12 +365,16 @@ ELSE
 END IF
 DO tK=1,BASE_Z
  DO tJ=1,BASE_Y
-  IF (tect_layer(tii,tJ,tK)/=tL) CYCLE
+  IF (TECT_BAND(tJ,tK,(3+tside)/2)/=tL) CYCLE   ! side -1: band 1 (I=1), side 1: band 2 (I=BASE_X)
   CALL shift_row(tJ,tK,SRC)
   IF (RADIOGENIC==1) HRAD(:,tJ,tK)=HRAD(SRC,tJ,tK)
   IF (tK==1) TB_ZLO(:,tJ)=TB_ZLO(SRC,tJ)
   IF (tK==BASE_Z) TB_ZHI(:,tJ)=TB_ZHI(SRC,tJ)
  END DO
+ ! localized thinning: the per-column accumulators move with the rock (each column keeps its own strain history)
+ TECT_RC(:,tK,tL)=TECT_RC(SRC,tK,tL)
+ TECT_NC(:,tK,tL)=TECT_NC(SRC,tK,tL)
+ IF (tL==1) TECT_SC(:,tK)=TECT_SC(SRC,tK)
 END DO
 END SUBROUTINE tect_column
 
@@ -272,9 +384,8 @@ SUBROUTINE tect_row(tL,tdir)
 USE run
 IMPLICIT NONE
 INTEGER,INTENT(IN)::tL,tdir
-INTEGER::tI,tJ,tK,tn,tjb,tjt,tnl,tjr,tcnt
-INTEGER::SRC(BASE_Y)
-DOUBLE PRECISION::tu,t_rr,t_rm,t_fa,t1,t2
+INTEGER::tI,tK,tn,tjb,tjt,tjr,tcnt
+DOUBLE PRECISION::tu,t_rr,t_rm,t_fa
 LOGICAL::t_above
 INTEGER,EXTERNAL::tect_layer
 DOUBLE PRECISION,EXTERNAL::litho_rho
@@ -305,56 +416,104 @@ ELSE
 END IF
 DO tK=1,BASE_Z
  DO tI=1,BASE_X
-  CALL tect_span(tI,tK,tL,tjb,tjt)
-  tnl=tjt-tjb+1
-  IF (tnl<1) CYCLE
-  tjr=tjb+MIN(tnl-1,INT(tu*REAL(tnl)))
-  DO tJ=1,BASE_Y
-   SRC(tJ)=tJ
-  END DO
-  IF (tdir==1 .AND. t_above) THEN          ! remove row tjr; above moves down, air enters at the top
-   DO tJ=tjr,BASE_Y-1
-    SRC(tJ)=tJ+1
-   END DO
-  ELSE IF (tdir==1) THEN                   ! remove row tjr; below moves up, the base row is repeated
-   DO tJ=2,tjr
-    SRC(tJ)=tJ-1
-   END DO
-  ELSE IF (t_above) THEN                   ! repeat row tjr; above moves up, the top (air) row leaves
-   IF (MaterialSwitch(tI,BASE_Y,tK)/=AIR_MAT) THEN
-    WRITE(*,*) 'tectonics: the ground reached the top of the grid; more AIR_THICKNESS is needed'
-    STOP 1
-   END IF
-   DO tJ=tjr+1,BASE_Y
-    SRC(tJ)=tJ-1
-   END DO
-  ELSE                                     ! repeat row tjr; below moves down, the base row leaves
-   IF (tL<3 .AND. MaterialSwitch(tI,1,tK)/=MANTLE_MAT) THEN
-    WRITE(*,*) 'tectonics: the thickening crust reached the base of the grid; a deeper domain is needed'
-    STOP 1
-   END IF
-   DO tJ=1,tjr-1
-    SRC(tJ)=tJ+1
-   END DO
-  END IF
-  t1=newA(tI,1,tK)
-  t2=MAX(t1,MIN(t1+TECT_G0(tI,tK),TECT_TASTH))   ! inflow temperature
-  CALL shift_column(tI,tK,SRC)
-  IF (RADIOGENIC==1) HRAD(tI,:,tK)=HRAD(tI,SRC,tK)
-  IF (tdir==1 .AND. .NOT. t_above) THEN    ! the geotherm continues below the base
-   newA(tI,1,tK)=t2
-   oldA(tI,1,tK)=newA(tI,1,tK)
-   Temp(tI,1,tK)=newA(tI,1,tK)
-   MAXTEMP(tI,1,tK)=MAX(MAXTEMP(tI,1,tK),newA(tI,1,tK))
-  END IF
-  IF (tI==1) CALL tect_side(TB_XLO(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-  IF (tI==BASE_X) CALL tect_side(TB_XHI(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-  IF (tK==1) CALL tect_side(TB_ZLO(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-  IF (tK==BASE_Z) CALL tect_side(TB_ZHI(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
-  IF (BOTTOM_BC==1 .AND. .NOT. t_above) TB_BOT(tI,tK)=newA(tI,1,tK)
+  CALL tect_move(tI,tK,tL,tdir,tu,t_above)
  END DO
 END DO
 END SUBROUTINE tect_row
+
+
+! one row of layer tL removed (tdir=1) or repeated (tdir=-1) in column (tI,tK), at fraction tu of the layer's
+! thickness, closed from above (t_above) or below, with base inflow and the stored boundary temperatures
+SUBROUTINE tect_move(tI,tK,tL,tdir,tu,t_above)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::tI,tK,tL,tdir
+DOUBLE PRECISION,INTENT(IN)::tu
+LOGICAL,INTENT(IN)::t_above
+INTEGER::tJ,tjb,tjt,tnl,tjr
+INTEGER::SRC(BASE_Y)
+DOUBLE PRECISION::t1,t2
+CALL tect_span(tI,tK,tL,tjb,tjt)
+tnl=tjt-tjb+1
+IF (tnl<1) RETURN
+tjr=tjb+MIN(tnl-1,INT(tu*REAL(tnl)))
+DO tJ=1,BASE_Y
+ SRC(tJ)=tJ
+END DO
+IF (tdir==1 .AND. t_above) THEN          ! remove row tjr; above moves down, air enters at the top
+ DO tJ=tjr,BASE_Y-1
+  SRC(tJ)=tJ+1
+ END DO
+ELSE IF (tdir==1) THEN                   ! remove row tjr; below moves up, the base row is repeated
+ DO tJ=2,tjr
+  SRC(tJ)=tJ-1
+ END DO
+ELSE IF (t_above) THEN                   ! repeat row tjr; above moves up, the top (air) row leaves
+ IF (MaterialSwitch(tI,BASE_Y,tK)/=AIR_MAT) THEN
+  WRITE(*,*) 'tectonics: the ground reached the top of the grid; more AIR_THICKNESS is needed'
+  STOP 1
+ END IF
+ DO tJ=tjr+1,BASE_Y
+  SRC(tJ)=tJ-1
+ END DO
+ELSE                                     ! repeat row tjr; below moves down, the base row leaves
+ IF (tL<3 .AND. MaterialSwitch(tI,1,tK)/=MANTLE_MAT) THEN
+  WRITE(*,*) 'tectonics: the thickening crust reached the base of the grid; a deeper domain is needed'
+  STOP 1
+ END IF
+ DO tJ=1,tjr-1
+  SRC(tJ)=tJ+1
+ END DO
+END IF
+t1=newA(tI,1,tK)
+t2=MAX(t1,MIN(t1+TECT_G0(tI,tK),TECT_TASTH))   ! inflow temperature
+CALL shift_column(tI,tK,SRC)
+IF (RADIOGENIC==1) HRAD(tI,:,tK)=HRAD(tI,SRC,tK)
+IF (tdir==1 .AND. .NOT. t_above) THEN    ! the geotherm continues below the base
+ newA(tI,1,tK)=t2
+ oldA(tI,1,tK)=newA(tI,1,tK)
+ Temp(tI,1,tK)=newA(tI,1,tK)
+ MAXTEMP(tI,1,tK)=MAX(MAXTEMP(tI,1,tK),newA(tI,1,tK))
+END IF
+IF (tI==1) CALL tect_side(TB_XLO(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
+IF (tI==BASE_X) CALL tect_side(TB_XHI(:,tK),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
+IF (tK==1) CALL tect_side(TB_ZLO(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
+IF (tK==BASE_Z) CALL tect_side(TB_ZHI(tI,:),SRC,tdir==1 .AND. .NOT. t_above,TECT_G0(tI,tK))
+IF (BOTTOM_BC==1 .AND. .NOT. t_above) TB_BOT(tI,tK)=newA(tI,1,tK)
+END SUBROUTINE tect_move
+
+
+! localized thinning: one row of layer tL removed (tdir=1) or repeated (tdir=-1) in column (tI,tK) alone, with the
+! column's own Airy split (lithostatic densities of the row and of the column's base row)
+SUBROUTINE tect_row_local(tI,tK,tL,tdir)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::tI,tK,tL,tdir
+INTEGER::tjb,tjt,tjr
+DOUBLE PRECISION::tu,t_rr,t_rm,t_fa
+LOGICAL::t_above
+DOUBLE PRECISION,EXTERNAL::litho_rho
+CALL tect_span(tI,tK,tL,tjb,tjt)
+IF (tjt<tjb) RETURN
+TECT_NC(tI,tK,tL)=TECT_NC(tI,tK,tL)+1
+tu=MOD(DBLE(TECT_NC(tI,tK,tL))*0.6180339887498949D0,1.0D0)
+tjr=tjb+MIN(tjt-tjb,INT(tu*REAL(tjt-tjb+1)))
+t_rr=litho_rho(MaterialSwitch(tI,tjr,tK),POROSITY(tI,tjr,tK),LITHO_P(tI,tjr,tK)/1.0e8)
+t_rm=litho_rho(MaterialSwitch(tI,1,tK),POROSITY(tI,1,tK),LITHO_P(tI,1,tK)/1.0e8)
+t_fa=MAX(0.0D0,MIN(1.0D0,(t_rm-t_rr)/t_rm))
+TECT_SC(tI,tK)=TECT_SC(tI,tK)+t_fa
+t_above=(TECT_SC(tI,tK)>=1.0)
+IF (t_above) TECT_SC(tI,tK)=TECT_SC(tI,tK)-1.0
+IF (tI==BASE_X/2 .AND. tK==BASE_Z/2) THEN
+ TECT_NV(tL)=TECT_NV(tL)+1
+ IF (t_above) THEN
+  TECT_NA=TECT_NA+1
+ ELSE
+  TECT_NB=TECT_NB+1
+ END IF
+END IF
+CALL tect_move(tI,tK,tL,tdir,tu,t_above)
+END SUBROUTINE tect_row_local
 
 
 ! stored boundary temperatures of one side column moved with its rows (warmer by the base gradient on inflow)
@@ -405,3 +564,23 @@ WRITE(987675,'(I8,F12.1,3F11.1,6I6,2I6,3X,3I5,2I6)') ZZ,REAL(ZZ)*DeltaTime/(8640
    TECT_NA,TECT_NB,tn(1),tn(2),tn(3),tg,tn(3)
 FLUSH(987675)
 END SUBROUTINE tect_info
+
+
+! layer rows across x (middle K) every 100 steps: TECTONICS_PROFILE
+SUBROUTINE tect_profile
+USE run
+IMPLICIT NONE
+INTEGER::tI,tJ,tK,tn(0:3),tg
+INTEGER,EXTERNAL::tect_layer
+tK=BASE_Z/2
+DO tI=1,BASE_X
+ tn=0; tg=0
+ DO tJ=1,BASE_Y
+  tn(tect_layer(tI,tJ,tK))=tn(tect_layer(tI,tJ,tK))+1
+  IF (tect_layer(tI,tJ,tK)/=0) tg=tJ
+ END DO
+ WRITE(987676,'(I8,F12.1,I6,F11.1,3I5,2I6)') ZZ,REAL(ZZ)*DeltaTime/(86400.0*365.0),tI,(REAL(tI)-0.5)*deltaX, &
+    tn(1),tn(2),tn(3),tg,tn(3)
+END DO
+FLUSH(987676)
+END SUBROUTINE tect_profile

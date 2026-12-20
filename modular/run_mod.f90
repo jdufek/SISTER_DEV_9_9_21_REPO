@@ -312,6 +312,13 @@ INTEGER::MELTS_DENSITY=1
 ! the domain width (default 0 0 0: none); UPPER_CRUST_DEPTH (m below the ground at the start, default 15000) the
 ! upper/lower crust boundary, carried by the marker UCMARK. A file TECTONIC_HISTORY overrides the rates in time.
 DOUBLE PRECISION::TECTONIC_RATES(3)=(/0.0,0.0,0.0/),UPPER_CRUST_DEPTH=15000.0
+! TECTONIC_WIDTHS (m): Gaussian width (standard deviation) of each layer's thinning zone, centered in x (0: uniform)
+DOUBLE PRECISION::TECTONIC_WIDTHS(3)=(/0.0,0.0,0.0/)
+! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
+DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)
+INTEGER,ALLOCATABLE::TECT_NC(:,:,:)
+! layer of each row in the far field (edge column of each side) at the start of the step: which rows move with a layer
+INTEGER,ALLOCATABLE::TECT_BAND(:,:,:)
 INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::UCMARK
 LOGICAL::TECT_ON=.FALSE.
 INTEGER::TH_N=0,TECT_NH(3)=0,TECT_NV(3)=0,TECT_NA=0,TECT_NB=0

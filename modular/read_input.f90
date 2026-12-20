@@ -268,6 +268,14 @@ IF (opt_ios/=0) TECTONIC_RATES=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) UPPER_CRUST_DEPTH
 IF (opt_ios/=0) UPPER_CRUST_DEPTH=15000.0
+! (2026-12-19) TECTONIC_WIDTHS (m: Gaussian width of the thinning zone of the upper crust, lower crust, mantle; 0 uniform)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TECTONIC_WIDTHS
+IF (opt_ios/=0) TECTONIC_WIDTHS=0.0
+IF (ANY(TECTONIC_WIDTHS<0.0)) THEN
+ WRITE(*,*) 'read_input: TECTONIC_WIDTHS must not be negative:',TECTONIC_WIDTHS
+ STOP
+END IF
 IF (UPPER_CRUST_DEPTH<0.0) THEN
  WRITE(*,*) 'read_input: UPPER_CRUST_DEPTH must not be negative:',UPPER_CRUST_DEPTH
  STOP
