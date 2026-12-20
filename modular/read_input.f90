@@ -261,6 +261,17 @@ IF (MELTS_DENSITY/=0 .AND. MELTS_DENSITY/=1) THEN
  WRITE(*,*) 'read_input: MELTS_DENSITY must be 0 or 1:',MELTS_DENSITY
  STOP
 END IF
+! (2026-12-19) TECTONIC_RATES (m/yr: upper crust, lower crust, mantle; + extension) and UPPER_CRUST_DEPTH (m)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TECTONIC_RATES
+IF (opt_ios/=0) TECTONIC_RATES=0.0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) UPPER_CRUST_DEPTH
+IF (opt_ios/=0) UPPER_CRUST_DEPTH=15000.0
+IF (UPPER_CRUST_DEPTH<0.0) THEN
+ WRITE(*,*) 'read_input: UPPER_CRUST_DEPTH must not be negative:',UPPER_CRUST_DEPTH
+ STOP
+END IF
 IF (SPINUP_YEARS<0.0 .OR. SPINUP_DT<0.0) THEN
  WRITE(*,*) 'read_input: SPINUP_YEARS and SPINUP_DT must not be negative:',SPINUP_YEARS,SPINUP_DT
  STOP

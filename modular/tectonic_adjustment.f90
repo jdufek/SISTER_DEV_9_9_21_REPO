@@ -1,5 +1,6 @@
 !----------------------------------------------------------------------------!
 ! tectonic_adjustment: Rifting / compression and sedimentation
+! (2026-12-19) rifting/compression: tectonics.f90 (called from main); the strip shift below no longer runs.
 ! Moved verbatim from Sisters_BIN_2.f90 lines 2268-2406 (commit 3a8d90d).
 !----------------------------------------------------------------------------!
 SUBROUTINE tectonic_adjustment
@@ -11,7 +12,8 @@ INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_colum
 
 TectonicZone=int(TECTONIC_REGION/deltaX)
 
-TRATE_ADJUST=TRATE_ADJUST+TRATE
+!(2026-12-19) the strip shift is replaced by tectonics.f90 (TECTONIC_RATES); the old TECTONIC RATE no longer moves it
+!TRATE_ADJUST=TRATE_ADJUST+TRATE
 
 DO WHILE (TRATE_ADJUST>deltaY)
 TRATE_ADJUST=0.0

@@ -1,0 +1,6 @@
+tx_k3: eps 5.285e-15 1/s, mean ground motion -0.896 mm/yr
+0.40 Myr: model - 1-D max |diff| 8.8 C, mean -2.9 C
+0.80 Myr: model - 1-D max |diff| 6.9 C, mean -1.1 C
+1.20 Myr: model - 1-D max |diff| 9.2 C, mean +2.0 C
+1.60 Myr: model - 1-D max |diff| 8.8 C, mean -0.4 C
+2.00 Myr: model - 1-D max |diff| 11.4 C, mean +2.8 C

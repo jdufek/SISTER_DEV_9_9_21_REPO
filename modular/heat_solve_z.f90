@@ -62,6 +62,9 @@ IF (MELT_LINEAR==0) THEN
    CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN1(I,J,K),MeltFracCrockN2(I,J,K), &
         HS_COEF,LatentCrock,Su(I,J,K),Sp(I,J,K))
   END IF
+ ELSE   ! no melting curve (air; the mantle, which does not melt): no latent heat (2026-12-19)
+  Su(I,J,K)=0.0
+  Sp(I,J,K)=0.0
  END IF
  CYCLE
 END IF
@@ -337,6 +340,8 @@ IF (MELT_LINEAR==0) THEN
   ELSE
    MeltFracCrockN3(I,J,K)=mc_update(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN2(I,J,K),relax)
   END IF
+ ELSE IF (MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
+  MeltFracDikeN3(I,J,K)=0.0   ! the mantle does not melt (2026-12-19)
  END IF
  CYCLE
 END IF

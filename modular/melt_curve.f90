@@ -23,7 +23,8 @@
 ! Points less than 1 C above the previous one are merged into it (the steeper point keeps the higher melt
 ! fraction), so every segment has a finite slope. Between two pressure columns the melt fraction and its
 ! slope are interpolated linearly in pressure; outside the columns the nearest column is used.
-! The mantle (MANTLE_MAT) has no table: 0 at 1300 C to 1 at 1500 C, as before.
+! The mantle (MANTLE_MAT) has no table: 0 at 1300 C to 1 at 1500 C, as before; since 2026-12-19 it does not melt
+! (mc_has is false for it; the line remains the reference temperature of its subsolidus cp shape).
 !
 ! (2026-12-19) Heat capacity and latent heat (MELTS_THERMO=1): CP_TABLE_n and LATENT_TABLE_n, made from the MELTS
 ! cooling paths (THERMO/enthalpy, make_tables.py) on the rows and columns of TEMPERATURE_TABLE_n: cp is the system's
@@ -514,6 +515,9 @@ PURE LOGICAL FUNCTION mc_has(mc_mat)
 INTEGER,INTENT(IN)::mc_mat
 mc_has=.FALSE.
 IF (mc_mat>=0 .AND. mc_mat<=99) mc_has=(MCV_ID(mc_mat)>0)
+! (2026-12-19) the mantle does not melt: no latent heat, melt fraction stays 0 (its 1300-1500 C line is kept only as
+! the reference temperature of the subsolidus cp shape). Mantle melting is not modeled; magma enters as intrusions.
+IF (mc_mat==MANTLE_MAT) mc_has=.FALSE.
 END FUNCTION mc_has
 
 ! the point of the melting curve of material mc_mat at pressure mc_pk where the melt fraction is mc_fx: temperature

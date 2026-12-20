@@ -33,6 +33,7 @@ CALL init_accommodation  ! SILL_ROOM weights (up, down, side) for sills (2026-12
 CALL init_melt_fraction
 CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (2026-12-18)
 CALL init_coefficients
+CALL init_tectonics      ! extension/compression, TECTONICS_INFO (2026-12-19)
 CALL init_boundaries     ! boundary options (2026-12-18); the original boundaries unless INPUT sets them
 CALL spinup_geotherm     ! SPINUP_YEARS>0: conduction before step 1 (2026-12-19)
 CALL init_diking
@@ -40,6 +41,8 @@ CALL init_diking
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
+  CALL tectonics          ! extension/compression along x (2026-12-19); also in the sphere test (no intrusions)
+  CALL update_surface
   IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
   CALL update_surface     ! Moho row and top rock row of each column after tectonics (2026-12-18)

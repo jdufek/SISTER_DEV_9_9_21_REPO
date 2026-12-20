@@ -307,6 +307,19 @@ INTEGER::MELTS_THERMO=1
 ! melting curves (MELT_LINEAR=0). 0 = the constants (heat solve: sills 3100 solid / 2750 melt, crust 3000 / 2700;
 ! pressure: 3174, 3229, 3135, 2650, 2540, 2443, 2600 by material). The mantle keeps the constants.
 INTEGER::MELTS_DENSITY=1
+! (2026-12-19) extension/compression along x, depth-dependent pure shear (tectonics.f90; INPUT after MELTS_DENSITY):
+! TECTONIC_RATES opening rates (m/yr, + extension, - compression) of the upper crust, lower crust and mantle across
+! the domain width (default 0 0 0: none); UPPER_CRUST_DEPTH (m below the ground at the start, default 15000) the
+! upper/lower crust boundary, carried by the marker UCMARK. A file TECTONIC_HISTORY overrides the rates in time.
+DOUBLE PRECISION::TECTONIC_RATES(3)=(/0.0,0.0,0.0/),UPPER_CRUST_DEPTH=15000.0
+INTEGER,ALLOCATABLE,DIMENSION(:,:,:)::UCMARK
+LOGICAL::TECT_ON=.FALSE.
+INTEGER::TH_N=0,TECT_NH(3)=0,TECT_NV(3)=0,TECT_NA=0,TECT_NB=0
+DOUBLE PRECISION,ALLOCATABLE::TH_T(:),TH_V(:,:)
+DOUBLE PRECISION::TECT_OPEN(3)=0.0,TECT_ROWS(3)=0.0,TECT_SUB=0.0,TECT_CUM(3)=0.0
+! base inflow: starting base gradient (C per row) and the asthenosphere temperature that caps it
+DOUBLE PRECISION,ALLOCATABLE::TECT_G0(:,:)
+DOUBLE PRECISION,PARAMETER::TECT_TASTH=1330.0
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC

@@ -27,6 +27,7 @@ MeltFracDikeN3(sI,:,sK)=MeltFracDikeN3(sI,SRC,sK)
 MeltFracCrockN1(sI,:,sK)=MeltFracCrockN1(sI,SRC,sK)
 MeltFracCrockN2(sI,:,sK)=MeltFracCrockN2(sI,SRC,sK)
 MeltFracCrockN3(sI,:,sK)=MeltFracCrockN3(sI,SRC,sK)
+UCMARK(sI,:,sK)=UCMARK(sI,SRC,sK)   ! (2026-12-19) upper-crust marker
 END SUBROUTINE shift_column
 
 
@@ -51,4 +52,5 @@ MeltFracDikeN3(:,sJ,sK)=MeltFracDikeN3(SRC,sJ,sK)
 MeltFracCrockN1(:,sJ,sK)=MeltFracCrockN1(SRC,sJ,sK)
 MeltFracCrockN2(:,sJ,sK)=MeltFracCrockN2(SRC,sJ,sK)
 MeltFracCrockN3(:,sJ,sK)=MeltFracCrockN3(SRC,sJ,sK)
+UCMARK(:,sJ,sK)=UCMARK(SRC,sJ,sK)   ! (2026-12-19) upper-crust marker
 END SUBROUTINE shift_row

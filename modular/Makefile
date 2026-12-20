@@ -48,7 +48,7 @@ SETUP = open_run_files.f90 read_thermo_tables.f90 read_input.f90 \
         init_coefficients.f90 init_diking.f90 sphere.f90 boundaries.f90 shift.f90 air.f90 surface.f90 pressure.f90 accommodation.f90
 
 # one time step, in the order they are called
-STEP  = step_random_numbers.f90 tectonic_adjustment.f90 intrude_dikes_sills.f90 \
+STEP  = step_random_numbers.f90 tectonic_adjustment.f90 tectonics.f90 intrude_dikes_sills.f90 \
         eruption.f90 record_intrusion_flux.f90 \
         prepare_heat_solve.f90 heat_solve_x.f90 heat_solve_y.f90 heat_solve_z.f90 \
         update_properties.f90 write_output.f90 melt_statistics.f90 hf_output.f90
