@@ -63,6 +63,7 @@ write(499,*) TotalSMelt*deltaX*deltaY*deltaZ
 write(500,*) TotalMMelt*deltaX*deltaY*deltaZ
 
 
+CALL sed_pore_water   ! (2026-12-20) sediment: grains and pore water (sediment.f90)
 !(2026-12-15) loop order K, J, I (first index fastest) and OpenMP; each cell is independent.
 !$OMP PARALLEL DO PRIVATE(I,J,K)
 DO K=1,BASE_Z

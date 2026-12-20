@@ -10,14 +10,18 @@
 ! SEDIMENT_RATE (a fraction of a row is carried in SED_ACC; supply with no room left is not stored beyond one row).
 ! Columns at or above their starting ground (uplift, lava deposits, relief) get none.
 ! Sediment: material 6 (the porous near-surface unit: its MELTS tables, density and conductivity) with porosity
-! SED_PHI (0.30, fresh sediment, water-filled), the upper-crust marker, the temperature of the surface (AIR_TEMP), no
+! SED_PHI (0.30 at deposition, water-filled; compacting with burial, below), the upper-crust marker, the temperature of the surface (AIR_TEMP), no
 ! melt, the radiogenic heat of the rock below it; SEDMARK marks it (written to the file SEDIMENT with the fields).
 ! Load: each row of sediment that replaces air weighs rho_sed/rho_mantle rows of Airy subsidence (crystal densities of
 ! pressure.f90, litho_rho; rho_mantle is the density of the column's base cell: the mantle, or the deep crust of a
 ! grid without mantle rows). Local Airy (ELASTIC_THICKNESS 0): the column moves down one row each time that adds up to
 ! one (the base row leaves, air enters at the top); flexure (ELASTIC_THICKNESS > 0): the load joins the column's Airy
 ! deflection TECT_Q and tect_flexure spreads it along x and moves the columns (tectonics.f90), so the basin deepens as
-! it fills (about 1/(1 - f*rho_sed/rho_mantle) times the unfilled depth when local). Compaction is not modeled.
+! it fills (about 1/(1 - f*rho_sed/rho_mantle) times the unfilled depth when local).
+! (2026-12-20) Compaction: buried sediment takes the starting crust's porosity-depth law (init_properties; sed_porosity),
+! at most SED_PHI and never increasing; the cell keeps its size (its thickness does not shrink), and the grains that
+! fill the lost pore space add to the load. Pore water: the heat solve sees the grains mixed with water
+! (sed_pore_water: density, heat capacity, conductivity); the pressure and the load already counted it.
 ! Writes SEDIMENT_INFO.
 !----------------------------------------------------------------------------!
 SUBROUTINE init_sediment
@@ -55,10 +59,10 @@ END SUBROUTINE init_sediment
 SUBROUTINE sedimentation
 USE run
 IMPLICIT NONE
-INTEGER::sI,sK,sJ,s_ns,s_jb,s_n,s_room,s_ev,s_jg
+INTEGER::sI,sK,sJ,s_ns,s_n,s_ev,s_jg
 INTEGER::SRC(BASE_Y)
-DOUBLE PRECISION::s_add,s_rs,s_rm
-DOUBLE PRECISION,EXTERNAL::litho_rho
+DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi
+DOUBLE PRECISION,EXTERNAL::litho_rho,sed_porosity
 IF (.NOT. SED_ON) RETURN
 IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! tect_apply reads it (base gradient; tectonics sets it when on)
  ALLOCATE(TECT_G0(BASE_X,BASE_Z))
@@ -69,49 +73,27 @@ s_rs=litho_rho(6,SED_PHI,0.0D0)
 s_ev=0
 DO sK=1,BASE_Z
  DO sI=1,BASE_X
-  s_jg=JSRF(sI,sK)                        ! ground (update_surface has run)
-  s_ns=0                                  ! sediment rows at the top of the column
-  DO sJ=s_jg,1,-1
-   IF (SEDMARK(sI,sJ,sK)/=1) EXIT
-   s_ns=s_ns+1
+  s_rm=litho_rho(MaterialSwitch(sI,1,sK),POROSITY(sI,1,sK),LITHO_P(sI,1,sK)/1.0e8)   ! base cell (compensation)
+  s_load=0.0
+  ! compaction: buried sediment takes the porosity of the starting crust's depth law (init_properties) at its depth
+  ! below the ground of its column, never more than SED_PHI and never increasing; the cell keeps its size, so the
+  ! solid that fills the lost pore space adds (1000 kg/m3 water replaced by grains) to the column's load
+  DO sJ=1,JSRF(sI,sK)
+   IF (SEDMARK(sI,sJ,sK)/=1) CYCLE
+   s_phi=MIN(POROSITY(sI,sJ,sK),sed_porosity(ZSRF(sI,sK)-REAL(sJ)*deltaY))
+   IF (s_phi<POROSITY(sI,sJ,sK)) THEN
+    s_load=s_load+(POROSITY(sI,sJ,sK)-s_phi)*(litho_rho(6,0.0D0,LITHO_P(sI,sJ,sK)/1.0e8)-1000.0)/s_rm
+    POROSITY(sI,sJ,sK)=s_phi
+   END IF
   END DO
-  s_jb=s_jg-s_ns                   ! rock top
-  IF (s_jb>=SED_JREF(sI,sK)) CYCLE
-  s_room=NINT(REAL(s_jb)+SEDIMENT_FILL*REAL(SED_JREF(sI,sK)-s_jb))-s_jg
-  IF (s_room<=0) THEN
-   SED_ACC(sI,sK)=MIN(SED_ACC(sI,sK),1.0D0)
-   CYCLE
-  END IF
-  SED_ACC(sI,sK)=SED_ACC(sI,sK)+s_add
-  s_n=MIN(s_room,INT(SED_ACC(sI,sK)+1.0D-9))
-  IF (s_n<=0) CYCLE
-  SED_ACC(sI,sK)=SED_ACC(sI,sK)-REAL(s_n)
-  IF (s_n==s_room) SED_ACC(sI,sK)=MIN(SED_ACC(sI,sK),1.0D0)
-  DO sJ=s_jg+1,s_jg+s_n
-   MaterialSwitch(sI,sJ,sK)=6
-   MaterialSwitchReal(sI,sJ,sK)=6.0
-   SEDMARK(sI,sJ,sK)=1
-   UCMARK(sI,sJ,sK)=1
-   POROSITY(sI,sJ,sK)=SED_PHI
-   oldA(sI,sJ,sK)=AIR_TEMP
-   newA(sI,sJ,sK)=AIR_TEMP
-   Temp(sI,sJ,sK)=AIR_TEMP
-   MAXTEMP(sI,sJ,sK)=AIR_TEMP
-   MeltFracCrockN1(sI,sJ,sK)=0.0
-   MeltFracCrockN2(sI,sJ,sK)=0.0
-   MeltFracCrockN3(sI,sJ,sK)=0.0
-   MeltFracDikeN1(sI,sJ,sK)=0.0
-   MeltFracDikeN2(sI,sJ,sK)=0.0
-   MeltFracDikeN3(sI,sJ,sK)=0.0
-   IF (RADIOGENIC==1) HRAD(sI,sJ,sK)=HRAD(sI,s_jg,sK)
-  END DO
-  SED_CELLS=SED_CELLS+s_n
+  CALL sed_deposit(sI,sK,s_n)
+  s_load=s_load+REAL(s_n)*s_rs/s_rm
+  IF (s_load<=0.0) CYCLE
   ! load
-  s_rm=litho_rho(MaterialSwitch(sI,1,sK),POROSITY(sI,1,sK),LITHO_P(sI,1,sK)/1.0e8)
   IF (ELASTIC_THICKNESS>0.0) THEN
-   TECT_Q(sI,sK)=TECT_Q(sI,sK)+REAL(s_n)*s_rs/s_rm
+   TECT_Q(sI,sK)=TECT_Q(sI,sK)+s_load
   ELSE
-   SED_SC(sI,sK)=SED_SC(sI,sK)+REAL(s_n)*s_rs/s_rm
+   SED_SC(sI,sK)=SED_SC(sI,sK)+s_load
    DO WHILE (SED_SC(sI,sK)>=1.0)          ! the column moves down one row: the base row leaves, air enters at the top
     SED_SC(sI,sK)=SED_SC(sI,sK)-1.0
     IF (MaterialSwitch(sI,BASE_Y,sK)/=AIR_MAT) THEN
@@ -140,4 +122,103 @@ IF (MOD(ZZ,100)==0) THEN
     REAL(SED_CELLS)*deltaX*deltaY*deltaZ/1.0D9,s_ns,s_jg,SED_JREF(sI,sK),SED_NS(sI,sK)
  FLUSH(987678)
 END IF
+CONTAINS
+
+! new sediment rows on top of column (dI,dK): toward the fill target, no faster than the supply; d_n rows laid
+SUBROUTINE sed_deposit(dI,dK,d_n)
+INTEGER,INTENT(IN)::dI,dK
+INTEGER,INTENT(OUT)::d_n
+INTEGER::d_jg,d_ns,d_jb,d_room,dJ
+d_n=0
+d_jg=JSRF(dI,dK)                        ! ground (update_surface has run)
+d_ns=0                                  ! sediment rows at the top of the column
+DO dJ=d_jg,1,-1
+ IF (SEDMARK(dI,dJ,dK)/=1) EXIT
+ d_ns=d_ns+1
+END DO
+d_jb=d_jg-d_ns                          ! rock top
+IF (d_jb>=SED_JREF(dI,dK)) RETURN
+d_room=NINT(REAL(d_jb)+SEDIMENT_FILL*REAL(SED_JREF(dI,dK)-d_jb))-d_jg
+IF (d_room<=0) THEN
+ SED_ACC(dI,dK)=MIN(SED_ACC(dI,dK),1.0D0)
+ RETURN
+END IF
+SED_ACC(dI,dK)=SED_ACC(dI,dK)+s_add
+d_n=MIN(d_room,INT(SED_ACC(dI,dK)+1.0D-9))
+IF (d_n<=0) THEN
+ d_n=0
+ RETURN
+END IF
+SED_ACC(dI,dK)=SED_ACC(dI,dK)-REAL(d_n)
+IF (d_n==d_room) SED_ACC(dI,dK)=MIN(SED_ACC(dI,dK),1.0D0)
+DO dJ=d_jg+1,d_jg+d_n
+ MaterialSwitch(dI,dJ,dK)=6
+ MaterialSwitchReal(dI,dJ,dK)=6.0
+ SEDMARK(dI,dJ,dK)=1
+ UCMARK(dI,dJ,dK)=1
+ POROSITY(dI,dJ,dK)=SED_PHI
+ oldA(dI,dJ,dK)=AIR_TEMP
+ newA(dI,dJ,dK)=AIR_TEMP
+ Temp(dI,dJ,dK)=AIR_TEMP
+ MAXTEMP(dI,dJ,dK)=AIR_TEMP
+ MeltFracCrockN1(dI,dJ,dK)=0.0
+ MeltFracCrockN2(dI,dJ,dK)=0.0
+ MeltFracCrockN3(dI,dJ,dK)=0.0
+ MeltFracDikeN1(dI,dJ,dK)=0.0
+ MeltFracDikeN2(dI,dJ,dK)=0.0
+ MeltFracDikeN3(dI,dJ,dK)=0.0
+ IF (RADIOGENIC==1) HRAD(dI,dJ,dK)=HRAD(dI,d_jg,dK)
+END DO
+SED_CELLS=SED_CELLS+d_n
+END SUBROUTINE sed_deposit
+
 END SUBROUTINE sedimentation
+
+
+! porosity of the starting crust at depth sd (m) below the ground (init_properties): 0.03557*(sd/1000)**-1.067 below
+! 0.1 m, the deposit's SED_PHI (0.30) above; at most SED_PHI (the law gives 0.37 at 100 m)
+DOUBLE PRECISION FUNCTION sed_porosity(sd)
+USE run, ONLY: SED_PHI
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::sd
+IF (sd>0.1) THEN
+ sed_porosity=MIN(SED_PHI,(3.557D-2)*(sd/1000.0D0)**(-1.067D0))
+ELSE
+ sed_porosity=SED_PHI
+END IF
+END FUNCTION sed_porosity
+
+
+! (2026-12-20) pore water in the heat solve: sediment cells (SEDMARK) take the properties of their grains (material 6,
+! the same rules as update_properties) mixed with water filling the porosity phi: density (1-phi)*rho_s+phi*1000,
+! heat capacity by mass ((1-phi)*rho_s*cp_s+phi*1000*4186)/rho, conductivity the geometric mean k_s**(1-phi)*0.6**phi.
+! Water keeps these liquid values at every temperature (no boiling, no flow). Called just before ap0 and the face
+! conductances are formed (prepare_heat_solve), from the solid values each time, so nothing compounds. The latent heat
+! of the heat sweeps is per kg of the mixture, an overestimate by phi*1000/rho (at most 14 % at 0.30, the surface).
+SUBROUTINE sed_pore_water
+USE run
+USE melt_curve, ONLY: mc_cp,mc_rho
+IMPLICIT NONE
+INTEGER::pI,pJ,pK
+DOUBLE PRECISION::p_phi,p_rs,p_cs,p_ks
+DOUBLE PRECISION,PARAMETER::RHO_W=1000.0,CP_W=4186.0,K_W=0.6
+IF (.NOT. SED_ON) RETURN
+!$OMP PARALLEL DO PRIVATE(pI,pJ,pK,p_phi,p_rs,p_cs,p_ks)
+DO pK=1,BASE_Z
+ DO pJ=1,BASE_Y
+  DO pI=1,BASE_X
+   IF (SEDMARK(pI,pJ,pK)/=1 .OR. MaterialSwitch(pI,pJ,pK)/=6) CYCLE
+   p_phi=POROSITY(pI,pJ,pK)
+   p_ks=rock_conductivity(6,MeltFracCrockN1(pI,pJ,pK),newA(pI,pJ,pK))
+   p_cs=MeltFracCrockN1(pI,pJ,pK)*cp_melt_crock+(1.0-MeltFracCrockN1(pI,pJ,pK))*cp_solid_crock
+   p_cs=mc_cp(6,LITHO_P(pI,pJ,pK)/1.0e8,MeltFracCrockN1(pI,pJ,pK),newA(pI,pJ,pK),p_cs)
+   p_rs=MeltFracCrockN1(pI,pJ,pK)*rho_melt_crock+(1.0-MeltFracCrockN1(pI,pJ,pK))*rho_solid_crock
+   p_rs=mc_rho(6,LITHO_P(pI,pJ,pK)/1.0e8,MeltFracCrockN1(pI,pJ,pK),p_rs)
+   density(pI,pJ,pK)=(1.0-p_phi)*p_rs+p_phi*RHO_W
+   cp(pI,pJ,pK)=((1.0-p_phi)*p_rs*p_cs+p_phi*RHO_W*CP_W)/density(pI,pJ,pK)
+   kcond(pI,pJ,pK)=p_ks**(1.0-p_phi)*K_W**p_phi
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+END SUBROUTINE sed_pore_water
