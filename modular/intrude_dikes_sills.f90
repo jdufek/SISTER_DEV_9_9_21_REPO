@@ -486,7 +486,7 @@ IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell cou
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   !thermal energy brought in, relative to 0 C: fully molten at DikeTemp (added 2026-12-15)
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(mc_cp(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8, &
-     1.0D0,cp_melt_basalt)*IN_TSILL+mc_lavg(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,Latentdike))   ! MELTS cp, latent (2026-12-19)
+     1.0D0,IN_TSILL,cp_melt_basalt)*IN_TSILL+mc_lavg(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,Latentdike))   ! MELTS cp, latent (2026-12-19)
 END IF
 !END IF
 
@@ -503,7 +503,7 @@ IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(mc_cp(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8, &
-     1.0D0,cp_melt_basalt)*IN_TLIQ+mc_lavg(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,LatentCrock))   ! MELTS cp, latent (2026-12-19)
+     1.0D0,IN_TLIQ,cp_melt_basalt)*IN_TLIQ+mc_lavg(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,LatentCrock))   ! MELTS cp, latent (2026-12-19)
 END IF
 
     END DO !SILL_WIDTH

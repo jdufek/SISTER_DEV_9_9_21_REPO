@@ -32,9 +32,14 @@
 ! both, the model releases MELTS's enthalpy along the melting path. Row k is melt fraction 0.05k as for the curves.
 ! The latent heat enters as a latent enthalpy Lam(f) = integral of L df (trapezoids between rows, L of row 1 below
 ! it): the source is density*volume*(Lam(f1)-Lam(f))/dt, linearized like the constant-L form, so a converged cell
-! conserves energy exactly although L varies (mc_source). cp: interpolated between rows, row 1 below its melt
-! fraction (so also below the solidus: MELTS crystals near the solidus, 1170-1220 J/kg/K) and in pressure as the
-! curves. Materials without tables (mantle) and MELTS_THERMO=0 keep the constants.
+! conserves energy exactly although L varies (mc_source). cp: interpolated between rows, row 1 between the solidus
+! and its melt fraction, and in pressure as the curves. Below the solidus (2026-12-19) cp falls with temperature:
+! cp(T) = cp(row 1) * R(T)/R(Ts), Ts the solidus at the cell's pressure, R the mean shape of the Berman (1988) heat
+! capacities of ten rock-forming silicates (albite, anorthite, sanidine, quartz without its alpha-beta peak, diopside,
+! hedenbergite, forsterite, fayalite, pargasite, phlogopite; coefficients as in MELTS), whose shapes agree within
+! about 3 %: R = c0 + c1 T^-0.5 + c2 T^-2 + c3 T^-3, T in K (mc_cpshape). From 1200 J/kg/K at a 900 C solidus this
+! gives about 780 at 20 C and 1040 at 300 C (rocks at room temperature: about 750-900).
+! Materials without tables (mantle) and MELTS_THERMO=0 keep the constants.
 !----------------------------------------------------------------------------!
 MODULE melt_curve
 USE run, ONLY: TEMPERATURE_TABLE_1,TEMPERATURE_TABLE_2,TEMPERATURE_TABLE_3,TEMPERATURE_TABLE_4, &
@@ -188,7 +193,7 @@ INTEGER::mt_i,mt_m,mt_p,mt_k,mt_ios
 CHARACTER(LEN=40)::mt_f
 IF (MELTS_THERMO/=1 .OR. MELT_LINEAR/=0) RETURN   ! with the linear curves (MELT_LINEAR=1) the constants
 OPEN(987672,FILE='THERMO_INFO')
-WRITE(987672,'(A)') '# MELTS heat capacity and latent heat (melt_curve.f90): mat col P_kbar cp(f=0.05) cp(f=1) Lam(1) J/kg'
+WRITE(987672,'(A)') '# MELTS heat capacity and latent heat (melt_curve.f90; Berman cp shape below the solidus): mat col P_kbar cp(f=0.05) cp(f=1) Lam(1) J/kg'
 DO mt_i=1,MC_NM
  mt_m=MCV_MAT(mt_i)
  IF (mt_m==MANTLE_MAT) CYCLE
@@ -307,13 +312,13 @@ ELSE
 END IF
 END FUNCTION mc_lavg
 
-! (2026-12-19) heat capacity (J/kg/K) of material mc_mat at melt fraction mc_f, pressure mc_pk (kbar); mc_cc (the
-! constant-based value) for a material without MELTS tables
-PURE DOUBLE PRECISION FUNCTION mc_cp(mc_mat,mc_pk,mc_f,mc_cc)
+! (2026-12-19) heat capacity (J/kg/K) of material mc_mat at melt fraction mc_f, pressure mc_pk (kbar), temperature
+! mc_tt (C; used below the solidus); mc_cc (the constant-based value) for a material without MELTS tables
+PURE DOUBLE PRECISION FUNCTION mc_cp(mc_mat,mc_pk,mc_f,mc_tt,mc_cc)
 INTEGER,INTENT(IN)::mc_mat
-DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_f,mc_cc
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_f,mc_tt,mc_cc
 INTEGER::mc_i,mc_a,mc_b,mc_k
-DOUBLE PRECISION::mc_w,mc_u,mc_ca,mc_cb
+DOUBLE PRECISION::mc_w,mc_u,mc_ca,mc_cb,mc_ts
 mc_cp=mc_cc
 IF (.NOT. mc_thermo(mc_mat)) RETURN
 mc_i=MCV_ID(mc_mat)
@@ -328,7 +333,20 @@ END IF
 mc_ca=(1.0-mc_u)*MCT_CP(mc_k,mc_a,mc_i)+mc_u*MCT_CP(mc_k+1,mc_a,mc_i)
 mc_cb=(1.0-mc_u)*MCT_CP(mc_k,mc_b,mc_i)+mc_u*MCT_CP(mc_k+1,mc_b,mc_i)
 mc_cp=(1.0-mc_w)*mc_ca+mc_w*mc_cb
+IF (mc_f<=0.0) THEN   ! below the solidus: Berman shape from the solidus down (2026-12-19)
+ mc_ts=(1.0-mc_w)*MCV_T(0,mc_a,mc_i)+mc_w*MCV_T(0,mc_b,mc_i)
+ IF (mc_tt<mc_ts) mc_cp=mc_cp*mc_cpshape(MAX(0.0D0,mc_tt))/mc_cpshape(mc_ts)
+END IF
 END FUNCTION mc_cp
+
+! (2026-12-19) shape of silicate heat capacity with temperature mc_tt (C): mean of the Berman (1988) cp of ten
+! rock-forming silicates (MELTS coefficients; see the header), normalized to 1 at 1000 C
+PURE DOUBLE PRECISION FUNCTION mc_cpshape(mc_tt)
+DOUBLE PRECISION,INTENT(IN)::mc_tt
+DOUBLE PRECISION::mc_tk
+mc_tk=mc_tt+273.15
+mc_cpshape=1.21335421+(-7.14657201)/SQRT(mc_tk)+(-2.35171254e4)/mc_tk**2+2.97947716e6/mc_tk**3
+END FUNCTION mc_cpshape
 
 ! melt fraction and its slope (per C) in column mc_p of curve mc_i at temperature mc_tt
 PURE SUBROUTINE mc_col(mc_i,mc_p,mc_tt,mc_f,mc_s)

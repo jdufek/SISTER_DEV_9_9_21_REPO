@@ -42,9 +42,9 @@ DO K=1,BASE_Z
  DO J=1,BASE_Y
   DO I=1,BASE_X
    IF (MaterialSwitch(I,J,K)==2) THEN
-    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracDikeN1(I,J,K),cp(I,J,K))
+    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracDikeN1(I,J,K),newA(I,J,K),cp(I,J,K))
    ELSE
-    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracCrockN1(I,J,K),cp(I,J,K))
+    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracCrockN1(I,J,K),newA(I,J,K),cp(I,J,K))
    END IF
   END DO
  END DO

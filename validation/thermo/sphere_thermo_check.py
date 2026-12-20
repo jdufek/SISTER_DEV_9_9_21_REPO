@@ -51,10 +51,18 @@ def f_of_T(cur, mat, pk, T):
     return (1 - w) * fa + w * fb
 
 
-def thermo(d, mat, pk):
-    """cp(f), Lam(f) functions of material mat at pressure pk (kbar), as melt_curve.f90"""
+def cpshape(Tc):
+    """mc_cpshape: mean Berman (1988) cp shape of ten silicates, 1 at 1000 C"""
+    T = np.asarray(Tc, float) + 273.15
+    return 1.21335421 - 7.14657201 / np.sqrt(T) - 2.35171254e4 / T ** 2 + 2.97947716e6 / T ** 3
+
+
+def thermo(d, mat, pk, Ts=None):
+    """cp(f, T), Lam(f) functions of material mat at pressure pk (kbar), as melt_curve.f90; below the solidus Ts
+    cp follows the Berman shape (2026-12-19) if the run is from that build (THERMO_INFO says so)"""
     if not os.path.exists(os.path.join(d, 'THERMO_INFO')) or mat not in (1, 2, 3, 4, 5, 6, 11):
-        return (lambda f: np.full_like(np.asarray(f, float), 1100.0)), (lambda f: 4.0e5 * np.asarray(f, float))
+        return (lambda f, T: np.full_like(np.asarray(f, float), 1100.0)), (lambda f: 4.0e5 * np.asarray(f, float))
+    tdep = 'Berman' in open(os.path.join(d, 'THERMO_INFO')).readline()
     C = np.loadtxt(os.path.join(d, f'CP_TABLE_{mat}')); Lt = np.loadtxt(os.path.join(d, f'LATENT_TABLE_{mat}'))
     a, b, w = colw(pk)
     def lam_col(p):
@@ -64,7 +72,13 @@ def thermo(d, mat, pk):
     lam = (1 - w) * lam_col(a) + w * lam_col(b)
     cpr = (1 - w) * C[:, a - 1] + w * C[:, b - 1]          # rows at f = 0.05 .. 1
     fg = 0.05 * np.arange(21)
-    return (lambda f: np.interp(np.clip(f, 0.05, 1.0), fg[1:], cpr)), (lambda f: np.interp(np.clip(f, 0, 1), fg, lam))
+    def cpf(f, T):
+        c = np.interp(np.clip(f, 0.05, 1.0), fg[1:], cpr)
+        if tdep and Ts is not None:
+            T = np.asarray(T, float); low = (np.asarray(f) <= 0) & (T < Ts)
+            c = np.where(low, c * cpshape(np.maximum(T, 0.0)) / cpshape(Ts), c)
+        return c
+    return cpf, (lambda f: np.interp(np.clip(f, 0, 1), fg, lam))
 
 
 def k0s(d):
@@ -102,8 +116,9 @@ def reference(d, r, t_end_yr, dr=25.0):
     Tg = np.arange(0.0, 1600.0, 0.05)
     H = {}
     for m in (2, r['host']):
-        cpf, lamf = thermo(d, m, r['pk']); fT = f_of_T(cur, m, r['pk'], Tg)
-        c = cpf(fT); S = np.concatenate([[0], np.cumsum(0.5 * (c[1:] + c[:-1]) * np.diff(Tg))])
+        a_, b_, w_ = colw(r['pk']); Ts = (1 - w_) * cur[m][a_][0, 0] + w_ * cur[m][b_][0, 0]
+        cpf, lamf = thermo(d, m, r['pk'], Ts); fT = f_of_T(cur, m, r['pk'], Tg)
+        c = cpf(fT, Tg); S = np.concatenate([[0], np.cumsum(0.5 * (c[1:] + c[:-1]) * np.diff(Tg))])
         H[m] = (S + lamf(fT), S, lamf)
     def T_of_h(m, h): return np.interp(h, H[m][0], Tg)
     def f_T(m, T): return f_of_T(cur, m, r['pk'], T)

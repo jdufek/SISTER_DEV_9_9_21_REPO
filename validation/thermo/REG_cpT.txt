@@ -1,0 +1,11 @@
+# 10 regression cases, MELTS_THERMO 1: final melt (km3) before (row-1 cp below the solidus, 420fcd3) and with the Berman cp(T) below the solidus (2026-12-19). d_flat alone: 23 s vs 24 s.
+n_def          0.14    0.14
+n_er           0.09    0.10
+n_sed          0.14    0.14
+n_tup          0.17    0.18
+n_dist         7.65    7.80
+n_dair         8.43    8.58
+d_flat         8.43    8.58
+d_step         5.19    4.99
+d_cone         6.49    6.64
+d_cone_lr1     4.60    4.73

@@ -8,9 +8,12 @@ mc_source), the cp setters (init_coefficients, update_properties, record_intrusi
 energy records. THERMO_INFO lists cp at melt fraction 0.05 and 1 and the latent heat of full melting per column.
 - Latent heat enters as a latent enthalpy Lam(f) (integral of L df): source density*volume*(Lam(f1)-Lam(f))/dt,
   linearized as before, so a converged cell releases exactly Lam(f1)-Lam(f2) although L varies with f.
-- cp: interpolated in melt fraction and pressure; below the lowest row (also below the solidus) the row-1 value,
-  MELTS crystals near the solidus (1170-1220 J/kg/K). Cold rock is overestimated (real rock about 750-900 J/kg/K at
-  room temperature; the constant 1100 was too); a temperature law below the solidus is a possible next step.
+- cp: interpolated in melt fraction and pressure; between the solidus and the lowest row the row-1 value (MELTS
+  crystals near the solidus, 1170-1220 J/kg/K). Below the solidus (added 2026-12-19, fig_cp_subsolidus.png) it falls
+  with temperature along the mean shape of the Berman (1988) heat capacities of ten rock-forming silicates
+  (coefficients from MELTS; berman_cp.py), scaled to the row-1 value at the solidus: about 780 J/kg/K at 20 C and
+  1040 at 300 C from 1200 at a 900 C solidus (rocks at room temperature: about 750-900). The ten shapes agree
+  within about 3 %, so one shape serves every material. Quartz's alpha-beta peak (573 C) is left out.
 - cp and L belong together: L was computed with MELTS's own cp, so with both the model follows MELTS's enthalpy.
 - Latent heat of full melting at 3 kbar (THERMO_INFO): sill basalt 361, materials 1 328, 4 307, 6 263, 11 258,
   3 224, 5 224 kJ/kg (before 400 for all). cp at the liquidus 1338-1530 (before 1100).
@@ -33,3 +36,8 @@ Checks
   in the small cases; run time +5-10 %. INTRUSION_ENERGY rises 33 % (it counts liquid cp from 0 C: an upper bound).
 - CHECK_ERUPT_thermo.txt: eruption room checks hold (e_def0, e_eff0 as before).
 fig_latent.png: the MELTS latent heat and cp by melt fraction (3 kbar).
+
+Below-solidus cp(T) (2026-12-19; SPHERE_THERMO.txt and fig_sphere_thermo.png now include it as "MELTS+cp(T)";
+REG_cpT.txt): sphere center T within 10.8 C of the 1-D solution (mean +1.1 C), melt volume within 4.1 %, half the
+melt in 3.01 vs 3.05 kyr; no-intrusion drift 0.0000 C flat, 0.0047 C cone over 100 kyr; regression melt -4 to +3 %
+(d_flat 8.43 -> 8.58 km3, d_step 5.19 -> 4.99); run time unchanged (d_flat alone 23 vs 24 s).
