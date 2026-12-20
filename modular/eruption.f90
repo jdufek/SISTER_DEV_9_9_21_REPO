@@ -4,7 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE eruption
 USE run
-USE melt_curve, ONLY: mc_temp,mc_frac,mc_cp,mc_dlat,mc_lavg   ! table melting curves; MELTS cp and latent heat (2026-12-19)
+USE melt_curve, ONLY: mc_temp,mc_frac,mc_cp,mc_dlat,mc_lavg,mc_rho   ! table melting curves; MELTS cp and latent heat (2026-12-19)
 USE utilities
 IMPLICIT NONE
 INTEGER::ER_M,ER_NF,ER_NR,ER_NS,ER_T,ER_C,ER_LIST(BASE_Y),ER_SRCX(BASE_X)   ! (2026-12-18) eruption room
@@ -100,7 +100,7 @@ ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +mc_dlat(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracDikeN1(I,J,K),CRITICAL_MELT-.1,Latentdike))   ! (2026-12-19) MELTS latent heat
 !thermal energy carried out by the erupted melt, relative to 0 C, same basis as INTRUSION_ENERGY (2026-12-15)
-ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
+ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+mc_rho(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,rho_melt_basalt)*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
    cp_melt_basalt)*newA(I,J,K)+mc_lavg(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracDikeN1(I,J,K),CRITICAL_MELT-.1,Latentdike))
 IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.
@@ -153,7 +153,7 @@ Delta_Temp_Counter=Delta_Temp_Counter+ERUPT_DF
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +mc_dlat(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracCrockN1(I,J,K),CRITICAL_MELT-.1,LatentCrock))   ! (2026-12-19) MELTS latent heat
-ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
+ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+mc_rho(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,rho_melt_basalt)*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
    cp_melt_basalt)*newA(I,J,K)+mc_lavg(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracCrockN1(I,J,K),CRITICAL_MELT-.1,LatentCrock))
 IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.
@@ -199,7 +199,7 @@ Delta_Temp_Counter=Delta_Temp_Counter+ERUPT_DF
 ERUPT_REMOVED_MELT=ERUPT_REMOVED_MELT+ERUPT_DF*DX*DY*DZ
 ERUPT_REMOVED_HEAT=ERUPT_REMOVED_HEAT+density(I,J,K)*DX*DY*DZ*(cp(I,J,K)*(newA(I,J,K)-ERUPT_RESIDUAL_TEMP)&
    +mc_dlat(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracCrockN1(I,J,K),CRITICAL_MELT-.1,LatentCrock))   ! (2026-12-19) MELTS latent heat
-ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+rho_melt_basalt*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
+ERUPT_MELT_ENTHALPY=ERUPT_MELT_ENTHALPY+mc_rho(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,rho_melt_basalt)*ERUPT_DF*DX*DY*DZ*(mc_cp(MaterialSwitch(I,J,K),PRESSURE_2,1.0D0,newA(I,J,K), &
    cp_melt_basalt)*newA(I,J,K)+mc_lavg(MaterialSwitch(I,J,K),PRESSURE_2,MeltFracCrockN1(I,J,K),CRITICAL_MELT-.1,LatentCrock))
 IF (ERUPT_CLOSE) THEN
  ERUPT_MARK(I,J,K)=.TRUE.

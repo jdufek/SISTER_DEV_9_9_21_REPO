@@ -301,6 +301,12 @@ DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/1.0,1.0,1.0,1.0,1.0,1.0,1.0/)   ! (202
 ! used with the table melting curves (MELT_LINEAR=0); 0 = the constants (cp 1100 J/kg/K, latent 4.0e5 J/kg).
 ! The mantle (no table) and MELT_LINEAR=1 keep the constants.
 INTEGER::MELTS_THERMO=1
+! (2026-12-19) MELTS_DENSITY (INPUT after MELTS_THERMO, default 1): 1 = density of materials 1-6 and 11 from the MELTS
+! tables (melt_curve.f90): DENSITY_TABLE_n (the whole system) by melt fraction and pressure in the heat solve and the
+! energy records, SOLID_DENSITY_TABLE_n row 1 (crystals at the solidus) for the lithostatic pressure; with the table
+! melting curves (MELT_LINEAR=0). 0 = the constants (heat solve: sills 3100 solid / 2750 melt, crust 3000 / 2700;
+! pressure: 3174, 3229, 3135, 2650, 2540, 2443, 2600 by material). The mantle keeps the constants.
+INTEGER::MELTS_DENSITY=1
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC

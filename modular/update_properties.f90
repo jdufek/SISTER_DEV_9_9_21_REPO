@@ -4,7 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE update_properties
 USE run
-USE melt_curve, ONLY: mc_cp   ! MELTS heat capacity (2026-12-19)
+USE melt_curve, ONLY: mc_cp,mc_rho   ! MELTS heat capacity and density (2026-12-19)
 IMPLICIT NONE
 
 
@@ -22,12 +22,12 @@ DO K=1,BASE_Z
       kcond(I,J,K)=rock_conductivity(MaterialSwitch(I,J,K),MeltFracCrockN1(I,J,K),newA(I,J,K))   ! one conductivity rule (2026-12-19)
      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_crock; cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracCrockN1(I,J,K),newA(I,J,K),cp(I,J,K))   ! MELTS cp (2026-12-19)
 
-     density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock
+     density(I,J,K)=MeltFracCrockN1(I,J,K)*rho_melt_crock+(1.0-MeltFracCrockN1(I,J,K))*rho_solid_crock; density(I,J,K)=mc_rho(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracCrockN1(I,J,K),density(I,J,K))   ! MELTS density (2026-12-19)
   ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
   kcond(I,J,K)=rock_conductivity(MaterialSwitch(I,J,K),MeltFracDikeN1(I,J,K),newA(I,J,K))   ! one conductivity rule (2026-12-19)
      cp(I,J,K)=MeltFracCrockN1(I,J,K)*cp_melt_basalt+(1.0-MeltFracCrockN1(I,J,K))*cp_solid_basalt; cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracDikeN1(I,J,K),newA(I,J,K),cp(I,J,K))   ! MELTS cp (2026-12-19)
 
-     density(I,J,K)=MeltFracDikeN1(I,J,K)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J,K))*rho_solid_basalt
+     density(I,J,K)=MeltFracDikeN1(I,J,K)*rho_melt_basalt+(1.0-MeltFracDikeN1(I,J,K))*rho_solid_basalt; density(I,J,K)=mc_rho(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracDikeN1(I,J,K),density(I,J,K))   ! MELTS density (2026-12-19)
 
  END IF
 

@@ -40,11 +40,18 @@
 ! about 3 %: R = c0 + c1 T^-0.5 + c2 T^-2 + c3 T^-3, T in K (mc_cpshape). From 1200 J/kg/K at a 900 C solidus this
 ! gives about 780 at 20 C and 1040 at 300 C (rocks at room temperature: about 750-900).
 ! Materials without tables (mantle) and MELTS_THERMO=0 keep the constants.
+!
+! (2026-12-19) Density (MELTS_DENSITY=1): DENSITY_TABLE_n is MELTS's density of the whole system (crystals, liquid and
+! any fluid) at row k (melt fraction 0.05k), the density that goes with the per-kg cp and latent heat;
+! SOLID_DENSITY_TABLE_n is the crystals alone. mc_rho: the system density, interpolated between rows and in pressure;
+! below row 1 linear in melt fraction to the crystal density of row 1 at melt fraction 0, and that below the solidus
+! (no thermal contraction: cold rock is about 2 % denser). mc_rho at melt fraction 0 is also the lithostatic density
+! (pressure.f90). Materials without tables (mantle) and MELTS_DENSITY=0 keep the constants.
 !----------------------------------------------------------------------------!
 MODULE melt_curve
 USE run, ONLY: TEMPERATURE_TABLE_1,TEMPERATURE_TABLE_2,TEMPERATURE_TABLE_3,TEMPERATURE_TABLE_4, &
     TEMPERATURE_TABLE_5,TEMPERATURE_TABLE_6,TEMPERATURE_TABLE_11,MANTLE_MAT,SOLIDUS_MIN,SOLIDUS_DT_MAX,TABLE_P1, &
-    MELTS_THERMO,MELT_LINEAR
+    MELTS_THERMO,MELT_LINEAR,MELTS_DENSITY
 IMPLICIT NONE
 INTEGER,PARAMETER::MC_NM=8,MC_NP=10,MC_NX=21
 INTEGER,PARAMETER,DIMENSION(MC_NM)::MCV_MAT=(/1,2,3,4,5,6,11,MANTLE_MAT/)
@@ -56,6 +63,9 @@ DOUBLE PRECISION::MCV_TLO(MC_NM)=0.0,MCV_THI(MC_NM)=0.0   ! lowest solidus, high
 LOGICAL::MCT_ON(MC_NM)=.FALSE.                   ! (2026-12-19) MELTS cp and latent heat for this curve
 DOUBLE PRECISION::MCT_LAM(0:20,MC_NP,MC_NM)=0.0  ! latent enthalpy (J/kg) at melt fraction 0.05k
 DOUBLE PRECISION::MCT_CP(20,MC_NP,MC_NM)=0.0     ! heat capacity (J/kg/K) at melt fraction 0.05k
+LOGICAL::MCD_ON(MC_NM)=.FALSE.                   ! (2026-12-19) MELTS density for this curve
+DOUBLE PRECISION::MCD_RHO(20,MC_NP,MC_NM)=0.0    ! system density (kg/m3) at melt fraction 0.05k
+DOUBLE PRECISION::MCD_RS(MC_NP,MC_NM)=0.0        ! crystal density (kg/m3) of row 1
 CONTAINS
 
 SUBROUTINE init_melt_curves
@@ -183,6 +193,7 @@ DO mc_i=1,MC_NM
 END DO
 CLOSE(987671)
 CALL init_melt_thermo
+CALL init_melt_density
 END SUBROUTINE init_melt_curves
 
 ! (2026-12-19) read CP_TABLE_n and LATENT_TABLE_n (MELTS_THERMO=1); THERMO_INFO lists, per material and pressure
@@ -231,6 +242,76 @@ DO mt_i=1,MC_NM
 END DO
 CLOSE(987672)
 END SUBROUTINE init_melt_thermo
+
+! (2026-12-19) MELTS density tables (MELTS_DENSITY=1): DENSITY_TABLE_n and SOLID_DENSITY_TABLE_n; DENSITY_INFO
+SUBROUTINE init_melt_density
+DOUBLE PRECISION::md_s(10,20),md_r(10,20)
+INTEGER::md_i,md_m,md_p,md_k,md_ios
+CHARACTER(LEN=40)::md_f
+IF (MELTS_DENSITY/=1 .OR. MELT_LINEAR/=0) RETURN
+OPEN(987674,FILE='DENSITY_INFO')
+WRITE(987674,'(A)') '# MELTS density (melt_curve.f90): mat col P_kbar crystals(row 1) system(f=0.05) system(f=0.5) system(f=1) kg/m3'
+DO md_i=1,MC_NM
+ md_m=MCV_MAT(md_i)
+ IF (md_m==MANTLE_MAT) CYCLE
+ DO md_k=1,2
+  IF (md_k==1) WRITE(md_f,'(A,I0)') 'DENSITY_TABLE_',md_m
+  IF (md_k==2) WRITE(md_f,'(A,I0)') 'SOLID_DENSITY_TABLE_',md_m
+  OPEN(987673,FILE=TRIM(md_f),STATUS='OLD',IOSTAT=md_ios)
+  IF (md_ios/=0) THEN
+   WRITE(*,*) 'init_melt_density: missing ',TRIM(md_f),' (MELTS_DENSITY=1; set MELTS_DENSITY 0 for the constants)'
+   STOP
+  END IF
+  IF (md_k==1) READ(987673,*,IOSTAT=md_ios) md_r
+  IF (md_k==2) READ(987673,*,IOSTAT=md_ios) md_s
+  CLOSE(987673)
+  IF (md_ios/=0) THEN
+   WRITE(*,*) 'init_melt_density: cannot read 20 rows of 10 values in ',TRIM(md_f)
+   STOP
+  END IF
+ END DO
+ IF (ANY(md_r<1800.0) .OR. ANY(md_r>3600.0) .OR. ANY(md_s(:,1)<1800.0) .OR. ANY(md_s(:,1)>3600.0)) THEN
+  WRITE(*,*) 'init_melt_density: values out of range in the density tables of material',md_m
+  STOP
+ END IF
+ MCD_ON(md_i)=.TRUE.
+ DO md_p=1,MC_NP
+  MCD_RHO(:,md_p,md_i)=md_r(md_p,:)
+  MCD_RS(md_p,md_i)=md_s(md_p,1)
+  WRITE(987674,'(2I4,F7.1,4F9.1)') md_m,md_p,MCV_PK1(md_i)+md_p-1,md_s(md_p,1),md_r(md_p,1),md_r(md_p,10),md_r(md_p,20)
+ END DO
+END DO
+CLOSE(987674)
+END SUBROUTINE init_melt_density
+
+! (2026-12-19) density (kg/m3) of material mc_mat at melt fraction mc_f, pressure mc_pk (kbar); mc_rc (the constant-based
+! value) for a material without MELTS density tables or with MELTS_DENSITY=0
+PURE DOUBLE PRECISION FUNCTION mc_rho(mc_mat,mc_pk,mc_f,mc_rc)
+INTEGER,INTENT(IN)::mc_mat
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_f,mc_rc
+INTEGER::mc_i,mc_a,mc_b,mc_k
+DOUBLE PRECISION::mc_w,mc_u,mc_ra,mc_rb
+mc_rho=mc_rc
+IF (mc_mat<0 .OR. mc_mat>99) RETURN
+mc_i=MCV_ID(mc_mat)
+IF (mc_i==0) RETURN
+IF (.NOT. MCD_ON(mc_i)) RETURN
+CALL mc_pcol(mc_i,mc_pk,mc_a,mc_b,mc_w)
+IF (mc_f<0.05) THEN   ! crystals of row 1 at melt fraction 0, linear to the system density of row 1
+ mc_u=MAX(0.0D0,mc_f)/0.05
+ mc_ra=(1.0-mc_u)*MCD_RS(mc_a,mc_i)+mc_u*MCD_RHO(1,mc_a,mc_i)
+ mc_rb=(1.0-mc_u)*MCD_RS(mc_b,mc_i)+mc_u*MCD_RHO(1,mc_b,mc_i)
+ELSE
+ IF (mc_f>=1.0) THEN
+  mc_k=19; mc_u=1.0
+ ELSE
+  mc_k=MIN(19,INT(mc_f/0.05)); mc_u=(mc_f-0.05*mc_k)/0.05
+ END IF
+ mc_ra=(1.0-mc_u)*MCD_RHO(mc_k,mc_a,mc_i)+mc_u*MCD_RHO(mc_k+1,mc_a,mc_i)
+ mc_rb=(1.0-mc_u)*MCD_RHO(mc_k,mc_b,mc_i)+mc_u*MCD_RHO(mc_k+1,mc_b,mc_i)
+END IF
+mc_rho=(1.0-mc_w)*mc_ra+mc_w*mc_rb
+END FUNCTION mc_rho
 
 ! (2026-12-19) pressure columns and weight for curve mc_i at mc_pk (kbar), as mc_eval: columns mc_a, mc_b, weight mc_w of mc_b
 PURE SUBROUTINE mc_pcol(mc_i,mc_pk,mc_a,mc_b,mc_w)

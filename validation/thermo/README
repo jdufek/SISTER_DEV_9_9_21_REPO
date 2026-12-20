@@ -41,3 +41,23 @@ Below-solidus cp(T) (2026-12-19; SPHERE_THERMO.txt and fig_sphere_thermo.png now
 REG_cpT.txt): sphere center T within 10.8 C of the 1-D solution (mean +1.1 C), melt volume within 4.1 %, half the
 melt in 3.01 vs 3.05 kyr; no-intrusion drift 0.0000 C flat, 0.0047 C cone over 100 kyr; regression melt -4 to +3 %
 (d_flat 8.43 -> 8.58 km3, d_step 5.19 -> 4.99); run time unchanged (d_flat alone 23 vs 24 s).
+
+MELTS densities (2026-12-19; INPUT MELTS_DENSITY after MELTS_THERMO, default 1; DENSITY_INFO, REG_density.txt,
+CHECK_ERUPT_rho.txt). Before, the MELTS density tables were only interpolated into output files.
+- Heat solve and energy records: DENSITY_TABLE_n, MELTS's density of the whole system (crystals, liquid, fluid), by
+  melt fraction and pressure, the density that goes with the per-kg cp and latent heat; below melt fraction 0.05
+  linear to the row-1 crystal density (SOLID_DENSITY_TABLE_n) at 0, and that below the solidus. Replaces sills
+  3100 solid / 2750 melt and crust 3000 / 2700 for every composition.
+- Lithostatic pressure: the row-1 crystal density at the pressure of the top of each cell (with water by porosity
+  for 4-6 as before), instead of 3174, 3229, 3135, 2650, 2540, 2443, 2600 by material. Material 3 (71 % SiO2) goes
+  from 3135 to about 2680 and material 4 (56 % SiO2) from 2650 to about 2860; the 8 km sphere center from 1.92 to
+  2.08 kbar.
+- Mantle keeps its constants; MELTS_DENSITY 0 reproduces the previous build exactly (d_flat TotalMelt identical).
+- No thermal contraction below the solidus (cold rock about 2 % denser than these values).
+Checks: sphere against the 1-D solution with the same densities: center T mean +1.5 C (max 11.7), melt volume within
+4.1 %, half the melt 2.90 vs 2.93 kyr. Drift 0.0000 C flat, 0.0053 C cone over 100 kyr. Eruption checks hold
+(erupted melt -0.5 %). Regression melt +13 to +52 % in the larger cases (d_flat 8.58 -> 10.88 km3, d_cone_lr1
+4.73 -> 7.18), small cases -0.01 km3. Nearly all from the heat-solve density (pressure alone: +0.2 %): the crust's
+volumetric heat capacity drops (granite at 20 C: 2680*780 = 2.1 MJ/m3/K, before 3000*1100 = 3.3; measured rocks
+about 2.0-2.5), so the host heats more for the same sill heat: sill melt +21-37 %, material 3 melt +40-140 %.
+Run time +2-4 %.

@@ -1,0 +1,16 @@
+# 10 regression cases, MELTS cp and latent heat: final melt (km3) with constant densities (c80d436) and with MELTS densities (2026-12-19); by material for d_flat and d_cone_lr1
+n_def          0.14    0.13
+n_er           0.10    0.09
+n_sed          0.14    0.13
+n_tup          0.18    0.17
+n_dist         7.80   11.00
+n_dair         8.58   10.88
+d_flat         8.58   10.88
+d_step         4.99    6.04
+d_cone         6.64    7.54
+d_cone_lr1     4.73    7.18
+# pressure-only (MELTS densities for pressure, constants in the heat solve) and heat-only: d_flat 8.60 / 10.86, d_cone_lr1 4.74 / 7.16, n_dist 7.82 / 10.98
+d_flat      t2  mat 1-6,11:  0.00  5.83  2.74  0.01  0.00  0.00  0.00
+d_flat      t3  mat 1-6,11:  0.00  7.04  3.83  0.01  0.00  0.00  0.00
+d_cone_lr1  t2  mat 1-6,11:  0.00  4.09  0.64  0.00  0.00  0.00  0.00
+d_cone_lr1  t3  mat 1-6,11:  0.00  5.61  1.56  0.00  0.00  0.00  0.00

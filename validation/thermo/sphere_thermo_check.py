@@ -10,7 +10,9 @@ equation with the same physics, all read from the run's own output files:
     if the run has THERMO_INFO (MELTS_THERMO=1); otherwise cp 1100 and Lam = 4.0e5 f;
   - k: k0 of each material (CONDUCTIVITY_INFO), k0/(1.007+T(0.0036-0.0072/k0)) with T capped at 600 C, mixed
     linearly with melt 1.5; harmonic mean at faces;
-  - density: material 2 3100 solid / 2750 melt, crust 3000 / 2700 (update_properties), mixed by f.
+  - density: if the run has DENSITY_INFO (MELTS_DENSITY=1), DENSITY_TABLE_n (system) by f and pressure, linear below
+    f=0.05 to the row-1 crystal density (SOLID_DENSITY_TABLE_n) at f=0, as mc_rho; otherwise material 2 3100 solid /
+    2750 melt, crust 3000 / 2700 (update_properties), mixed by f.
 Solved by an explicit enthalpy method (h(T) = int cp dT + Lam(f(T)) tabulated, inverted each step) on a 25 m radial
 grid out to the model's half-width, held at the host temperature there. The sphere starts fully molten at DikeTemp
 (h = S(DikeTemp) + Lam(1)), as init_sphere sets it. It differs from the 3-D model in geometry (true sphere, spherical
@@ -81,6 +83,18 @@ def thermo(d, mat, pk, Ts=None):
     return cpf, (lambda f: np.interp(np.clip(f, 0, 1), fg, lam))
 
 
+def rho_fn(d, mat, pk):
+    """density(f) as mc_rho (MELTS_DENSITY=1), else the constants mixed by f"""
+    if os.path.exists(os.path.join(d, 'DENSITY_INFO')) and mat in (1, 2, 3, 4, 5, 6, 11):
+        D = np.loadtxt(os.path.join(d, f'DENSITY_TABLE_{mat}')); S = np.loadtxt(os.path.join(d, f'SOLID_DENSITY_TABLE_{mat}'))
+        a, b, w = colw(pk)
+        rows = np.concatenate([[(1 - w) * S[0, a - 1] + w * S[0, b - 1]], (1 - w) * D[:, a - 1] + w * D[:, b - 1]])
+        fg = 0.05 * np.arange(21)
+        return lambda f: np.interp(np.clip(f, 0, 1), fg, rows)
+    rs, rm = (3100.0, 2750.0) if mat == 2 else (3000.0, 2700.0)
+    return lambda f: (1 - np.asarray(f, float)) * rs + np.asarray(f, float) * rm
+
+
 def k0s(d):
     t = open(os.path.join(d, 'CONDUCTIVITY_INFO')).read()
     return {int(m): float(v) for m, v in re.findall(r'material\s+(\d+)\s+k0\s+([\d.]+)', t)}
@@ -124,17 +138,17 @@ def reference(d, r, t_end_yr, dr=25.0):
     def f_T(m, T): return f_of_T(cur, m, r['pk'], T)
     h = np.where(mag, np.interp(r['T0'], Tg, H[2][1]) + H[2][2](1.0), np.interp(r['Th'], Tg, H[r['host']][0]))
     T = np.where(mag, r['T0'], r['Th']); f = np.where(mag, 1.0, f_T(r['host'], r['Th']))
-    rho_s = np.where(mag, 3100.0, 3000.0); rho_m = np.where(mag, 2750.0, 2700.0)
+    rho_mag, rho_host = rho_fn(d, 2, r['pk']), rho_fn(d, r['host'], r['pk'])
     k0c = np.array([k0[m] for m in mats])
     out_t, out_Tc, out_vm, out_vh = [0.0], [T[0]], [float(np.sum(f[mag] * vol[mag]))], [float(np.sum(f[~mag] * vol[~mag]))]
     t = 0.0; nxt = 100.0; profs = {}
     while t < t_end_yr * YR:
-        k = rock_k(k0c, T, f); rho = (1 - f) * rho_s + f * rho_m
+        k = rock_k(k0c, T, f); rho = np.where(mag, rho_mag(f), rho_host(f))
         kf = 2 * k[1:] * k[:-1] / (k[1:] + k[:-1])
         q = np.zeros(n); flux = kf * area[1:-1] * (T[1:] - T[:-1]) / dr
         q[:-1] += flux; q[1:] -= flux
         q[-1] += 2 * k[-1] * area[-1] * (r['Th'] - T[-1]) / dr           # outer face held at the host temperature
-        dt = 0.2 * dr ** 2 * np.min(rho * 1100.0 / k)
+        dt = 0.2 * dr ** 2 * np.min(rho * 700.0 / k)
         h = h + dt * q / (rho * vol); t += dt
         T = np.where(mag, T_of_h(2, h), T_of_h(r['host'], h))
         f = np.where(mag, f_T(2, T), f_T(r['host'], T))
@@ -166,7 +180,7 @@ def main():
         tm = m[:, 1]; Tc_ref = np.interp(tm, ref['t'], ref['Tc']); vm_ref = np.interp(tm, ref['t'], ref['vm'])
         sel = tm > 0
         half = lambda t, v: float(np.interp(0.5 * v[0], v[::-1], t[::-1])) if v[-1] < 0.5 * v[0] else float('nan')
-        txt.append(f'{lab} ({d}): MELTS_THERMO={int(r["thermo"])}  center P {r["pk"]:.2f} kbar  host material {r["host"]}  '
+        txt.append(f'{lab} ({d}): MELTS_DENSITY={int(os.path.exists(os.path.join(d, "DENSITY_INFO")))} MELTS_THERMO={int(r["thermo"])}  center P {r["pk"]:.2f} kbar  host material {r["host"]}  '
                    f'T_host {r["Th"]:.1f} C  T0 {r["T0"]:.1f} C  a {r["a"]:.0f} m')
         txt.append(f'   center T, model - 1-D: max |diff| {np.abs(m[sel, 4] - Tc_ref[sel]).max():.1f} C, mean {np.mean(m[sel, 4] - Tc_ref[sel]):+.1f} C')
         txt.append(f'   sphere melt volume, model - 1-D: max |diff| {np.abs(m[sel, 2] - vm_ref[sel]).max() / m[0, 2] * 100:.1f} % of the start')

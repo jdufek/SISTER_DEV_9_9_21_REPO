@@ -253,6 +253,14 @@ IF (MELTS_THERMO/=0 .AND. MELTS_THERMO/=1) THEN
  WRITE(*,*) 'read_input: MELTS_THERMO must be 0 or 1:',MELTS_THERMO
  STOP
 END IF
+! (2026-12-19) MELTS_DENSITY: 1 (default) density from the MELTS tables, 0 the constants
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MELTS_DENSITY
+IF (opt_ios/=0) MELTS_DENSITY=1
+IF (MELTS_DENSITY/=0 .AND. MELTS_DENSITY/=1) THEN
+ WRITE(*,*) 'read_input: MELTS_DENSITY must be 0 or 1:',MELTS_DENSITY
+ STOP
+END IF
 IF (SPINUP_YEARS<0.0 .OR. SPINUP_DT<0.0) THEN
  WRITE(*,*) 'read_input: SPINUP_YEARS and SPINUP_DT must not be negative:',SPINUP_YEARS,SPINUP_DT
  STOP

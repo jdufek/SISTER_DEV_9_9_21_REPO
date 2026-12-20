@@ -17,6 +17,9 @@
 !     4, 5, 6 (1-POROSITY)*(2650, 2540, 2443)+1000*POROSITY, 11 2600,
 !     any other material 2700.
 !   Melt is not counted: a partly molten cell weighs the same as solid rock.
+!   (2026-12-19) With MELTS_DENSITY=1 materials 1-6 and 11 weigh their MELTS crystal density instead (row 1 of
+!   SOLID_DENSITY_TABLE_n at the pressure of the top of the cell; melt_curve.f90, mc_rho at melt fraction 0), mixed
+!   with water by POROSITY for 4, 5 and 6 as before; the mantle and air keep their values.
 ! PRESSURE_MODE 0: the earlier constant-density pressure,
 !     P(J) = dy*(JSRF(I,K)-J)*9.81*2700, measured from the top of the top rock
 !   row to the top of cell J (the formula the code used before), kept for
@@ -52,7 +55,7 @@ WRITE(987664,'(A)') '# J  depth_m  material  rho  P_MPa  P_2700_MPa'
 DO pJ=JSRF(pI,pK),1,-1
  p_old=DY*REAL(JSRF(pI,pK)-pJ)*9.81*2700.0
  WRITE(987664,'(I5,F12.1,I5,F9.1,2F11.3)') pJ,(REAL(JSRF(pI,pK)-pJ)+0.5)*DY,MaterialSwitch(pI,pJ,pK), &
-      litho_rho(MaterialSwitch(pI,pJ,pK),POROSITY(pI,pJ,pK)),LITHO_P(pI,pJ,pK)/1.0e6,p_old/1.0e6
+      litho_rho(MaterialSwitch(pI,pJ,pK),POROSITY(pI,pJ,pK),LITHO_P(pI,pJ,pK)/1.0e8),LITHO_P(pI,pJ,pK)/1.0e6,p_old/1.0e6
 END DO
 CLOSE(987664)
 
@@ -84,7 +87,7 @@ DO pK=1,BASE_Z
   END DO
   p_top=0.0
   DO pJ=JSRF(pI,pK),1,-1
-   p_rho=litho_rho(MaterialSwitch(pI,pJ,pK),POROSITY(pI,pJ,pK))
+   p_rho=litho_rho(MaterialSwitch(pI,pJ,pK),POROSITY(pI,pJ,pK),p_top/1.0e8)
    LITHO_P(pI,pJ,pK)=p_top+0.5*p_rho*9.81*DY
    p_top=p_top+p_rho*9.81*DY
   END DO
@@ -95,26 +98,30 @@ END SUBROUTINE update_pressure
 
 ! Solid density (kg/m3, no melt) of a material, from the init_properties
 ! formulas at melt fraction 0. Air weighs nothing here.
-DOUBLE PRECISION FUNCTION litho_rho(lr_mat,lr_phi)
+! (2026-12-19) lr_pk: pressure (kbar) for the MELTS crystal density (MELTS_DENSITY=1)
+DOUBLE PRECISION FUNCTION litho_rho(lr_mat,lr_phi,lr_pk)
 USE run, ONLY: AIR_MAT,MANTLE_MAT
+USE melt_curve, ONLY: mc_rho
 IMPLICIT NONE
 INTEGER,INTENT(IN)::lr_mat
-DOUBLE PRECISION,INTENT(IN)::lr_phi
+DOUBLE PRECISION,INTENT(IN)::lr_phi,lr_pk
 SELECT CASE (lr_mat)
 CASE (1)
- litho_rho=3174.0
-CASE (2,MANTLE_MAT)
+ litho_rho=mc_rho(1,lr_pk,0.0D0,3174.0D0)
+CASE (2)
+ litho_rho=mc_rho(2,lr_pk,0.0D0,3229.0D0)
+CASE (MANTLE_MAT)
  litho_rho=3229.0
 CASE (3)
- litho_rho=3135.0
+ litho_rho=mc_rho(3,lr_pk,0.0D0,3135.0D0)
 CASE (4)
- litho_rho=(1.0-lr_phi)*2650.0+1000.0*lr_phi
+ litho_rho=(1.0-lr_phi)*mc_rho(4,lr_pk,0.0D0,2650.0D0)+1000.0*lr_phi
 CASE (5)
- litho_rho=(1.0-lr_phi)*2540.0+1000.0*lr_phi
+ litho_rho=(1.0-lr_phi)*mc_rho(5,lr_pk,0.0D0,2540.0D0)+1000.0*lr_phi
 CASE (6)
- litho_rho=(1.0-lr_phi)*2443.0+1000.0*lr_phi
+ litho_rho=(1.0-lr_phi)*mc_rho(6,lr_pk,0.0D0,2443.0D0)+1000.0*lr_phi
 CASE (11)
- litho_rho=2600.0
+ litho_rho=mc_rho(11,lr_pk,0.0D0,2600.0D0)
 CASE (AIR_MAT)
  litho_rho=0.0
 CASE DEFAULT

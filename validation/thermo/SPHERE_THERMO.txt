@@ -1,12 +1,12 @@
-MELTS+cp(T) (../geotherm/th_sph2): MELTS_THERMO=1  center P 1.92 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
-   center T, model - 1-D: max |diff| 10.8 C, mean +1.1 C
+MELTS+density (../geotherm/th_sph3): MELTS_DENSITY=1 MELTS_THERMO=1  center P 2.08 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
+   center T, model - 1-D: max |diff| 11.7 C, mean +1.5 C
    sphere melt volume, model - 1-D: max |diff| 4.1 % of the start
+   time to half the melt: model 2.90 kyr, 1-D 2.93 kyr; host melt at the end: model 0.000, 1-D 0.000 km3
+MELTS (../geotherm/th_sph2): MELTS_DENSITY=0 MELTS_THERMO=1  center P 1.92 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
+   center T, model - 1-D: max |diff| 10.8 C, mean +1.0 C
+   sphere melt volume, model - 1-D: max |diff| 4.2 % of the start
    time to half the melt: model 3.01 kyr, 1-D 3.05 kyr; host melt at the end: model 0.000, 1-D 0.000 km3
-MELTS (../geotherm/th_sph1): MELTS_THERMO=1  center P 1.92 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
-   center T, model - 1-D: max |diff| 11.3 C, mean +0.4 C
-   sphere melt volume, model - 1-D: max |diff| 4.1 % of the start
-   time to half the melt: model 2.92 kyr, 1-D 2.96 kyr; host melt at the end: model 0.000, 1-D 0.000 km3
-constants (../geotherm/th_sph0): MELTS_THERMO=0  center P 1.92 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
-   center T, model - 1-D: max |diff| 11.7 C, mean +0.4 C
-   sphere melt volume, model - 1-D: max |diff| 3.8 % of the start
+constants (../geotherm/th_sph0): MELTS_DENSITY=0 MELTS_THERMO=0  center P 1.92 kbar  host material 5  T_host 120.1 C  T0 1234.0 C  a 1498 m
+   center T, model - 1-D: max |diff| 11.5 C, mean +0.4 C
+   sphere melt volume, model - 1-D: max |diff| 3.9 % of the start
    time to half the melt: model 2.87 kyr, 1-D 2.92 kyr; host melt at the end: model 0.000, 1-D 0.000 km3
