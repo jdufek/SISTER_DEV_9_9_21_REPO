@@ -50,10 +50,10 @@ IF (MELT_LINEAR==0) THEN
   HS_COEF=density(I,J,K)*deltaX*deltaY*deltaZ/deltaTime
   IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) THEN
    CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracDikeN1(I,J,K),MeltFracDikeN2(I,J,K), &
-        LatentDike*HS_COEF,Su(I,J,K),Sp(I,J,K))
+        HS_COEF,LatentDike,Su(I,J,K),Sp(I,J,K))
   ELSE
    CALL mc_source(MaterialSwitch(I,J,K),HS_PK,newA(I,J,K),MeltFracCrockN1(I,J,K),MeltFracCrockN2(I,J,K), &
-        LatentCrock*HS_COEF,Su(I,J,K),Sp(I,J,K))
+        HS_COEF,LatentCrock,Su(I,J,K),Sp(I,J,K))
   END IF
  END IF
  CYCLE

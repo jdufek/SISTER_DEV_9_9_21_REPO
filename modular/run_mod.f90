@@ -295,7 +295,12 @@ DOUBLE PRECISION::SPINUP_YEARS=0.0,SPINUP_DT=0.0,GEO_QB=0.0
 ! mantle at the start. Typical continental mantle heat flow is 20-35 mW/m2 (higher in arcs).
 DOUBLE PRECISION::MANTLE_HEAT_FLOW=0.030
 DOUBLE PRECISION::SOLIDUS_MIN=650.0,SOLIDUS_DT_MAX=50.0
-DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
+DOUBLE PRECISION,DIMENSION(7)::TABLE_P1=(/1.0,1.0,1.0,1.0,1.0,1.0,1.0/)   ! (2026-12-19) all tables 1-10 kbar
+! (2026-12-19) MELTS_THERMO (INPUT after MANTLE_HEAT_FLOW, default 1): 1 = heat capacity and latent heat of materials
+! 1-6 and 11 from the MELTS tables CP_TABLE_n and LATENT_TABLE_n (melt_curve.f90), by melt fraction and pressure,
+! used with the table melting curves (MELT_LINEAR=0); 0 = the constants (cp 1100 J/kg/K, latent 4.0e5 J/kg).
+! The mantle (no table) and MELT_LINEAR=1 keep the constants.
+INTEGER::MELTS_THERMO=1
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC

@@ -1,0 +1,10 @@
+n_def        total melt at the end (km3): constants     0.14  MELTS     0.14   run time 4 s / 4 s
+n_er         total melt at the end (km3): constants     0.08  MELTS     0.09   run time 12 s / 14 s
+n_sed        total melt at the end (km3): constants     0.13  MELTS     0.14   run time 3 s / 4 s
+n_tup        total melt at the end (km3): constants     0.17  MELTS     0.17   run time 4 s / 4 s
+n_dist       total melt at the end (km3): constants     6.13  MELTS     7.65   run time 34 s / 38 s
+n_dair       total melt at the end (km3): constants     6.31  MELTS     8.43   run time 36 s / 39 s
+d_flat       total melt at the end (km3): constants     6.31  MELTS     8.43   run time 31 s / 34 s
+d_step       total melt at the end (km3): constants     4.41  MELTS     5.19   run time 147 s / 151 s
+d_cone       total melt at the end (km3): constants     5.40  MELTS     6.49   run time 136 s / 139 s
+d_cone_lr1   total melt at the end (km3): constants     3.71  MELTS     4.60   run time 121 s / 122 s

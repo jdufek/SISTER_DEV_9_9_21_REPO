@@ -4,7 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE intrude_dikes_sills
 USE run
-USE melt_curve, ONLY: mc_temp,mc_frac   ! table melting curves (2026-12-19)
+USE melt_curve, ONLY: mc_temp,mc_frac,mc_cp,mc_lavg   ! table melting curves; MELTS cp and latent heat (2026-12-19)
 USE utilities
 IMPLICIT NONE
 DOUBLE PRECISION::IN_TLIQ,IN_TSILL   ! mush sill and sill temperatures (2026-12-19)
@@ -485,7 +485,8 @@ IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell cou
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
   !thermal energy brought in, relative to 0 C: fully molten at DikeTemp (added 2026-12-15)
-  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*IN_TSILL+Latentdike)
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(mc_cp(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8, &
+     1.0D0,cp_melt_basalt)*IN_TSILL+mc_lavg(2,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,Latentdike))   ! MELTS cp, latent (2026-12-19)
 END IF
 !END IF
 
@@ -501,7 +502,8 @@ IF (FLAG_MUSH_INTRUSION==1 .and. MUSH_SILL_MATERIAL==11) THEN
    MeltFracCrockN1(II,RM_SB-1+JJ,KK)=1.0
   S_VOLUME=S_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
-  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(cp_melt_basalt*IN_TLIQ+LatentCrock)
+  INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+rho_melt_basalt*deltaX*deltaY*deltaZ*(mc_cp(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8, &
+     1.0D0,cp_melt_basalt)*IN_TLIQ+mc_lavg(11,LITHO_P(II,RM_SB-1+JJ,KK)/1.0e8,1.0D0,0.0D0,LatentCrock))   ! MELTS cp, latent (2026-12-19)
 END IF
 
     END DO !SILL_WIDTH

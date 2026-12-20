@@ -1,0 +1,35 @@
+MELTS heat capacity and latent heat in the model (2026-12-19, surface-dev)
+
+INPUT MELTS_THERMO (after MANTLE_HEAT_FLOW; default 1): materials 1-6 and 11 take their heat capacity and latent heat
+from CP_TABLE_n and LATENT_TABLE_n (tables/, made from the MELTS cooling paths: THERMO/enthalpy), by melt fraction and
+pressure, with the table melting curves (MELT_LINEAR 0). 0, MELT_LINEAR 1, and the mantle keep the constants
+(cp 1100 J/kg/K, latent 4.0e5 J/kg). Code: melt_curve.f90 (init_melt_thermo, mc_lam, mc_cp, mc_dlat, mc_lavg;
+mc_source), the cp setters (init_coefficients, update_properties, record_intrusion_flux), the intrusion and eruption
+energy records. THERMO_INFO lists cp at melt fraction 0.05 and 1 and the latent heat of full melting per column.
+- Latent heat enters as a latent enthalpy Lam(f) (integral of L df): source density*volume*(Lam(f1)-Lam(f))/dt,
+  linearized as before, so a converged cell releases exactly Lam(f1)-Lam(f2) although L varies with f.
+- cp: interpolated in melt fraction and pressure; below the lowest row (also below the solidus) the row-1 value,
+  MELTS crystals near the solidus (1170-1220 J/kg/K). Cold rock is overestimated (real rock about 750-900 J/kg/K at
+  room temperature; the constant 1100 was too); a temperature law below the solidus is a possible next step.
+- cp and L belong together: L was computed with MELTS's own cp, so with both the model follows MELTS's enthalpy.
+- Latent heat of full melting at 3 kbar (THERMO_INFO): sill basalt 361, materials 1 328, 4 307, 6 263, 11 258,
+  3 224, 5 224 kJ/kg (before 400 for all). cp at the liquidus 1338-1530 (before 1100).
+
+Also fixed: TABLE_P1 default for material 1 was 6 kbar (from THERMO's driver 1, now 6-15 kbar); the model's tables are
+1-10 kbar (PRESSURE_TABLE_1), and the repo input run at 1-10 kbar reproduces them. Default now 1 for all. No effect
+on the regression cases (no material-1 melting there).
+
+Checks
+- Energy (sphere_thermo_check.py, fig_sphere_thermo.png, SPHERE_THERMO.txt): a 1.5 km sphere of sill magma at 8 km
+  (1237 cells, 1234 C) cooling 100 kyr in the 3-D model against a 1-D radial enthalpy solution of the same equation
+  with the same physics read from the run (melting curves at the center pressure, cp and Lam tables, k(T), density).
+  MELTS_THERMO 1: center T within 11.3 C (mean +0.4 C), melt volume within 4.1 % of the start, time to half the melt
+  2.92 vs 2.96 kyr. MELTS_THERMO 0: 11.7 C (+0.4), 3.8 %, 2.87 vs 2.92 kyr. The two models differ by up to 41 C at
+  the center: the check resolves the change. Remaining differences are geometry (cubes and box vs true sphere) and
+  the background depth gradient, the same for both.
+- No intrusions, 100 kyr (geo_run.sh, defaults): flat with and without air 0.0000 C; cone 0.0033 C.
+- Regression (REG_thermo.txt; ident.sh with MT): TABLE_P1 fix alone identical to before; MELTS cp and latent heat
+  give 18-34 % more melt where melting is substantial (d_flat 6.31 -> 8.43 km3, d_cone 5.40 -> 6.49), little change
+  in the small cases; run time +5-10 %. INTRUSION_ENERGY rises 33 % (it counts liquid cp from 0 C: an upper bound).
+- CHECK_ERUPT_thermo.txt: eruption room checks hold (e_def0, e_eff0 as before).
+fig_latent.png: the MELTS latent heat and cp by melt fraction (3 kbar).

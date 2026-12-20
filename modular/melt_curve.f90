@@ -5,8 +5,9 @@
 ! straight line between table rows 1 and 20 of the 3 kbar column; sills: the 3 kbar table curve).
 !
 ! TEMPERATURE_TABLE_n(P,k) is the temperature at melt fraction 0.05k (k=1..20) in pressure column P (1..10).
-! The columns are TABLE_P1(n) kbar for P=1 and 1 kbar apart (repo tables: 6 kbar for composition 1, whose
-! driver used 5000+1000*P bar; 1 kbar for the others).
+! The columns are TABLE_P1(n) kbar for P=1 and 1 kbar apart: 1-10 kbar for every repo table (PRESSURE_TABLE_n).
+! (2026-12-19: TABLE_P1 was 6 for composition 1, taken from THERMO's driver 1, which now steps 6-15 kbar; rerun at
+! 1-10 kbar with the repo's INPUT_COMPOSITION_1 it reproduces the repo's composition 1 tables.)
 !
 ! Near the solidus the tables are not MELTS results and are not used:
 !  - rows of 0 (no MELTS result);
@@ -23,10 +24,22 @@
 ! fraction), so every segment has a finite slope. Between two pressure columns the melt fraction and its
 ! slope are interpolated linearly in pressure; outside the columns the nearest column is used.
 ! The mantle (MANTLE_MAT) has no table: 0 at 1300 C to 1 at 1500 C, as before.
+!
+! (2026-12-19) Heat capacity and latent heat (MELTS_THERMO=1): CP_TABLE_n and LATENT_TABLE_n, made from the MELTS
+! cooling paths (THERMO/enthalpy, make_tables.py) on the rows and columns of TEMPERATURE_TABLE_n: cp is the system's
+! heat capacity at fixed assemblage (J/kg/K), L the latent heat per unit melt fraction (J/kg; everything MELTS
+! releases beyond cp dT: melting, fluid exsolution, changes of the solid assemblage). The two belong together: with
+! both, the model releases MELTS's enthalpy along the melting path. Row k is melt fraction 0.05k as for the curves.
+! The latent heat enters as a latent enthalpy Lam(f) = integral of L df (trapezoids between rows, L of row 1 below
+! it): the source is density*volume*(Lam(f1)-Lam(f))/dt, linearized like the constant-L form, so a converged cell
+! conserves energy exactly although L varies (mc_source). cp: interpolated between rows, row 1 below its melt
+! fraction (so also below the solidus: MELTS crystals near the solidus, 1170-1220 J/kg/K) and in pressure as the
+! curves. Materials without tables (mantle) and MELTS_THERMO=0 keep the constants.
 !----------------------------------------------------------------------------!
 MODULE melt_curve
 USE run, ONLY: TEMPERATURE_TABLE_1,TEMPERATURE_TABLE_2,TEMPERATURE_TABLE_3,TEMPERATURE_TABLE_4, &
-    TEMPERATURE_TABLE_5,TEMPERATURE_TABLE_6,TEMPERATURE_TABLE_11,MANTLE_MAT,SOLIDUS_MIN,SOLIDUS_DT_MAX,TABLE_P1
+    TEMPERATURE_TABLE_5,TEMPERATURE_TABLE_6,TEMPERATURE_TABLE_11,MANTLE_MAT,SOLIDUS_MIN,SOLIDUS_DT_MAX,TABLE_P1, &
+    MELTS_THERMO,MELT_LINEAR
 IMPLICIT NONE
 INTEGER,PARAMETER::MC_NM=8,MC_NP=10,MC_NX=21
 INTEGER,PARAMETER,DIMENSION(MC_NM)::MCV_MAT=(/1,2,3,4,5,6,11,MANTLE_MAT/)
@@ -35,6 +48,9 @@ INTEGER::MCV_N(MC_NP,MC_NM)=0                   ! points 0..MCV_N of each column
 DOUBLE PRECISION::MCV_T(0:MC_NX,MC_NP,MC_NM)=0.0,MCV_F(0:MC_NX,MC_NP,MC_NM)=0.0
 DOUBLE PRECISION::MCV_PK1(MC_NM)=1.0            ! pressure (kbar) of column 1
 DOUBLE PRECISION::MCV_TLO(MC_NM)=0.0,MCV_THI(MC_NM)=0.0   ! lowest solidus, highest liquidus of all columns (fast path)
+LOGICAL::MCT_ON(MC_NM)=.FALSE.                   ! (2026-12-19) MELTS cp and latent heat for this curve
+DOUBLE PRECISION::MCT_LAM(0:20,MC_NP,MC_NM)=0.0  ! latent enthalpy (J/kg) at melt fraction 0.05k
+DOUBLE PRECISION::MCT_CP(20,MC_NP,MC_NM)=0.0     ! heat capacity (J/kg/K) at melt fraction 0.05k
 CONTAINS
 
 SUBROUTINE init_melt_curves
@@ -161,7 +177,158 @@ DO mc_i=1,MC_NM
  END DO
 END DO
 CLOSE(987671)
+CALL init_melt_thermo
 END SUBROUTINE init_melt_curves
+
+! (2026-12-19) read CP_TABLE_n and LATENT_TABLE_n (MELTS_THERMO=1); THERMO_INFO lists, per material and pressure
+! column, cp at melt fraction 0.05 and 1, and Lam(1) (the latent heat of full melting) against the constant 4.0e5
+SUBROUTINE init_melt_thermo
+DOUBLE PRECISION::mt_l(10,20),mt_c(10,20)
+INTEGER::mt_i,mt_m,mt_p,mt_k,mt_ios
+CHARACTER(LEN=40)::mt_f
+IF (MELTS_THERMO/=1 .OR. MELT_LINEAR/=0) RETURN   ! with the linear curves (MELT_LINEAR=1) the constants
+OPEN(987672,FILE='THERMO_INFO')
+WRITE(987672,'(A)') '# MELTS heat capacity and latent heat (melt_curve.f90): mat col P_kbar cp(f=0.05) cp(f=1) Lam(1) J/kg'
+DO mt_i=1,MC_NM
+ mt_m=MCV_MAT(mt_i)
+ IF (mt_m==MANTLE_MAT) CYCLE
+ DO mt_k=1,2
+  IF (mt_k==1) WRITE(mt_f,'(A,I0)') 'CP_TABLE_',mt_m
+  IF (mt_k==2) WRITE(mt_f,'(A,I0)') 'LATENT_TABLE_',mt_m
+  OPEN(987673,FILE=TRIM(mt_f),STATUS='OLD',IOSTAT=mt_ios)
+  IF (mt_ios/=0) THEN
+   WRITE(*,*) 'init_melt_thermo: missing ',TRIM(mt_f),' (MELTS_THERMO=1; set MELTS_THERMO 0 for the constants)'
+   STOP
+  END IF
+  IF (mt_k==1) READ(987673,*,IOSTAT=mt_ios) mt_c
+  IF (mt_k==2) READ(987673,*,IOSTAT=mt_ios) mt_l
+  CLOSE(987673)
+  IF (mt_ios/=0) THEN
+   WRITE(*,*) 'init_melt_thermo: cannot read 20 rows of 10 values in ',TRIM(mt_f)
+   STOP
+  END IF
+ END DO
+ IF (ANY(mt_c<500.0) .OR. ANY(mt_c>2500.0) .OR. ANY(mt_l<0.0) .OR. ANY(mt_l>2.0e6)) THEN
+  WRITE(*,*) 'init_melt_thermo: values out of range in the tables of material',mt_m
+  STOP
+ END IF
+ MCT_ON(mt_i)=.TRUE.
+ DO mt_p=1,MC_NP
+  MCT_LAM(0,mt_p,mt_i)=0.0
+  MCT_LAM(1,mt_p,mt_i)=0.05*mt_l(mt_p,1)
+  DO mt_k=2,20
+   MCT_LAM(mt_k,mt_p,mt_i)=MCT_LAM(mt_k-1,mt_p,mt_i)+0.05*0.5*(mt_l(mt_p,mt_k-1)+mt_l(mt_p,mt_k))
+  END DO
+  MCT_CP(:,mt_p,mt_i)=mt_c(mt_p,:)
+  WRITE(987672,'(2I4,F7.1,2F9.1,F11.0)') mt_m,mt_p,MCV_PK1(mt_i)+mt_p-1,mt_c(mt_p,1),mt_c(mt_p,20), &
+     MCT_LAM(20,mt_p,mt_i)
+ END DO
+END DO
+CLOSE(987672)
+END SUBROUTINE init_melt_thermo
+
+! (2026-12-19) pressure columns and weight for curve mc_i at mc_pk (kbar), as mc_eval: columns mc_a, mc_b, weight mc_w of mc_b
+PURE SUBROUTINE mc_pcol(mc_i,mc_pk,mc_a,mc_b,mc_w)
+INTEGER,INTENT(IN)::mc_i
+DOUBLE PRECISION,INTENT(IN)::mc_pk
+INTEGER,INTENT(OUT)::mc_a,mc_b
+DOUBLE PRECISION,INTENT(OUT)::mc_w
+DOUBLE PRECISION::mc_x
+mc_x=mc_pk-MCV_PK1(mc_i)+1.0
+IF (mc_x<=1.0) THEN
+ mc_a=1; mc_b=1; mc_w=0.0
+ELSE IF (mc_x>=REAL(MC_NP)) THEN
+ mc_a=MC_NP; mc_b=MC_NP; mc_w=0.0
+ELSE
+ mc_a=INT(mc_x); mc_b=mc_a+1; mc_w=mc_x-mc_a
+END IF
+END SUBROUTINE mc_pcol
+
+! (2026-12-19) .TRUE. if material mc_mat uses the MELTS heat capacity and latent heat
+PURE LOGICAL FUNCTION mc_thermo(mc_mat)
+INTEGER,INTENT(IN)::mc_mat
+mc_thermo=.FALSE.
+IF (mc_mat>=0 .AND. mc_mat<=99) THEN
+ IF (MCV_ID(mc_mat)>0) mc_thermo=MCT_ON(MCV_ID(mc_mat))
+END IF
+END FUNCTION mc_thermo
+
+! (2026-12-19) latent enthalpy mc_lam (J/kg) and its slope mc_dl = L (J/kg per unit melt fraction) at melt fraction
+! mc_f, pressure mc_pk (kbar); mc_lc*f and mc_lc for a material without MELTS tables. Lam is linear between the rows
+! (so L is constant within a 0.05 band); at a row the band above is used (the band below at f=1).
+PURE SUBROUTINE mc_lam(mc_mat,mc_pk,mc_f,mc_lc,mc_la,mc_dl)
+INTEGER,INTENT(IN)::mc_mat
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_f,mc_lc
+DOUBLE PRECISION,INTENT(OUT)::mc_la,mc_dl
+INTEGER::mc_i,mc_a,mc_b,mc_k
+DOUBLE PRECISION::mc_w,mc_ff,mc_u
+IF (.NOT. mc_thermo(mc_mat)) THEN
+ mc_la=mc_lc*mc_f
+ mc_dl=mc_lc
+ RETURN
+END IF
+mc_i=MCV_ID(mc_mat)
+CALL mc_pcol(mc_i,mc_pk,mc_a,mc_b,mc_w)
+mc_ff=MIN(1.0D0,MAX(0.0D0,mc_f))
+mc_k=MIN(19,INT(mc_ff/0.05))
+mc_u=(mc_ff-0.05*mc_k)/0.05
+mc_dl=((1.0-mc_w)*(MCT_LAM(mc_k+1,mc_a,mc_i)-MCT_LAM(mc_k,mc_a,mc_i)) &
+       +mc_w*(MCT_LAM(mc_k+1,mc_b,mc_i)-MCT_LAM(mc_k,mc_b,mc_i)))/0.05
+mc_la=(1.0-mc_w)*MCT_LAM(mc_k,mc_a,mc_i)+mc_w*MCT_LAM(mc_k,mc_b,mc_i)+mc_u*0.05*mc_dl
+END SUBROUTINE mc_lam
+
+! (2026-12-19) latent heat released going from melt fraction mc_fa to mc_fb, Lam(mc_fa)-Lam(mc_fb) (J/kg of rock);
+! mc_lc*(mc_fa-mc_fb) without MELTS tables
+PURE DOUBLE PRECISION FUNCTION mc_dlat(mc_mat,mc_pk,mc_fa,mc_fb,mc_lc)
+INTEGER,INTENT(IN)::mc_mat
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_fa,mc_fb,mc_lc
+DOUBLE PRECISION::mc_la,mc_lb,mc_d
+IF (.NOT. mc_thermo(mc_mat)) THEN
+ mc_dlat=mc_lc*(mc_fa-mc_fb)
+ RETURN
+END IF
+CALL mc_lam(mc_mat,mc_pk,mc_fa,mc_lc,mc_la,mc_d)
+CALL mc_lam(mc_mat,mc_pk,mc_fb,mc_lc,mc_lb,mc_d)
+mc_dlat=mc_la-mc_lb
+END FUNCTION mc_dlat
+
+! (2026-12-19) mean latent heat per unit melt fraction between mc_fa and mc_fb (J/kg); mc_lc without MELTS tables
+PURE DOUBLE PRECISION FUNCTION mc_lavg(mc_mat,mc_pk,mc_fa,mc_fb,mc_lc)
+INTEGER,INTENT(IN)::mc_mat
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_fa,mc_fb,mc_lc
+DOUBLE PRECISION::mc_la,mc_d
+mc_lavg=mc_lc
+IF (.NOT. mc_thermo(mc_mat)) RETURN
+IF (ABS(mc_fa-mc_fb)>1.0D-9) THEN
+ mc_lavg=mc_dlat(mc_mat,mc_pk,mc_fa,mc_fb,mc_lc)/(mc_fa-mc_fb)
+ELSE
+ CALL mc_lam(mc_mat,mc_pk,mc_fa,mc_lc,mc_la,mc_d)
+ mc_lavg=mc_d
+END IF
+END FUNCTION mc_lavg
+
+! (2026-12-19) heat capacity (J/kg/K) of material mc_mat at melt fraction mc_f, pressure mc_pk (kbar); mc_cc (the
+! constant-based value) for a material without MELTS tables
+PURE DOUBLE PRECISION FUNCTION mc_cp(mc_mat,mc_pk,mc_f,mc_cc)
+INTEGER,INTENT(IN)::mc_mat
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_f,mc_cc
+INTEGER::mc_i,mc_a,mc_b,mc_k
+DOUBLE PRECISION::mc_w,mc_u,mc_ca,mc_cb
+mc_cp=mc_cc
+IF (.NOT. mc_thermo(mc_mat)) RETURN
+mc_i=MCV_ID(mc_mat)
+CALL mc_pcol(mc_i,mc_pk,mc_a,mc_b,mc_w)
+IF (mc_f<=0.05) THEN
+ mc_k=1; mc_u=0.0
+ELSE IF (mc_f>=1.0) THEN
+ mc_k=19; mc_u=1.0
+ELSE
+ mc_k=MIN(19,INT(mc_f/0.05)); mc_u=(mc_f-0.05*mc_k)/0.05
+END IF
+mc_ca=(1.0-mc_u)*MCT_CP(mc_k,mc_a,mc_i)+mc_u*MCT_CP(mc_k+1,mc_a,mc_i)
+mc_cb=(1.0-mc_u)*MCT_CP(mc_k,mc_b,mc_i)+mc_u*MCT_CP(mc_k+1,mc_b,mc_i)
+mc_cp=(1.0-mc_w)*mc_ca+mc_w*mc_cb
+END FUNCTION mc_cp
 
 ! melt fraction and its slope (per C) in column mc_p of curve mc_i at temperature mc_tt
 PURE SUBROUTINE mc_col(mc_i,mc_p,mc_tt,mc_f,mc_s)
@@ -326,14 +493,26 @@ END SUBROUTINE mc_inv
 ! F^-1(f2) rather than about the last temperature makes the iteration Newton's method on the enthalpy, which
 ! converges across the corners of the curve, and as T* and s depend on f2 alone the source and the update below
 ! always use the same line, so a converged cell (f unchanged) conserves energy exactly. mc_tt is not used.
-PURE SUBROUTINE mc_source(mc_mat,mc_pk,mc_tt,mc_f1,mc_f2,mc_coef,mc_su,mc_sp)
+! (2026-12-19) mc_c=density*volume/dt, mc_lc the constant latent heat (J/kg). With the MELTS latent heat
+! (mc_thermo) the source is mc_c*(Lam(f1)-Lam(f)), linearized the same way: Lam(f) = Lam(f2)+L(f2)*s*(T-T*), so
+! Su=mc_c*((Lam(f1)-Lam(f2))+L(f2)*s*T*) and Sp=-mc_c*L(f2)*s; a converged cell releases exactly Lam(f1)-Lam(f2).
+! Without it, the constant-L form as before (same arithmetic).
+PURE SUBROUTINE mc_source(mc_mat,mc_pk,mc_tt,mc_f1,mc_f2,mc_c,mc_lc,mc_su,mc_sp)
 INTEGER,INTENT(IN)::mc_mat
-DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_tt,mc_f1,mc_f2,mc_coef
+DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_tt,mc_f1,mc_f2,mc_c,mc_lc
 DOUBLE PRECISION,INTENT(OUT)::mc_su,mc_sp
-DOUBLE PRECISION::mc_ts,mc_s
+DOUBLE PRECISION::mc_ts,mc_s,mc_coef,mc_la1,mc_la2,mc_dl1,mc_dl2
 CALL mc_lin(mc_mat,mc_pk,mc_tt,mc_f2,mc_ts,mc_s)
-mc_sp=-mc_coef*mc_s
-mc_su=mc_coef*((mc_f1-mc_f2)+mc_s*mc_ts)
+IF (mc_thermo(mc_mat)) THEN
+ CALL mc_lam(mc_mat,mc_pk,mc_f1,mc_lc,mc_la1,mc_dl1)
+ CALL mc_lam(mc_mat,mc_pk,mc_f2,mc_lc,mc_la2,mc_dl2)
+ mc_sp=-mc_c*mc_dl2*mc_s
+ mc_su=mc_c*((mc_la1-mc_la2)+mc_dl2*mc_s*mc_ts)
+ELSE
+ mc_coef=mc_lc*mc_c
+ mc_sp=-mc_coef*mc_s
+ mc_su=mc_coef*((mc_f1-mc_f2)+mc_s*mc_ts)
+END IF
 END SUBROUTINE mc_source
 
 ! the linearization of mc_source and mc_update: T* and the slope (0 for a solid or a molten cell)

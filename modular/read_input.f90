@@ -216,10 +216,11 @@ IF (opt_ios/=0) THEN
  SOLIDUS_MIN=650.0
  SOLIDUS_DT_MAX=50.0
 END IF
-! TABLE_P1 (kbar): pressure of table column 1 for materials 1,2,3,4,5,6,11 (default 6 1 1 1 1 1 1)
+! TABLE_P1 (kbar): pressure of table column 1 for materials 1,2,3,4,5,6,11 (default 1 1 1 1 1 1 1; 2026-12-19: was
+! 6 for material 1, from the THERMO driver now at 6-15 kbar; the model's tables, PRESSURE_TABLE_1, are 1-10 kbar)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TABLE_P1
-IF (opt_ios/=0) TABLE_P1=(/6.0,1.0,1.0,1.0,1.0,1.0,1.0/)
+IF (opt_ios/=0) TABLE_P1=(/1.0,1.0,1.0,1.0,1.0,1.0,1.0/)
 ! (2026-12-19) CONDUCTIVITY (W/m/K): K_ROCK; 0 (default) composition and temperature dependent from the MELTS
 ! mineral modes (conductivity.f90), >0 that one value for every solid
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
@@ -242,6 +243,14 @@ IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MANTLE_HEAT_FLOW
 IF (opt_ios/=0) MANTLE_HEAT_FLOW=0.030
 IF (MANTLE_HEAT_FLOW<0.0) THEN
  WRITE(*,*) 'read_input: MANTLE_HEAT_FLOW must not be negative:',MANTLE_HEAT_FLOW
+ STOP
+END IF
+! (2026-12-19) MELTS_THERMO: 1 (default) heat capacity and latent heat from the MELTS tables, 0 the constants
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MELTS_THERMO
+IF (opt_ios/=0) MELTS_THERMO=1
+IF (MELTS_THERMO/=0 .AND. MELTS_THERMO/=1) THEN
+ WRITE(*,*) 'read_input: MELTS_THERMO must be 0 or 1:',MELTS_THERMO
  STOP
 END IF
 IF (SPINUP_YEARS<0.0 .OR. SPINUP_DT<0.0) THEN

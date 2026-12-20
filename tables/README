@@ -1,0 +1,11 @@
+MELTS heat capacity and latent heat tables (2026-12-19), read by the model when MELTS_THERMO=1 (the default):
+copy CP_TABLE_n and LATENT_TABLE_n (n = 1-6, 11) into the run folder next to the other tables (TEMPERATURE_TABLE_n...).
+ENTHALPY_TABLE_n is for reference only (not read).
+
+20 rows (melt fraction 0.05k, row 1 = least melt) x 10 pressure columns (1-10 kbar), aligned with TEMPERATURE_TABLE_n
+and MELT_TABLE_n of the model's tables; format 10F14.2.
+  CP_TABLE_n        system heat capacity at fixed phase assemblage, J/kg/K
+  LATENT_TABLE_n    latent heat per unit melt fraction, J/kg (everything MELTS releases beyond cp dT)
+  ENTHALPY_TABLE_n  system enthalpy, J/kg (MELTS absolute scale)
+Made from the MELTS cooling paths of the table drivers (enthalpy and cp written out at every step) by
+THERMO/enthalpy (patch_driver.py, run_enthalpy.sh, make_tables.py; README there). Not part of MELTS itself.

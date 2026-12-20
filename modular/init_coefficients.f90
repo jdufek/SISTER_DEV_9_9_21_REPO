@@ -4,6 +4,7 @@
 !----------------------------------------------------------------------------!
 SUBROUTINE init_coefficients
 USE run
+USE melt_curve, ONLY: mc_cp   ! MELTS heat capacity (2026-12-19)
 IMPLICIT NONE
 !Readjust density to account for melt fraction inializations------------------------------------------!
 !-----------------------------------------------------------------------------------------------------!
@@ -34,6 +35,20 @@ DO I=1,BASE_X
 END DO
 END DO
 
+
+! (2026-12-19) MELTS heat capacity (MELTS_THERMO=1) of every cell with tables, at its melt fraction and pressure
+! (the loop above sets cp of materials 1, 2, 3, 5 and the mantle only)
+DO K=1,BASE_Z
+ DO J=1,BASE_Y
+  DO I=1,BASE_X
+   IF (MaterialSwitch(I,J,K)==2) THEN
+    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracDikeN1(I,J,K),cp(I,J,K))
+   ELSE
+    cp(I,J,K)=mc_cp(MaterialSwitch(I,J,K),LITHO_P(I,J,K)/1.0e8,MeltFracCrockN1(I,J,K),cp(I,J,K))
+   END IF
+  END DO
+ END DO
+END DO
 
 !set alpha and betas
 !alpha and beta are the surrounding diffusion coefficients
