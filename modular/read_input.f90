@@ -276,15 +276,18 @@ IF (opt_ios/=0) TECTONIC_WIDTHS=0.0
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ELASTIC_THICKNESS
 IF (opt_ios/=0) ELASTIC_THICKNESS=0.0
-! (2026-12-20) FEEDER_DIKE (0 off, 1 on) and FEEDER_LENGTH (m, mean z length of the feeder dike sheet), one line
+! (2026-12-20) FEEDER_DIKE (0 off, 1 on), FEEDER_WIDTH (m, largest x thickness of the feeder dike) and FEEDER_ZFRAC
+! (its z length as a fraction of the sill's z length), one line
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
-IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) FEEDER_DIKE,FEEDER_LENGTH
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) FEEDER_DIKE,FEEDER_WIDTH,FEEDER_ZFRAC
 IF (opt_ios/=0) THEN
  FEEDER_DIKE=0
- FEEDER_LENGTH=0.0
+ FEEDER_WIDTH=100.0
+ FEEDER_ZFRAC=0.25
 END IF
-IF ((FEEDER_DIKE/=0 .AND. FEEDER_DIKE/=1) .OR. FEEDER_LENGTH<0.0) THEN
- WRITE(*,*) 'read_input: FEEDER_DIKE must be 0 or 1 and FEEDER_LENGTH not negative:',FEEDER_DIKE,FEEDER_LENGTH
+IF ((FEEDER_DIKE/=0 .AND. FEEDER_DIKE/=1) .OR. FEEDER_WIDTH<=0.0 .OR. FEEDER_ZFRAC<=0.0 .OR. FEEDER_ZFRAC>1.0) THEN
+ WRITE(*,*) 'read_input: FEEDER_DIKE must be 0 or 1, FEEDER_WIDTH positive, FEEDER_ZFRAC in (0,1]:',FEEDER_DIKE, &
+    FEEDER_WIDTH,FEEDER_ZFRAC
  STOP
 END IF
 IF (ELASTIC_THICKNESS<0.0) THEN

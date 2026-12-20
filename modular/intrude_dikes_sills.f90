@@ -260,17 +260,15 @@ DIKE_LENGTH=randomL-INT((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y))
 
 INTRUSION=1
 
-!(2026-12-20) Feeder dike (FEEDER_DIKE=1, resolved grids only, setup_intrusion_schedule): its z length, uniform
-!between 0.5 and 1.5 times FEEDER_LENGTH (mean FEEDER_LENGTH), at least one cell and at most the z length of this
-!intrusion's sill (the same draw as the sill below: ran2 restarts from each negative seed, so these draws change no
-!other random number).
+!(2026-12-20) Feeder dike (FEEDER_DIKE=1, resolved grids only, setup_intrusion_schedule): its z length is FEEDER_ZFRAC
+!of the z length of this intrusion's sill (at least one cell). The sill's draw below is repeated here: ran2 restarts
+!from each negative seed, so this changes no other random number.
 FD_NZ=0
 IF (FEEDER_ON) THEN
  FD_SEED=rand4-2
  FD_NZ=MAX(1,NINT((DIKE_WIDTH+ran2(FD_SEED)*(SILL_LENGTH-DIKE_WIDTH))/deltaZ))   ! the sill's SILL_NZ
  IF (FLAG_MUSH_INTRUSION==1) FD_NZ=MIN(FD_NZ,INTRUDE_K2-INTRUDE_K1+1)
- FD_SEED=rand4-500009
- FD_NZ=MIN(FD_NZ,MAX(1,NINT(FEEDER_LENGTH*(0.5+ran2(FD_SEED))/deltaZ)))
+ FD_NZ=MAX(1,NINT(FEEDER_ZFRAC*REAL(FD_NZ)))
 END IF
 
 
@@ -551,10 +549,10 @@ END DO  ! END OF RANDOM
 300 FORMAT(1F40.15)
 CONTAINS
 !(2026-12-20) One row fJ of the feeder dike at the dike line (fI,fK), as the old (commented) dike loop did in 2-D:
-!EXTENSION: the rock of the row moves away from the dike along x, dikeshift=PDIKE/2 cells west and PDIKE-dikeshift
-!east (the edge cells leave through the x sides, as for the sill side room), then PDIKE cells are drawn in at the
+!EXTENSION: the rock of the row moves away from the dike along x, FEEDER_NX/2 cells west and the rest east (the edge
+!cells leave through the x sides, as for the sill side room), then FEEDER_NX cells are drawn in at the
 !sill temperature (the liquidus at the cell pressure), molten. In 3-D the dike is a sheet: this is done in every
-!z row KK of its strike length FD_NZ centered on fK. No room is made in a z row where the dike row reaches above
+!z row KK of its strike length FD_NZ (FEEDER_ZFRAC of the sill's) centered on fK. No room is made in a z row where the dike row reaches above
 !the ground somewhere along x (FEEDER_NOROOM; the dike replaces the rock there); mantle and air cells take no dike.
 SUBROUTINE feeder_row(fJ,fI,fK)
  INTEGER,INTENT(IN)::fJ,fI,fK
@@ -562,12 +560,12 @@ SUBROUTINE feeder_row(fJ,fI,fK)
  INTEGER::fSRC(BASE_X)
  DOUBLE PRECISION::fT
  IF (fJ<1 .OR. fJ>BASE_Y) RETURN
- fI1=MAX(1,MIN(BASE_X-PDIKE+1,fI-PDIKE/2))      ! dike cells fI1..fI2 (x)
- fI2=fI1+PDIKE-1
+ fI1=MAX(1,MIN(BASE_X-FEEDER_NX+1,fI-FEEDER_NX/2))   ! dike cells fI1..fI2 (x)
+ fI2=fI1+FEEDER_NX-1
  fK1=MAX(1,MIN(BASE_Z-FD_NZ+1,fK-FD_NZ/2))      ! strike fK1..fK2 (z)
  fK2=MIN(BASE_Z,fK1+FD_NZ-1)
- fNW=PDIKE/2
- fNE=PDIKE-fNW
+ fNW=FEEDER_NX/2
+ fNE=FEEDER_NX-fNW
  DO fII=1,BASE_X
   fSRC(fII)=fII
  END DO

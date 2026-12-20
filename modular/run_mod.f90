@@ -321,12 +321,13 @@ DOUBLE PRECISION::ELASTIC_THICKNESS=0.0,TECT_ALPHA=0.0
 DOUBLE PRECISION,ALLOCATABLE::TECT_Q(:,:),TECT_FK(:),TECT_FL(:),TECT_FR(:)
 INTEGER,ALLOCATABLE::TECT_S(:,:)
 ! (2026-12-20) feeder dike: FEEDER_DIKE 1 draws a dike from the Moho up to each sill (a vertical sheet opening along x,
-! PDIKE cells thick, striking along z with a random length of mean FEEDER_LENGTH (m), at most the sill's z length).
-! FEEDER_ON: requested and resolved (PDIKE >= FEEDER_MIN_CELLS). FEEDER_CELLS: dike cells placed; FEEDER_NOROOM: dike
+! FEEDER_NX cells thick: the most whole cells within FEEDER_WIDTH (m, default 100), striking along z over FEEDER_ZFRAC
+! (default 0.25) of the sill's z length). FEEDER_ON: requested and resolved (FEEDER_NX >= FEEDER_MIN_CELLS, i.e. x
+! cells of FEEDER_WIDTH/3 or less). FEEDER_CELLS: dike cells placed; FEEDER_NOROOM: dike
 ! rows placed without sideways room (the row reaches above the ground somewhere along x); FEEDER_SKIP: mantle or air cells
-INTEGER::FEEDER_DIKE=0,FEEDER_CELLS=0,FEEDER_NOROOM=0,FEEDER_SKIP=0
+INTEGER::FEEDER_DIKE=0,FEEDER_CELLS=0,FEEDER_NOROOM=0,FEEDER_SKIP=0,FEEDER_NX=0
 INTEGER,PARAMETER::FEEDER_MIN_CELLS=3
-DOUBLE PRECISION::FEEDER_LENGTH=0.0
+DOUBLE PRECISION::FEEDER_WIDTH=100.0,FEEDER_ZFRAC=0.25
 LOGICAL::FEEDER_ON=.FALSE.
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)

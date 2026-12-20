@@ -1,0 +1,1 @@
+intruded (km3): off 114.81, on 162.22; feeder dikes 47.42, sills 114.81, dike/sill 0.41; per intrusion dike 0.1185 sill 0.2870; melt at the end (km3): off 19.12, on 25.20
