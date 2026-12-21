@@ -2,12 +2,13 @@
 ! sedimentation (added 2026-12-20, design step 7): basins and calderas partly filled with sediment.
 !
 ! INPUT (line after FEEDER_DIKE): SEDIMENT_FILL f (0-1; 0, the default, is off) and SEDIMENT_RATE (m/yr, default 0.001).
-! Each step, after tectonics, intrusion and eruption, every column whose rock surface lies below its starting ground
-! (SED_JREF: an extension basin, a flexural moat, a caldera after roof-down eruption) is filled toward
-!   target = rock top + f * (starting ground - rock top)      (rows; the rock top is the ground minus the sediment
-!                                                               rows at the top of the column)
-! so f = 1 fills the depression to the starting ground and f = 0.5 half of it; deposition is limited by the supply,
-! SEDIMENT_RATE (a fraction of a row is carried in SED_ACC; supply with no room left is not stored beyond one row).
+! Each step, after tectonics, intrusion and eruption, the columns whose rock surface (the ground less the sediment rows
+! on top) lies below their starting ground (SED_JREF: an extension basin, a flexural moat, a caldera) are grouped into
+! depressions (connected through x and z neighbors). (2026-12-20) Each depression pools the supply of its columns,
+! SEDIMENT_RATE per column, and lays it lowest points first (sed_fill), so the fill is a level surface that rises over
+! the lows, until its sediment reaches f of the depression's volume below the starting ground (f = 1 fills it to the
+! starting ground, f = 0.5 half of its volume), never above a column's starting ground. (Before: each column filled
+! toward its own target, rock top + f*(starting ground - rock top), which kept the roughness of the floor.)
 ! Columns at or above their starting ground (uplift, lava deposits, relief) get none.
 ! Sediment: material 6 (the porous near-surface unit: its MELTS tables, density and conductivity) with porosity
 ! SED_PHI (0.30 at deposition, water-filled; compacting with burial, below), the upper-crust marker, the temperature of the surface (AIR_TEMP), no
@@ -60,9 +61,9 @@ END SUBROUTINE init_sediment
 SUBROUTINE sedimentation
 USE run
 IMPLICIT NONE
-INTEGER::sI,sK,sJ,s_ns,s_n,s_ev,s_jg,s_r
-INTEGER::SRC(BASE_Y)
-DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi,s_gr
+INTEGER::sI,sK,sJ,s_ns,s_ev,s_jg,s_r
+INTEGER::SRC(BASE_Y),s_dn(BASE_X,BASE_Z)
+DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi,s_gr,s_lc(BASE_X,BASE_Z)
 DOUBLE PRECISION,EXTERNAL::litho_rho,sed_porosity
 IF (.NOT. SED_ON) RETURN
 IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! tect_apply reads it (base gradient; tectonics sets it when on)
@@ -73,13 +74,14 @@ END IF
 ! push-down copies the rows above it into the rows it then fills) leaves the mark behind, which would count the sill as
 ! sediment (and let compaction remove it as a sediment row)
 WHERE (MaterialSwitch/=6) SEDMARK=0
-s_add=SEDIMENT_RATE*DeltaTime/(86400.0*365.0)/deltaY   ! supply this step (rows)
+s_add=SEDIMENT_RATE*DeltaTime/(86400.0*365.0)/deltaY   ! supply this step (rows per column)
 s_rs=litho_rho(6,SED_PHI,0.0D0)
 s_ev=0
+s_lc=0.0
+! 1. compaction, column by column
 DO sK=1,BASE_Z
  DO sI=1,BASE_X
   s_rm=litho_rho(MaterialSwitch(sI,1,sK),POROSITY(sI,1,sK),LITHO_P(sI,1,sK)/1.0e8)   ! base cell (compensation)
-  s_load=0.0
   ! compaction: buried sediment takes the porosity of the starting crust's depth law (init_properties) at its depth
   ! below the ground of its column, never more than SED_PHI and never increasing. Grains are conserved: the porosity
   ! lost (grain gained by the fixed-size cells, SED_CG, in cells of grain) is given back by removing a sediment row
@@ -90,7 +92,7 @@ DO sK=1,BASE_Z
    IF (SEDMARK(sI,sJ,sK)/=1) CYCLE
    s_phi=MIN(POROSITY(sI,sJ,sK),sed_porosity(ZSRF(sI,sK)-REAL(sJ)*deltaY))
    IF (s_phi<POROSITY(sI,sJ,sK)) THEN
-    s_load=s_load+(POROSITY(sI,sJ,sK)-s_phi)*(litho_rho(6,0.0D0,LITHO_P(sI,sJ,sK)/1.0e8)-1000.0)/s_rm
+    s_lc(sI,sK)=s_lc(sI,sK)+(POROSITY(sI,sJ,sK)-s_phi)*(litho_rho(6,0.0D0,LITHO_P(sI,sJ,sK)/1.0e8)-1000.0)/s_rm
     SED_CG(sI,sK)=SED_CG(sI,sK)+(POROSITY(sI,sJ,sK)-s_phi)
     POROSITY(sI,sJ,sK)=s_phi
    END IF
@@ -106,7 +108,7 @@ DO sK=1,BASE_Z
    IF (s_r==0) EXIT
    IF (SED_CG(sI,sK)<1.0-POROSITY(sI,s_r,sK)-1.0D-12) EXIT
    SED_CG(sI,sK)=SED_CG(sI,sK)-(1.0-POROSITY(sI,s_r,sK))
-   s_load=s_load-litho_rho(6,POROSITY(sI,s_r,sK),LITHO_P(sI,s_r,sK)/1.0e8)/s_rm
+   s_lc(sI,sK)=s_lc(sI,sK)-litho_rho(6,POROSITY(sI,s_r,sK),LITHO_P(sI,s_r,sK)/1.0e8)/s_rm
    DO sJ=1,BASE_Y
     SRC(sJ)=sJ
    END DO
@@ -116,10 +118,16 @@ DO sK=1,BASE_Z
    CALL tect_apply(sI,sK,SRC,.FALSE.,.FALSE.)
    SED_THIN=SED_THIN+1
   END DO
-  CALL sed_deposit(sI,sK,s_n)
-  s_load=s_load+REAL(s_n)*s_rs/s_rm
+ END DO
+END DO
+! 2. deposition: lowest points first in each depression
+CALL sed_fill(s_dn)
+! 3. load of each column: compaction and new sediment
+DO sK=1,BASE_Z
+ DO sI=1,BASE_X
+  s_rm=litho_rho(MaterialSwitch(sI,1,sK),POROSITY(sI,1,sK),LITHO_P(sI,1,sK)/1.0e8)
+  s_load=s_lc(sI,sK)+REAL(s_dn(sI,sK))*s_rs/s_rm
   IF (s_load==0.0) CYCLE
-  ! load
   IF (ELASTIC_THICKNESS>0.0) THEN
    TECT_Q(sI,sK)=TECT_Q(sI,sK)+s_load
   ELSE
@@ -182,59 +190,120 @@ IF (MOD(ZZ,100)==0) THEN
 END IF
 CONTAINS
 
-! new sediment rows on top of column (dI,dK): toward the fill target, no faster than the supply; d_n rows laid
-SUBROUTINE sed_deposit(dI,dK,d_n)
-INTEGER,INTENT(IN)::dI,dK
-INTEGER,INTENT(OUT)::d_n
-INTEGER::d_jg,d_ns,d_jb,d_room,dJ
-d_n=0
-d_jg=1                                  ! ground (a compaction row removal may have moved it this step)
-DO dJ=BASE_Y,1,-1
- IF (MaterialSwitch(dI,dJ,dK)/=AIR_MAT) THEN
-  d_jg=dJ
-  EXIT
- END IF
+! (2026-12-20) deposition, lowest points first. The depressed columns (rock top below the starting ground; the rock top
+! is the ground less the sediment rows on top of the column) form depressions: groups connected through their x and z
+! neighbors. Each depression pools the supply of its columns (SED_ACC, rows) and lays it one cell at a time on its
+! lowest column (equal lows: a fixed pseudo-random order), never above a column's starting ground, until its sediment
+! reaches SEDIMENT_FILL of its volume below the starting ground (cells, rounded) or the pool runs out, so the fill is a
+! level surface (to one row) that rises over the lows. Supply with no room left is kept to at most one cell per
+! depression; columns not depressed keep none. f_dn: cells laid in each column.
+SUBROUTINE sed_fill(f_dn)
+INTEGER,INTENT(OUT)::f_dn(BASE_X,BASE_Z)
+INTEGER::f_g(BASE_X,BASE_Z),f_jb(BASE_X,BASE_Z),f_q(2,BASE_X*BASE_Z)
+LOGICAL::f_seen(BASE_X,BASE_Z)
+INTEGER::fI,fK,fJ,f_h,f_m,f_i2,f_k2,f_d,f_cap,f_n,f_b,f_c
+DOUBLE PRECISION::f_p,f_vol,f_key,f_bkey
+INTEGER,PARAMETER::f_di(4)=(/1,-1,0,0/),f_dk(4)=(/0,0,1,-1/)
+f_dn=0
+DO fK=1,BASE_Z
+ DO fI=1,BASE_X
+  f_g(fI,fK)=1                           ! ground (compaction may have moved it this step)
+  DO fJ=BASE_Y,1,-1
+   IF (MaterialSwitch(fI,fJ,fK)/=AIR_MAT) THEN
+    f_g(fI,fK)=fJ
+    EXIT
+   END IF
+  END DO
+  f_jb(fI,fK)=f_g(fI,fK)
+  DO fJ=f_g(fI,fK),1,-1
+   IF (SEDMARK(fI,fJ,fK)/=1) EXIT
+   f_jb(fI,fK)=fJ-1
+  END DO
+ END DO
 END DO
-d_ns=0                                  ! sediment rows at the top of the column
-DO dJ=d_jg,1,-1
- IF (SEDMARK(dI,dJ,dK)/=1) EXIT
- d_ns=d_ns+1
+f_seen=.FALSE.
+DO fK=1,BASE_Z
+ DO fI=1,BASE_X
+  IF (f_seen(fI,fK)) CYCLE
+  IF (f_jb(fI,fK)>=SED_JREF(fI,fK)) THEN
+   SED_ACC(fI,fK)=0.0
+   CYCLE
+  END IF
+  ! the depression containing (fI,fK): breadth-first through depressed neighbors
+  f_m=1; f_q(1,1)=fI; f_q(2,1)=fK; f_seen(fI,fK)=.TRUE.; f_h=0
+  DO WHILE (f_h<f_m)
+   f_h=f_h+1
+   DO f_d=1,4
+    f_i2=f_q(1,f_h)+f_di(f_d); f_k2=f_q(2,f_h)+f_dk(f_d)
+    IF (f_i2<1 .OR. f_i2>BASE_X .OR. f_k2<1 .OR. f_k2>BASE_Z) CYCLE
+    IF (f_seen(f_i2,f_k2)) CYCLE
+    IF (f_jb(f_i2,f_k2)>=SED_JREF(f_i2,f_k2)) CYCLE
+    f_m=f_m+1; f_q(1,f_m)=f_i2; f_q(2,f_m)=f_k2; f_seen(f_i2,f_k2)=.TRUE.
+   END DO
+  END DO
+  ! its supply, volume and sediment
+  f_p=0.0; f_vol=0.0; f_cap=0
+  DO f_c=1,f_m
+   f_i2=f_q(1,f_c); f_k2=f_q(2,f_c)
+   SED_ACC(f_i2,f_k2)=SED_ACC(f_i2,f_k2)+s_add
+   f_p=f_p+SED_ACC(f_i2,f_k2)
+   f_vol=f_vol+REAL(SED_JREF(f_i2,f_k2)-f_jb(f_i2,f_k2))
+   f_cap=f_cap-(f_g(f_i2,f_k2)-f_jb(f_i2,f_k2))
+  END DO
+  f_cap=f_cap+NINT(SEDIMENT_FILL*f_vol)
+  f_n=0
+  DO WHILE (f_n<MIN(f_cap,INT(f_p+1.0D-9)))
+   f_b=0; f_bkey=2.0
+   DO f_c=1,f_m
+    f_i2=f_q(1,f_c); f_k2=f_q(2,f_c)
+    IF (f_g(f_i2,f_k2)+f_dn(f_i2,f_k2)>=SED_JREF(f_i2,f_k2)) CYCLE
+    f_key=MOD(0.6180339887D0*REAL(f_i2)+0.4142135624D0*REAL(f_k2)+0.2718281828D0*REAL(ZZ),1.0D0)
+    IF (f_b==0) THEN
+     f_b=f_c; f_bkey=f_key
+    ELSE IF (f_g(f_i2,f_k2)+f_dn(f_i2,f_k2)<f_g(f_q(1,f_b),f_q(2,f_b))+f_dn(f_q(1,f_b),f_q(2,f_b)) .OR. &
+            (f_g(f_i2,f_k2)+f_dn(f_i2,f_k2)==f_g(f_q(1,f_b),f_q(2,f_b))+f_dn(f_q(1,f_b),f_q(2,f_b)) .AND. f_key<f_bkey)) THEN
+     f_b=f_c; f_bkey=f_key
+    END IF
+   END DO
+   IF (f_b==0) EXIT
+   f_dn(f_q(1,f_b),f_q(2,f_b))=f_dn(f_q(1,f_b),f_q(2,f_b))+1
+   f_n=f_n+1
+  END DO
+  ! the pool less what was laid, shared back in proportion; at most one cell kept when it stopped for lack of room
+  IF (f_p>0.0) THEN
+   f_vol=(f_p-REAL(f_n))/f_p
+   IF (f_n<INT(f_p+1.0D-9) .AND. f_p-REAL(f_n)>1.0) f_vol=1.0/f_p
+   DO f_c=1,f_m
+    SED_ACC(f_q(1,f_c),f_q(2,f_c))=SED_ACC(f_q(1,f_c),f_q(2,f_c))*f_vol
+   END DO
+  END IF
+ END DO
 END DO
-d_jb=d_jg-d_ns                          ! rock top
-IF (d_jb>=SED_JREF(dI,dK)) RETURN
-d_room=NINT(REAL(d_jb)+SEDIMENT_FILL*REAL(SED_JREF(dI,dK)-d_jb))-d_jg
-IF (d_room<=0) THEN
- SED_ACC(dI,dK)=MIN(SED_ACC(dI,dK),1.0D0)
- RETURN
-END IF
-SED_ACC(dI,dK)=SED_ACC(dI,dK)+s_add
-d_n=MIN(d_room,INT(SED_ACC(dI,dK)+1.0D-9))
-IF (d_n<=0) THEN
- d_n=0
- RETURN
-END IF
-SED_ACC(dI,dK)=SED_ACC(dI,dK)-REAL(d_n)
-IF (d_n==d_room) SED_ACC(dI,dK)=MIN(SED_ACC(dI,dK),1.0D0)
-DO dJ=d_jg+1,d_jg+d_n
- MaterialSwitch(dI,dJ,dK)=6
- MaterialSwitchReal(dI,dJ,dK)=6.0
- SEDMARK(dI,dJ,dK)=1
- UCMARK(dI,dJ,dK)=1
- POROSITY(dI,dJ,dK)=SED_PHI
- oldA(dI,dJ,dK)=AIR_TEMP
- newA(dI,dJ,dK)=AIR_TEMP
- Temp(dI,dJ,dK)=AIR_TEMP
- MAXTEMP(dI,dJ,dK)=AIR_TEMP
- MeltFracCrockN1(dI,dJ,dK)=0.0
- MeltFracCrockN2(dI,dJ,dK)=0.0
- MeltFracCrockN3(dI,dJ,dK)=0.0
- MeltFracDikeN1(dI,dJ,dK)=0.0
- MeltFracDikeN2(dI,dJ,dK)=0.0
- MeltFracDikeN3(dI,dJ,dK)=0.0
- IF (RADIOGENIC==1) HRAD(dI,dJ,dK)=HRAD(dI,d_jg,dK)
+! lay the cells on top of each column
+DO fK=1,BASE_Z
+ DO fI=1,BASE_X
+  DO fJ=f_g(fI,fK)+1,f_g(fI,fK)+f_dn(fI,fK)
+   MaterialSwitch(fI,fJ,fK)=6
+   MaterialSwitchReal(fI,fJ,fK)=6.0
+   SEDMARK(fI,fJ,fK)=1
+   UCMARK(fI,fJ,fK)=1
+   POROSITY(fI,fJ,fK)=SED_PHI
+   oldA(fI,fJ,fK)=AIR_TEMP
+   newA(fI,fJ,fK)=AIR_TEMP
+   Temp(fI,fJ,fK)=AIR_TEMP
+   MAXTEMP(fI,fJ,fK)=AIR_TEMP
+   MeltFracCrockN1(fI,fJ,fK)=0.0
+   MeltFracCrockN2(fI,fJ,fK)=0.0
+   MeltFracCrockN3(fI,fJ,fK)=0.0
+   MeltFracDikeN1(fI,fJ,fK)=0.0
+   MeltFracDikeN2(fI,fJ,fK)=0.0
+   MeltFracDikeN3(fI,fJ,fK)=0.0
+   IF (RADIOGENIC==1) HRAD(fI,fJ,fK)=HRAD(fI,f_g(fI,fK),fK)
+  END DO
+  SED_CELLS=SED_CELLS+f_dn(fI,fK)
+ END DO
 END DO
-SED_CELLS=SED_CELLS+d_n
-END SUBROUTINE sed_deposit
+END SUBROUTINE sed_fill
 
 END SUBROUTINE sedimentation
 

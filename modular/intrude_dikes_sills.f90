@@ -436,6 +436,19 @@ DO KK=RM_K1,RM_K2
 DO II=RM_I1,RM_I2
 !(2026-12-18) the sill top in this column is kept at or below its ground (topography; flat: DK_JCOL=J)
 DK_JCOL=MIN(J,JSRF(II,KK))
+!(2026-12-20) mush mode: the sill top is kept at or below the top of the mush (material 11) left in this column. The
+!sill rows are drawn in the INPUT box, fixed rows; a roof-down eruption closes the chamber from the top (the roof
+!moves down into the rows the erupted mush held), so a box row can come to lie in the collapsed roof or in the
+!caldera fill above it, and a sill there pushed the roof and the fill down (stacks of fill and sills ~20 km deep in
+!the caldera tests). Recharge goes into the reservoir instead. A column with no mush left keeps the rule above.
+IF (FLAG_MUSH_INTRUSION==1) THEN
+ DO JJ=DK_JCOL,1,-1
+  IF (MaterialSwitch(II,JJ,KK)==11) THEN
+   DK_JCOL=JJ
+   EXIT
+  END IF
+ END DO
+END IF
 !(2026-12-18) the sill stays entirely in the crust: where this column's Moho is higher than the sill bottom,
 !the sill is lifted to sit just above it; a column whose crust is thinner than the sill takes none
 IF (DK_JCOL-SILL_WIDTH+1<=JMOHO(II,KK)) DK_JCOL=JMOHO(II,KK)+SILL_WIDTH

@@ -421,6 +421,11 @@ DO tK=1,BASE_Z
   TECT_SC(:,tK)=TECT_SC(SRC,tK)
   TECT_Q(:,tK)=TECT_Q(SRC,tK)
   TECT_S(:,tK)=TECT_S(SRC,tK)
+  IF (SED_ON) THEN   ! (2026-12-20) the sediment's column accumulators move with it too (upper layer, as TECT_SC)
+   SED_CG(:,tK)=SED_CG(SRC,tK)   ! grain gained by compaction, not yet given back (else grains drift in a rift)
+   SED_SC(:,tK)=SED_SC(SRC,tK)
+   SED_NS(:,tK)=SED_NS(SRC,tK)
+  END IF
  END IF
 END DO
 END SUBROUTINE tect_column

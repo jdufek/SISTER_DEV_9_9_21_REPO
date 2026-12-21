@@ -273,6 +273,7 @@ write(999970,200) ZZ
 !ERUPT_SHIFT keeps each column's total (m) of cells removed.
 IF (ERUPT_CLOSE) THEN
 ERUPT_NREMOVED=0.0
+IF (COLLAPSE_MODE==1) CALL collapse_block   ! (2026-12-20) the roof subsides as one block
 DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
  DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
   NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
@@ -666,3 +667,94 @@ END IF !FREQUENCY_ERUPT_CHECK
 202 FORMAT(4F40.14)
 300 FORMAT(1F40.15)
 END SUBROUTINE eruption
+
+
+
+!----------------------------------------------------------------------------!
+! collapse_block (added 2026-12-20; COLLAPSE_MODE 1, the default): the roof over an erupting chamber subsides as one
+! block, so the caldera floor stays level instead of following the melt erupted from each column (which left spires
+! of hundreds of meters to kilometers over columns that erupted little).
+!  - block: the columns of the eruption zone with erupted cells in this eruption or that have collapsed before
+!    (ERUPT_SHIFT > 0: the caldera, bounded by its ring fault, subsides as a whole in every later eruption), plus zone
+!    columns with at least 3 of their 4 x-z neighbors in it (two passes: holes in the footprint close);
+!  - the collapse owed by the block's columns (ERUPT_COLLAPSE, m: this eruption's melt and their earlier remainders)
+!    is pooled and shared equally among them, so the total is unchanged (columns outside the block keep theirs: their
+!    remainders, under one cell each, would otherwise pile onto a small block);
+!  - a block column owed more whole cells than it has erupted cells closes the rest at the chamber's mean erupted
+!    level (marked as erupted, from that row down; never air or mantle): the void spreads sideways through the
+!    chamber, a cell there goes and the column above moves down with the block. Sediment cells are never marked.
+! The closure that follows (roof down, floor up, sides in) is unchanged.
+!----------------------------------------------------------------------------!
+SUBROUTINE collapse_block
+USE run
+IMPLICIT NONE
+INTEGER::cI,cK,cJ,c_i1,c_i2,c_k1,c_k2,c_nb,c_pass,c_nn,c_need,c_have,c_jm,c_n
+LOGICAL::c_b(BASE_X,BASE_Z),c_add(BASE_X,BASE_Z)
+DOUBLE PRECISION::c_pool,c_js
+c_i1=MAX(1,INT((BASE_X/2)-InjectZone/2)); c_i2=MIN(BASE_X,INT((BASE_X/2)+InjectZone/2))   ! the closure loop's bounds
+c_k1=MAX(1,INT((BASE_Z/2)-InjectZoneZ/2)); c_k2=MIN(BASE_Z,INT((BASE_Z/2)+InjectZoneZ/2))
+c_b=.FALSE.; c_nb=0; c_js=0.0; c_n=0
+DO cK=c_k1,c_k2
+ DO cI=c_i1,c_i2
+  IF (ERUPT_SHIFT(cI,cK)>0.0) c_b(cI,cK)=.TRUE.
+  DO cJ=1,BASE_Y
+   IF (ERUPT_MARK(cI,cJ,cK)) THEN
+    c_b(cI,cK)=.TRUE.; c_js=c_js+REAL(cJ); c_n=c_n+1
+   END IF
+  END DO
+ END DO
+END DO
+IF (c_n==0) RETURN
+c_jm=NINT(c_js/REAL(c_n))
+DO c_pass=1,2
+ c_add=.FALSE.
+ DO cK=c_k1,c_k2
+  DO cI=c_i1,c_i2
+   IF (c_b(cI,cK)) CYCLE
+   c_nn=0
+   IF (cI>1) THEN
+    IF (c_b(cI-1,cK)) c_nn=c_nn+1
+   END IF
+   IF (cI<BASE_X) THEN
+    IF (c_b(cI+1,cK)) c_nn=c_nn+1
+   END IF
+   IF (cK>1) THEN
+    IF (c_b(cI,cK-1)) c_nn=c_nn+1
+   END IF
+   IF (cK<BASE_Z) THEN
+    IF (c_b(cI,cK+1)) c_nn=c_nn+1
+   END IF
+   IF (c_nn>=3) c_add(cI,cK)=.TRUE.
+  END DO
+ END DO
+ c_b=c_b .OR. c_add
+END DO
+c_pool=0.0; c_nb=0
+DO cK=c_k1,c_k2
+ DO cI=c_i1,c_i2
+  IF (.NOT. c_b(cI,cK)) CYCLE
+  c_pool=c_pool+ERUPT_COLLAPSE(cI,cK)
+  c_nb=c_nb+1
+ END DO
+END DO
+DO cK=c_k1,c_k2
+ DO cI=c_i1,c_i2
+  IF (.NOT. c_b(cI,cK)) CYCLE
+  ERUPT_COLLAPSE(cI,cK)=c_pool/REAL(c_nb)
+  c_need=INT(ERUPT_COLLAPSE(cI,cK)/DY)
+  c_have=0
+  DO cJ=1,BASE_Y
+   IF (ERUPT_MARK(cI,cJ,cK)) c_have=c_have+1
+  END DO
+  cJ=MIN(c_jm,JSRF(cI,cK))
+  DO WHILE (c_have<c_need .AND. cJ>JMOHO(cI,cK))
+   IF (.NOT. ERUPT_MARK(cI,cJ,cK) .AND. MaterialSwitch(cI,cJ,cK)/=AIR_MAT .AND. MaterialSwitch(cI,cJ,cK)/=MANTLE_MAT &
+       .AND. SEDMARK(cI,cJ,cK)/=1) THEN
+    ERUPT_MARK(cI,cJ,cK)=.TRUE.
+    c_have=c_have+1
+   END IF
+   cJ=cJ-1
+  END DO
+ END DO
+END DO
+END SUBROUTINE collapse_block

@@ -342,6 +342,9 @@ DOUBLE PRECISION,ALLOCATABLE::SED_ACC(:,:),SED_SC(:,:)
 ! row (cells of grain); SED_THIN rows removed
 DOUBLE PRECISION,ALLOCATABLE::SED_CG(:,:)
 INTEGER::SED_CELLS=0,SED_THIN=0
+! (2026-12-20) COLLAPSE_MODE (INPUT after SEDIMENT_FILL): 1 (default) the roof over an erupting chamber subsides as one
+! block (eruption.f90, collapse_block); 0 each column by the melt erupted from it (as before)
+INTEGER::COLLAPSE_MODE=1
 LOGICAL::SED_ON=.FALSE.
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)
