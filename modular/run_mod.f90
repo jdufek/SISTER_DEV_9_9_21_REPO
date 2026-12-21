@@ -345,6 +345,14 @@ INTEGER::SED_CELLS=0,SED_THIN=0
 ! (2026-12-20) COLLAPSE_MODE (INPUT after SEDIMENT_FILL): 1 (default) the roof over an erupting chamber subsides as one
 ! block (eruption.f90, collapse_block); 0 each column by the melt erupted from it (as before)
 INTEGER::COLLAPSE_MODE=1
+! (2026-12-20) SEDIMENT_TE_MIN (m, INPUT after COLLAPSE_MODE, default 1000): with ELASTIC_THICKNESS 0 the sediment load
+! is carried by a plate of this elastic thickness (0: local Airy, unstable at the cell scale with lowest-first filling).
+! SED_FLEX: that plate is used; SED_Q: each column's sediment Airy deflection (rows, cumulative), spread over x and z by
+! the weights SED_FKX/FLX/FRX and SED_FKZ/FLZ/FRZ (as TECT_FK, FL, FR); SED_NS: rows each column has moved down;
+! SED_ALPHA: its flexural parameter (m)
+DOUBLE PRECISION::SEDIMENT_TE_MIN=1000.0,SED_ALPHA=0.0
+LOGICAL::SED_FLEX=.FALSE.
+DOUBLE PRECISION,ALLOCATABLE::SED_Q(:,:),SED_FKX(:),SED_FLX(:),SED_FRX(:),SED_FKZ(:),SED_FLZ(:),SED_FRZ(:)
 LOGICAL::SED_ON=.FALSE.
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)

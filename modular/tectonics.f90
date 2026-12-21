@@ -424,6 +424,7 @@ DO tK=1,BASE_Z
   IF (SED_ON) THEN   ! (2026-12-20) the sediment's column accumulators move with it too (upper layer, as TECT_SC)
    SED_CG(:,tK)=SED_CG(SRC,tK)   ! grain gained by compaction, not yet given back (else grains drift in a rift)
    SED_SC(:,tK)=SED_SC(SRC,tK)
+   IF (SED_FLEX) SED_Q(:,tK)=SED_Q(SRC,tK)
    SED_NS(:,tK)=SED_NS(SRC,tK)
   END IF
  END IF

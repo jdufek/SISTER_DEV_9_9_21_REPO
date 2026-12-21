@@ -19,6 +19,12 @@
 ! one (the base row leaves, air enters at the top); flexure (ELASTIC_THICKNESS > 0): the load joins the column's Airy
 ! deflection TECT_Q and tect_flexure spreads it along x and moves the columns (tectonics.f90), so the basin deepens as
 ! it fills (about 1/(1 - f*rho_sed/rho_mantle) times the unfilled depth when local).
+! (2026-12-20) With ELASTIC_THICKNESS 0 the sediment load is carried by a plate of SEDIMENT_TE_MIN (INPUT, m, default
+! 1000; 0 keeps local Airy): SED_Q collects each column's Airy deflection, spread over x and z by the 1-D flexure weights
+! of tectonics.f90 in each direction (their product: a line load along z gives the 1-D flexure of x exactly), and each
+! column moves whole rows to the nearest row of its deflection. Local Airy with lowest-first filling is unstable at the
+! cell scale: a column that sinks becomes the lowest point, takes its depression's supply, compacts and sinks again
+! (compacted sediment over mantle lifts the ground only about 0.13 of its thickness), leaving kilometer spikes.
 ! (2026-12-20) Compaction: buried sediment takes the starting crust's porosity-depth law (init_properties; sed_porosity),
 ! at most SED_PHI and never increasing; grains are conserved: the grain gained by the fixed-size cells is given back
 ! by removing a sediment row when it adds up to that row's grains, so the layer thins and the net load change is the
@@ -41,6 +47,15 @@ IF (SED_RATE>0.0) WRITE(*,*) 'init_sediment: NOTE the old SED_RATE line (strip s
 ALLOCATE(SED_JREF(BASE_X,BASE_Z),SED_ACC(BASE_X,BASE_Z),SED_SC(BASE_X,BASE_Z),SED_NS(BASE_X,BASE_Z),SED_CG(BASE_X,BASE_Z))
 SED_JREF=JSRF
 SED_ACC=0.0; SED_SC=0.0; SED_NS=0; SED_CG=0.0
+SED_FLEX=(ELASTIC_THICKNESS<=0.0 .AND. SEDIMENT_TE_MIN>0.0)
+IF (SED_FLEX) THEN
+ ALLOCATE(SED_Q(BASE_X,BASE_Z),SED_FKX(0:BASE_X-1),SED_FLX(BASE_X),SED_FRX(BASE_X))
+ ALLOCATE(SED_FKZ(0:BASE_Z-1),SED_FLZ(BASE_Z),SED_FRZ(BASE_Z))
+ SED_Q=0.0
+ SED_ALPHA=(4.0D0*7.0D10*DBLE(SEDIMENT_TE_MIN)**3/(12.0D0*(1.0D0-0.25D0**2))/(3229.0D0*9.81D0))**0.25D0
+ CALL sed_weights(BASE_X,DBLE(deltaX),SED_FKX,SED_FLX,SED_FRX)
+ CALL sed_weights(BASE_Z,DBLE(deltaZ),SED_FKZ,SED_FLZ,SED_FRZ)
+END IF
 OPEN(987679,FILE='SEDIMENT',form='unformatted')
 OPEN(987678,FILE='SEDIMENT_INFO')
 WRITE(987678,'(A,F6.3,A,ES10.3,A,F5.2)') '# SEDIMENT_FILL',SEDIMENT_FILL,'  SEDIMENT_RATE (m/yr)',SEDIMENT_RATE, &
@@ -49,12 +64,40 @@ WRITE(987678,'(A,F8.1,A,F8.1,A)') '# sediment density',litho_rho(6,SED_PHI,0.0D0
    litho_rho(MaterialSwitch(BASE_X/2,1,BASE_Z/2),POROSITY(BASE_X/2,1,BASE_Z/2),LITHO_P(BASE_X/2,1,BASE_Z/2)/1.0e8),' kg/m3'
 IF (ELASTIC_THICKNESS>0.0) THEN
  WRITE(987678,'(A,F9.1,A)') '# load: flexure, ELASTIC_THICKNESS',ELASTIC_THICKNESS,' m'
+ELSE IF (SED_FLEX) THEN
+ WRITE(987678,'(A,F9.1,A,F9.1,A)') '# load: plate of SEDIMENT_TE_MIN',SEDIMENT_TE_MIN,' m (ELASTIC_THICKNESS 0), x and z;'// &
+    ' flexural parameter',SED_ALPHA,' m'
 ELSE
- WRITE(987678,'(A)') '# load: local Airy'
+ WRITE(987678,'(A)') '# load: local Airy (SEDIMENT_TE_MIN 0)'
+ WRITE(*,*) 'init_sediment: WARNING local Airy sediment loading (SEDIMENT_TE_MIN 0) is unstable at the cell scale'
 END IF
 WRITE(987678,'(A)') '# step time_yr sediment_km3 (deposited) | center column: sediment_rows ground_row starting_ground_row '// &
    'rows_sunk_by_load(Airy) | grains deposited_km3 in_domain_km3 (less what left through the x sides), rows removed by compaction'
 WRITE(*,'(A,F6.3,A,ES10.3,A)') ' init_sediment: SEDIMENT_FILL',SEDIMENT_FILL,', at most',SEDIMENT_RATE,' m/yr'
+CONTAINS
+
+! flexure weights along one direction of n cells of size w_d (as tectonics.f90, TECT_FK, FL, FR): fraction of a
+! column's deflection that lands d cells away, and the far field beyond each side (the edge column continued)
+SUBROUTINE sed_weights(w_n,w_d,w_k,w_l,w_r)
+INTEGER,INTENT(IN)::w_n
+DOUBLE PRECISION,INTENT(IN)::w_d
+DOUBLE PRECISION,INTENT(OUT)::w_k(0:w_n-1),w_l(w_n),w_r(w_n)
+INTEGER::wI
+DOUBLE PRECISION::w_a,w_b
+w_a=0.5D0*w_d/SED_ALPHA
+w_k(0)=1.0D0-EXP(-w_a)*COS(w_a)
+DO wI=1,w_n-1
+ w_a=(DBLE(wI)-0.5D0)*w_d/SED_ALPHA
+ w_b=(DBLE(wI)+0.5D0)*w_d/SED_ALPHA
+ w_k(wI)=0.5D0*(EXP(-w_a)*COS(w_a)-EXP(-w_b)*COS(w_b))
+END DO
+DO wI=1,w_n
+ w_a=(DBLE(wI)-0.5D0)*w_d/SED_ALPHA
+ w_b=(DBLE(w_n-wI)+0.5D0)*w_d/SED_ALPHA
+ w_l(wI)=0.5D0*EXP(-w_a)*COS(w_a)
+ w_r(wI)=0.5D0*EXP(-w_b)*COS(w_b)
+END DO
+END SUBROUTINE sed_weights
 END SUBROUTINE init_sediment
 
 
@@ -63,7 +106,7 @@ USE run
 IMPLICIT NONE
 INTEGER::sI,sK,sJ,s_ns,s_ev,s_jg,s_r
 INTEGER::SRC(BASE_Y),s_dn(BASE_X,BASE_Z)
-DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi,s_gr,s_lc(BASE_X,BASE_Z)
+DOUBLE PRECISION::s_add,s_rs,s_rm,s_load,s_phi,s_gr,s_lc(BASE_X,BASE_Z),s_wx(BASE_X,BASE_Z)
 DOUBLE PRECISION,EXTERNAL::litho_rho,sed_porosity
 IF (.NOT. SED_ON) RETURN
 IF (.NOT. ALLOCATED(TECT_G0)) THEN   ! tect_apply reads it (base gradient; tectonics sets it when on)
@@ -130,37 +173,46 @@ DO sK=1,BASE_Z
   IF (s_load==0.0) CYCLE
   IF (ELASTIC_THICKNESS>0.0) THEN
    TECT_Q(sI,sK)=TECT_Q(sI,sK)+s_load
+  ELSE IF (SED_FLEX) THEN
+   SED_Q(sI,sK)=SED_Q(sI,sK)+s_load
   ELSE
    SED_SC(sI,sK)=SED_SC(sI,sK)+s_load
    DO WHILE (SED_SC(sI,sK)>=1.0)          ! the column moves down one row: the base row leaves, air enters at the top
     SED_SC(sI,sK)=SED_SC(sI,sK)-1.0
-    IF (MaterialSwitch(sI,BASE_Y,sK)/=AIR_MAT) THEN
-     WRITE(*,*) 'sedimentation: the ground reached the top of the grid; more AIR_THICKNESS is needed'
-     STOP 1
-    END IF
-    DO sJ=1,BASE_Y-1
-     SRC(sJ)=sJ+1
-    END DO
-    SRC(BASE_Y)=BASE_Y
-    CALL tect_apply(sI,sK,SRC,.FALSE.,.TRUE.)
-    SED_NS(sI,sK)=SED_NS(sI,sK)+1
+    CALL sed_move(sI,sK,1)
    END DO
    DO WHILE (SED_SC(sI,sK)<=-1.0)         ! load removed (expelled water): the column moves up one row, base inflow
     SED_SC(sI,sK)=SED_SC(sI,sK)+1.0
-    IF (MaterialSwitch(sI,BASE_Y,sK)/=AIR_MAT) THEN
-     WRITE(*,*) 'sedimentation: the ground reached the top of the grid; more AIR_THICKNESS is needed'
-     STOP 1
-    END IF
-    SRC(1)=1
-    DO sJ=2,BASE_Y
-     SRC(sJ)=sJ-1
-    END DO
-    CALL tect_apply(sI,sK,SRC,.TRUE.,.TRUE.)
-    SED_NS(sI,sK)=SED_NS(sI,sK)-1
+    CALL sed_move(sI,sK,-1)
    END DO
   END IF
  END DO
 END DO
+IF (SED_FLEX) THEN   ! (2026-12-20) the plate of SEDIMENT_TE_MIN: deflection spread along x, then along z
+ DO sK=1,BASE_Z
+  DO sI=1,BASE_X
+   s_wx(sI,sK)=SED_FLX(sI)*SED_Q(1,sK)+SED_FRX(sI)*SED_Q(BASE_X,sK)
+   DO sJ=1,BASE_X
+    s_wx(sI,sK)=s_wx(sI,sK)+SED_FKX(ABS(sI-sJ))*SED_Q(sJ,sK)
+   END DO
+  END DO
+ END DO
+ DO sK=1,BASE_Z
+  DO sI=1,BASE_X
+   s_load=SED_FLZ(sK)*s_wx(sI,1)+SED_FRZ(sK)*s_wx(sI,BASE_Z)
+   DO sJ=1,BASE_Z
+    s_load=s_load+SED_FKZ(ABS(sK-sJ))*s_wx(sI,sJ)
+   END DO
+   s_r=NINT(s_load)
+   DO WHILE (SED_NS(sI,sK)<s_r)
+    CALL sed_move(sI,sK,1)
+   END DO
+   DO WHILE (SED_NS(sI,sK)>s_r)
+    CALL sed_move(sI,sK,-1)
+   END DO
+  END DO
+ END DO
+END IF
 IF (ELASTIC_THICKNESS>0.0) CALL tect_flexure(s_ev)
 IF (MOD(ZZ,100)==0) THEN
  sI=BASE_X/2; sK=BASE_Z/2
@@ -189,6 +241,31 @@ IF (MOD(ZZ,100)==0) THEN
  FLUSH(987678)
 END IF
 CONTAINS
+
+! column (m_i,m_k) moved one row down (m_d=1: the base row leaves, air enters at the top) or up (m_d=-1: base inflow,
+! the top air row leaves) by the sediment load; SED_NS counts the rows down
+SUBROUTINE sed_move(m_i,m_k,m_d)
+INTEGER,INTENT(IN)::m_i,m_k,m_d
+INTEGER::mJ
+IF (MaterialSwitch(m_i,BASE_Y,m_k)/=AIR_MAT) THEN
+ WRITE(*,*) 'sedimentation: the ground reached the top of the grid; more AIR_THICKNESS is needed'
+ STOP 1
+END IF
+IF (m_d>0) THEN
+ DO mJ=1,BASE_Y-1
+  SRC(mJ)=mJ+1
+ END DO
+ SRC(BASE_Y)=BASE_Y
+ CALL tect_apply(m_i,m_k,SRC,.FALSE.,.TRUE.)
+ELSE
+ SRC(1)=1
+ DO mJ=2,BASE_Y
+  SRC(mJ)=mJ-1
+ END DO
+ CALL tect_apply(m_i,m_k,SRC,.TRUE.,.TRUE.)
+END IF
+SED_NS(m_i,m_k)=SED_NS(m_i,m_k)+m_d
+END SUBROUTINE sed_move
 
 ! (2026-12-20) deposition, lowest points first. The depressed columns (rock top below the starting ground; the rock top
 ! is the ground less the sediment rows on top of the column) form depressions: groups connected through their x and z

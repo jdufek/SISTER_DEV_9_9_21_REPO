@@ -63,10 +63,18 @@ for d, lab, c in RIFT:
     except FileNotFoundError: S = np.zeros_like(M)
     gr = np.array([np.where(M[i] != 20)[0].max() for i in range(NX)])
     ax[1].plot(x, -dep(gr), color=c, lw=1.8, drawstyle='steps-mid'); ax[1].plot(x, -dep(gr - S.sum(axis=1)), color=c, lw=1.1, ls='--', drawstyle='steps-mid')
+    if d in ('rs_slow', 'rs_half', 'rs_full'):   # basement roughness in the basin (x 40-110 km): now vs the local Airy load (v4_airy)
+        for tag, root in (('now', G), ('local Airy', 'v4_airy/')):
+            Mo = np.rint(records(root + d + '/COMPOSITION', NX, NY, NZ)[-1][:, :, 1]).astype(int)
+            So = np.rint(records(root + d + '/SEDIMENT', NX, NY, NZ)[-1][:, :, 1]).astype(int)
+            go = np.array([np.where(Mo[i] != 20)[0].max() for i in range(NX)]); bo = go - So.sum(axis=1)
+            st = np.abs(np.diff(bo[40:110])) * DY; sg = np.abs(np.diff(go[40:110])) * DY
+            print(f'      {tag:10s} basement step mean {st.mean():.2f} max {st.max():.2f} km; ground step max {sg.max():.2f} km; '
+                  f'deepest basement {dep(bo.min()):.2f} km')
 ax[0].set_xlabel('time (Myr)'); ax[0].set_ylabel('elevation (km, from the starting ground)')
 ax[0].set_title('center column: ground (solid) and basement, the top of the pre-sediment rock (dashed)', loc='left', fontsize=9)
 ax[1].set_xlabel('x (km)'); ax[1].set_xlim(20, 130); ax[1].set_title('across x at 4 Myr: ground (solid), basement (dashed)', loc='left', fontsize=9)
-ax[0].legend(fontsize=8, frameon=False, loc='lower left')
+ax[0].legend(fontsize=8, frameon=False, loc='lower left', title='Te 0 runs: sediment load on a 1 km plate', title_fontsize=8)
 for a in ax:
     a.grid(color='#eeeeee', lw=0.6)
     for sp in ('top', 'right'): a.spines[sp].set_visible(False)

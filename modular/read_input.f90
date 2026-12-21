@@ -301,6 +301,14 @@ IF (COLLAPSE_MODE/=0 .AND. COLLAPSE_MODE/=1) THEN
  WRITE(*,*) 'read_input: COLLAPSE_MODE must be 0 or 1:',COLLAPSE_MODE
  STOP
 END IF
+! (2026-12-20) SEDIMENT_TE_MIN (m): plate carrying the sediment load when ELASTIC_THICKNESS is 0 (0: local Airy)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SEDIMENT_TE_MIN
+IF (opt_ios/=0) SEDIMENT_TE_MIN=1000.0
+IF (SEDIMENT_TE_MIN<0.0) THEN
+ WRITE(*,*) 'read_input: SEDIMENT_TE_MIN must not be negative:',SEDIMENT_TE_MIN
+ STOP
+END IF
 IF (SEDIMENT_FILL<0.0 .OR. SEDIMENT_FILL>1.0 .OR. SEDIMENT_RATE<0.0) THEN
  WRITE(*,*) 'read_input: SEDIMENT_FILL must be in [0,1] and SEDIMENT_RATE not negative:',SEDIMENT_FILL,SEDIMENT_RATE
  STOP
