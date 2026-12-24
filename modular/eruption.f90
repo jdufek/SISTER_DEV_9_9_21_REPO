@@ -12,6 +12,8 @@ DOUBLE PRECISION::ER_DR,ER_DF,ER_DS
 LOGICAL::ER_FLAG(BASE_Y),ER_FLAG2(BASE_Y)
 INTEGER::ED_I1,ED_I2,ED_K1,ED_K2,ED_N,ED_JG   ! (2026-12-18) effusive deposit
 DOUBLE PRECISION::ED_H
+LOGICAL::CH_ANY_L,CH_CAL_L   ! (2026-12-21) CHAMBER_MODE 1: some eruption, some caldera this step
+INTEGER::ER_CMODE
 !-------9_8_23-------------------------------!
 !Region of code for eruption ----------------!
 
@@ -22,9 +24,35 @@ DY=(HEIGHT/REAL(BASE_Y))
 DX=(WIDTH/REAL(BASE_X))
 TOTAL_MELT_LC=0.0
 
+!(2026-12-21) CHAMBER_MODE 1: bodies with an overpressure budget decide every step (chamber.f90); the closure is the
+!same, per column for ordinary eruptions and as a roof block (COLLAPSE_MODE 1) when one is caldera-forming
+IF (CHAMBER_MODE==1) THEN
+ ERUPT_DIKE_MELT=0.0; ERUPT_CROCK_MELT=0.0; ERUPT_CELLS=0.0; ERUPT_REMOVED_MELT=0.0; ERUPT_REMOVED_HEAT=0.0
+ ERUPT_MELT_ENTHALPY=0.0; ERUPT_NREMOVED=0.0
+ CALL chamber_step(CH_ANY_L,CH_CAL_L)
+ IF (CH_ANY_L .AND. ERUPT_CLOSE) THEN
+  ER_CMODE=COLLAPSE_MODE
+  IF (.NOT. CH_CAL_L) COLLAPSE_MODE=0
+  CALL erupt_closure
+  COLLAPSE_MODE=ER_CMODE
+ END IF
+ ERUPT_MARK=.FALSE.
+ IF (CH_ANY_L) THEN
+  write(999973,'(I10,9ES16.7)') ZZ,ERUPT_REMOVED_MELT,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT, &
+     ERUPT_REMOVED_HEAT,ERUPT_NREMOVED,MAXVAL(ERUPT_SHIFT),ERUPT_MELT_ENTHALPY
+  write(999970,200) ZZ
+  write(999971,300) ERUPT_REMOVED_MELT
+ END IF
+ RETURN
+END IF
+
 IF (mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0) THEN
 
-IF (ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) THEN
+!(2026-12-24) The check is skipped on a step with an intrusion. With a mean interval of 2 steps or less
+!(FREQUENCY<=2) nearly every step has a sill, so the check never ran; the skip now applies only for FREQUENCY>2
+!(the cube suite, FREQUENCY 10-30, is unchanged). Original line:
+!IF (ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) THEN
+IF ((ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) .OR. FREQUENCY<=2) THEN
 
 write(999870,200) ZZ
 ERUPT_DIKE_MELT=0.0
@@ -271,136 +299,7 @@ write(999970,200) ZZ
 !Each removed cell takes the share furthest behind its weight in that column (whole run), so zero-weight
 !shares are never used and every column follows the weights to within one cell.
 !ERUPT_SHIFT keeps each column's total (m) of cells removed.
-IF (ERUPT_CLOSE) THEN
-ERUPT_NREMOVED=0.0
-IF (COLLAPSE_MODE==1) CALL collapse_block   ! (2026-12-20) the roof subsides as one block
-DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
-  NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
-  ER_FLAG=.FALSE.
-  IF (NCMP>0) THEN
-   ER_M=0                                   ! erupted cells of the column, bottom to top
-   DO JCMP=1,BASE_Y
-    IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
-     ER_M=ER_M+1
-     ER_LIST(ER_M)=JCMP
-    END IF
-   END DO
-   JDEL=MIN(NCMP,ER_M)
-   ER_NF=0
-   ER_NR=0
-   ER_NS=0
-   DO JCMP=1,JDEL                           ! share of each removed cell: the one furthest behind its weight
-    ER_T=EROOM_F_MAP(ICMP,KCMP)+EROOM_R_MAP(ICMP,KCMP)+EROOM_S_MAP(ICMP,KCMP)+ER_NF+ER_NR+ER_NS+1
-    ER_DR=EROOM_ROOF*REAL(ER_T)-REAL(EROOM_R_MAP(ICMP,KCMP)+ER_NR)
-    ER_DF=EROOM_FLOOR*REAL(ER_T)-REAL(EROOM_F_MAP(ICMP,KCMP)+ER_NF)
-    ER_DS=EROOM_SIDE*REAL(ER_T)-REAL(EROOM_S_MAP(ICMP,KCMP)+ER_NS)
-    IF (ER_DR>=ER_DF .AND. ER_DR>=ER_DS) THEN
-     ER_NR=ER_NR+1
-    ELSE IF (ER_DF>=ER_DS) THEN
-     ER_NF=ER_NF+1
-    ELSE
-     ER_NS=ER_NS+1
-    END IF
-   END DO
-   !floor: the lowest ER_NF erupted cells; roof: the highest ER_NR; sides: the ER_NS above the floor cells
-   CMP_DEL=.FALSE.
-   DO JCMP=1,ER_NF
-    CMP_DEL(ER_LIST(JCMP))=.TRUE.
-   END DO
-   DO JCMP=ER_M-ER_NR+1,ER_M
-    CMP_DEL(ER_LIST(JCMP))=.TRUE.
-   END DO
-   DO JCMP=ER_NF+1,ER_NF+ER_NS
-    ER_FLAG(ER_LIST(JCMP))=.TRUE.
-   END DO
-   ERUPT_COLLAPSE(ICMP,KCMP)=ERUPT_COLLAPSE(ICMP,KCMP)-REAL(JDEL)*DY
-   ERUPT_SHIFT(ICMP,KCMP)=ERUPT_SHIFT(ICMP,KCMP)+REAL(JDEL)*DY
-   ERUPT_NREMOVED=ERUPT_NREMOVED+REAL(JDEL)
-   EROOM_F_MAP(ICMP,KCMP)=EROOM_F_MAP(ICMP,KCMP)+ER_NF
-   EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+ER_NR
-   EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)+ER_NS
-   !floor and roof together: ER_NF copies of the bottom row, the kept rows in order, ER_NR copies of the top row
-   IF (ER_NF+ER_NR>0) THEN
-    JSRC=0
-    DO JCMP=1,ER_NF
-     JSRC=JSRC+1
-     CMP_SRC(JSRC)=1
-    END DO
-    DO JCMP=1,BASE_Y
-     IF (.NOT. CMP_DEL(JCMP)) THEN
-      JSRC=JSRC+1
-      CMP_SRC(JSRC)=JCMP
-     END IF
-    END DO
-    DO JCMP=JSRC+1,BASE_Y
-     CMP_SRC(JCMP)=BASE_Y
-    END DO
-    CALL shift_column(ICMP,KCMP,CMP_SRC)   ! the same arrays as before, now in shift.f90 (2026-12-18)
-    ER_FLAG2=ER_FLAG
-    DO JCMP=1,BASE_Y
-     ER_FLAG(JCMP)=ER_FLAG2(CMP_SRC(JCMP))   ! side cells move with the column (refilled rows are never side cells)
-    END DO
-   END IF
-  END IF
-  ERUPT_MARK(ICMP,:,KCMP)=ER_FLAG          ! from here on: the cells to close sideways
- END DO
-END DO
-!sides in: each x-row closes inward toward the domain center over its side cells. Rows are done from the top
-!down and their marks cleared, so a roof closure (air in the row) only moves rows already done.
-IF (EROOM_SIDE>0.0) THEN
-DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
- DO JCMP=BASE_Y,1,-1
-  IF (.NOT. ANY(ERUPT_MARK(:,JCMP,KCMP))) CYCLE
-  IF (ANY(MaterialSwitch(:,JCMP,KCMP)==AIR_MAT)) THEN
-   !air in the row: close these cells from the roof instead (column above moves down one row)
-   DO ICMP=1,BASE_X
-    IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) CYCLE
-    DO JSRC=1,BASE_Y
-     CMP_SRC(JSRC)=JSRC
-    END DO
-    DO JSRC=JCMP,BASE_Y-1
-     CMP_SRC(JSRC)=JSRC+1
-    END DO
-    CMP_SRC(BASE_Y)=BASE_Y
-    CALL shift_column(ICMP,KCMP,CMP_SRC)
-    EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)-1
-    EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+1
-    EROOM_SIDE_LOST=EROOM_SIDE_LOST+1
-   END DO
-   ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
-   CYCLE
-  END IF
-  ER_C=BASE_X/2
-  JSRC=0                                    ! west half: edge copies, then the kept cells, ending at ER_C
-  DO ICMP=1,ER_C
-   IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
-    JSRC=JSRC+1
-    ER_SRCX(JSRC)=1
-   END IF
-  END DO
-  DO ICMP=1,ER_C
-   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
-    JSRC=JSRC+1
-    ER_SRCX(JSRC)=ICMP
-   END IF
-  END DO
-  DO ICMP=ER_C+1,BASE_X                     ! east half: the kept cells from ER_C+1, then edge copies
-   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
-    JSRC=JSRC+1
-    ER_SRCX(JSRC)=ICMP
-   END IF
-  END DO
-  DO ICMP=JSRC+1,BASE_X
-   ER_SRCX(ICMP)=BASE_X
-  END DO
-  CALL shift_row(JCMP,KCMP,ER_SRCX)
-  ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
- END DO
-END DO
-END IF
-ERUPT_MARK=.FALSE.
-END IF
+CALL erupt_closure   ! (2026-12-21) the closure below, now a contained routine (also used by CHAMBER_MODE 1)
 write(999973,'(I10,9ES16.7)') ZZ,TOTAL_MELT_LC,ERUPT_DIKE_MELT,ERUPT_CROCK_MELT,ERUPT_CELLS,ERUPT_REMOVED_MELT,ERUPT_REMOVED_HEAT,&
    ERUPT_NREMOVED,MAXVAL(ERUPT_SHIFT),ERUPT_MELT_ENTHALPY
 END IF
@@ -666,6 +565,143 @@ END IF !FREQUENCY_ERUPT_CHECK
 200 FORMAT(I8)
 202 FORMAT(4F40.14)
 300 FORMAT(1F40.15)
+CONTAINS
+!----------------------------------------------------------------------------!
+! erupt_closure (2026-12-21): close the erupted cells (ERUPT_MARK, ERUPT_COLLAPSE) by the ERUPT_ROOM weights; moved
+! verbatim from the body of eruption so that chamber.f90 eruptions use the same closure
+!----------------------------------------------------------------------------!
+SUBROUTINE erupt_closure
+IF (ERUPT_CLOSE) THEN
+ERUPT_NREMOVED=0.0
+IF (COLLAPSE_MODE==1) CALL collapse_block   ! (2026-12-20) the roof subsides as one block
+DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+ DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+  NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
+  ER_FLAG=.FALSE.
+  IF (NCMP>0) THEN
+   ER_M=0                                   ! erupted cells of the column, bottom to top
+   DO JCMP=1,BASE_Y
+    IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+     ER_M=ER_M+1
+     ER_LIST(ER_M)=JCMP
+    END IF
+   END DO
+   JDEL=MIN(NCMP,ER_M)
+   ER_NF=0
+   ER_NR=0
+   ER_NS=0
+   DO JCMP=1,JDEL                           ! share of each removed cell: the one furthest behind its weight
+    ER_T=EROOM_F_MAP(ICMP,KCMP)+EROOM_R_MAP(ICMP,KCMP)+EROOM_S_MAP(ICMP,KCMP)+ER_NF+ER_NR+ER_NS+1
+    ER_DR=EROOM_ROOF*REAL(ER_T)-REAL(EROOM_R_MAP(ICMP,KCMP)+ER_NR)
+    ER_DF=EROOM_FLOOR*REAL(ER_T)-REAL(EROOM_F_MAP(ICMP,KCMP)+ER_NF)
+    ER_DS=EROOM_SIDE*REAL(ER_T)-REAL(EROOM_S_MAP(ICMP,KCMP)+ER_NS)
+    IF (ER_DR>=ER_DF .AND. ER_DR>=ER_DS) THEN
+     ER_NR=ER_NR+1
+    ELSE IF (ER_DF>=ER_DS) THEN
+     ER_NF=ER_NF+1
+    ELSE
+     ER_NS=ER_NS+1
+    END IF
+   END DO
+   !floor: the lowest ER_NF erupted cells; roof: the highest ER_NR; sides: the ER_NS above the floor cells
+   CMP_DEL=.FALSE.
+   DO JCMP=1,ER_NF
+    CMP_DEL(ER_LIST(JCMP))=.TRUE.
+   END DO
+   DO JCMP=ER_M-ER_NR+1,ER_M
+    CMP_DEL(ER_LIST(JCMP))=.TRUE.
+   END DO
+   DO JCMP=ER_NF+1,ER_NF+ER_NS
+    ER_FLAG(ER_LIST(JCMP))=.TRUE.
+   END DO
+   ERUPT_COLLAPSE(ICMP,KCMP)=ERUPT_COLLAPSE(ICMP,KCMP)-REAL(JDEL)*DY
+   ERUPT_SHIFT(ICMP,KCMP)=ERUPT_SHIFT(ICMP,KCMP)+REAL(JDEL)*DY
+   ERUPT_NREMOVED=ERUPT_NREMOVED+REAL(JDEL)
+   EROOM_F_MAP(ICMP,KCMP)=EROOM_F_MAP(ICMP,KCMP)+ER_NF
+   EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+ER_NR
+   EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)+ER_NS
+   !floor and roof together: ER_NF copies of the bottom row, the kept rows in order, ER_NR copies of the top row
+   IF (ER_NF+ER_NR>0) THEN
+    JSRC=0
+    DO JCMP=1,ER_NF
+     JSRC=JSRC+1
+     CMP_SRC(JSRC)=1
+    END DO
+    DO JCMP=1,BASE_Y
+     IF (.NOT. CMP_DEL(JCMP)) THEN
+      JSRC=JSRC+1
+      CMP_SRC(JSRC)=JCMP
+     END IF
+    END DO
+    DO JCMP=JSRC+1,BASE_Y
+     CMP_SRC(JCMP)=BASE_Y
+    END DO
+    CALL shift_column(ICMP,KCMP,CMP_SRC)   ! the same arrays as before, now in shift.f90 (2026-12-18)
+    ER_FLAG2=ER_FLAG
+    DO JCMP=1,BASE_Y
+     ER_FLAG(JCMP)=ER_FLAG2(CMP_SRC(JCMP))   ! side cells move with the column (refilled rows are never side cells)
+    END DO
+   END IF
+  END IF
+  ERUPT_MARK(ICMP,:,KCMP)=ER_FLAG          ! from here on: the cells to close sideways
+ END DO
+END DO
+!sides in: each x-row closes inward toward the domain center over its side cells. Rows are done from the top
+!down and their marks cleared, so a roof closure (air in the row) only moves rows already done.
+IF (EROOM_SIDE>0.0) THEN
+DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+ DO JCMP=BASE_Y,1,-1
+  IF (.NOT. ANY(ERUPT_MARK(:,JCMP,KCMP))) CYCLE
+  IF (ANY(MaterialSwitch(:,JCMP,KCMP)==AIR_MAT)) THEN
+   !air in the row: close these cells from the roof instead (column above moves down one row)
+   DO ICMP=1,BASE_X
+    IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) CYCLE
+    DO JSRC=1,BASE_Y
+     CMP_SRC(JSRC)=JSRC
+    END DO
+    DO JSRC=JCMP,BASE_Y-1
+     CMP_SRC(JSRC)=JSRC+1
+    END DO
+    CMP_SRC(BASE_Y)=BASE_Y
+    CALL shift_column(ICMP,KCMP,CMP_SRC)
+    EROOM_S_MAP(ICMP,KCMP)=EROOM_S_MAP(ICMP,KCMP)-1
+    EROOM_R_MAP(ICMP,KCMP)=EROOM_R_MAP(ICMP,KCMP)+1
+    EROOM_SIDE_LOST=EROOM_SIDE_LOST+1
+   END DO
+   ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
+   CYCLE
+  END IF
+  ER_C=BASE_X/2
+  JSRC=0                                    ! west half: edge copies, then the kept cells, ending at ER_C
+  DO ICMP=1,ER_C
+   IF (ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=1
+   END IF
+  END DO
+  DO ICMP=1,ER_C
+   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=ICMP
+   END IF
+  END DO
+  DO ICMP=ER_C+1,BASE_X                     ! east half: the kept cells from ER_C+1, then edge copies
+   IF (.NOT. ERUPT_MARK(ICMP,JCMP,KCMP)) THEN
+    JSRC=JSRC+1
+    ER_SRCX(JSRC)=ICMP
+   END IF
+  END DO
+  DO ICMP=JSRC+1,BASE_X
+   ER_SRCX(ICMP)=BASE_X
+  END DO
+  CALL shift_row(JCMP,KCMP,ER_SRCX)
+  ERUPT_MARK(:,JCMP,KCMP)=.FALSE.
+ END DO
+END DO
+END IF
+ERUPT_MARK=.FALSE.
+END IF
+END SUBROUTINE erupt_closure
 END SUBROUTINE eruption
 
 

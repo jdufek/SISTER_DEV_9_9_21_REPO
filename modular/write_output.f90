@@ -9,6 +9,7 @@ if (mod(ZZ,FREQ_WRITEOUT)==0.0) then
 write(11) newA
 write(111) MaterialSwitchReal
 IF (SED_ON) write(987679) DBLE(SEDMARK)   ! (2026-12-20) sediment marker, file SEDIMENT
+IF (CHAMBER_MODE==1) write(987690) PEX/1.0D6   ! (2026-12-21) overpressure (MPa), file CHAMBER_DP
 !write(601,300) density
 !write(602,300) cp
 !write(603,300) k

@@ -38,6 +38,7 @@ CALL init_sediment       ! sedimentation, SEDIMENT_INFO (2026-12-20)
 CALL init_boundaries     ! boundary options (2026-12-18); the original boundaries unless INPUT sets them
 CALL spinup_geotherm     ! SPINUP_YEARS>0: conduction before step 1 (2026-12-19)
 CALL init_diking
+CALL init_chamber       ! CHAMBER_MODE 1: overpressure bodies, CHAMBER_* files (2026-12-21)
 
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS

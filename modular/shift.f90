@@ -31,6 +31,10 @@ MeltFracCrockN3(sI,:,sK)=MeltFracCrockN3(sI,SRC,sK)
 UCMARK(sI,:,sK)=UCMARK(sI,SRC,sK)   ! (2026-12-19) upper-crust marker
 SEDMARK(sI,:,sK)=SEDMARK(sI,SRC,sK)   ! (2026-12-20) sediment marker
 POROSITY(sI,:,sK)=POROSITY(sI,SRC,sK)   ! (2026-12-20) moves with the rock (it stayed in place before)
+IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
+ PEX(sI,:,sK)=PEX(sI,SRC,sK); CHW(sI,:,sK)=CHW(sI,SRC,sK); CHC(sI,:,sK)=CHC(sI,SRC,sK); CHRHO(sI,:,sK)=CHRHO(sI,SRC,sK)
+ CHPREV(sI,:,sK)=CHPREV(sI,SRC,sK); CHNEW(sI,:,sK)=CHNEW(sI,SRC,sK); CHSV(sI,:,sK)=CHSV(sI,SRC,sK)   ! CHSV 2026-12-22
+END IF
 END SUBROUTINE shift_column
 
 
@@ -58,4 +62,8 @@ MeltFracCrockN3(:,sJ,sK)=MeltFracCrockN3(SRC,sJ,sK)
 UCMARK(:,sJ,sK)=UCMARK(SRC,sJ,sK)   ! (2026-12-19) upper-crust marker
 SEDMARK(:,sJ,sK)=SEDMARK(SRC,sJ,sK)   ! (2026-12-20) sediment marker
 POROSITY(:,sJ,sK)=POROSITY(SRC,sJ,sK)   ! (2026-12-20) moves with the rock (it stayed in place before)
+IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
+ PEX(:,sJ,sK)=PEX(SRC,sJ,sK); CHW(:,sJ,sK)=CHW(SRC,sJ,sK); CHC(:,sJ,sK)=CHC(SRC,sJ,sK); CHRHO(:,sJ,sK)=CHRHO(SRC,sJ,sK)
+ CHPREV(:,sJ,sK)=CHPREV(SRC,sJ,sK); CHNEW(:,sJ,sK)=CHNEW(SRC,sJ,sK); CHSV(:,sJ,sK)=CHSV(SRC,sJ,sK)   ! CHSV 2026-12-22
+END IF
 END SUBROUTINE shift_row

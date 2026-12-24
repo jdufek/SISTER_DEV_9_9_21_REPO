@@ -354,6 +354,44 @@ DOUBLE PRECISION::SEDIMENT_TE_MIN=1000.0,SED_ALPHA=0.0
 LOGICAL::SED_FLEX=.FALSE.
 DOUBLE PRECISION,ALLOCATABLE::SED_Q(:,:),SED_FKX(:),SED_FLX(:),SED_FRX(:),SED_FKZ(:),SED_FLZ(:),SED_FRZ(:)
 LOGICAL::SED_ON=.FALSE.
+! (2026-12-21) chamber overpressure budget and eruption rules (chamber.f90; DESIGN section 3.5, step 10).
+! CHAMBER_MODE 0: the melt-volume trigger of eruption.f90 (default); 1: bodies with an overpressure budget.
+! CH_DP_CRIT (Pa) trigger, CH_W0 bulk water of sill magma (mass fraction), CH_BETA_MELT (1/Pa), CH_SHEAR (Pa, wall
+! beta_c = 3/(4 G)), CH_VISC_A (Pa s) and CH_VISC_E (J/mol) wall viscosity, CH_SHELL (cells) wall shell for T_w,
+! CH_MU and CH_KSHAPE caldera friction and shape factor, CH_RHO_ROOF and CH_RHO_COND (kg/m3) roof and conduit
+! densities, CH_DIKE_W and CH_DIKE_L (m) feeder dike opening and length for the surface test, CH_VOUT (m3) smallest
+! body written to CHAMBER_INFO.
+INTEGER::CHAMBER_MODE=0,CH_SHELL=2,CH_STAMP=0
+DOUBLE PRECISION::CH_DP_CRIT=20.0D6,CH_W0=0.04,CH_BETA_MELT=1.0D-10,CH_SHEAR=1.0D10,CH_VISC_A=4.25D7,CH_VISC_E=141.0D3
+DOUBLE PRECISION::CH_MU=0.6,CH_KSHAPE=1.0,CH_RHO_ROOF=2600.0,CH_RHO_COND=1000.0,CH_DIKE_W=1.0,CH_DIKE_L=1500.0
+DOUBLE PRECISION::CH_VOUT=1.0D7
+! (2026-12-21) CH_C0 bulk CO2 of sill magma (mass fraction); CH_SOLUB 1: MagmaSat H2O-CO2 table VOLATILE_TABLE_2
+! (VT_*: NP pressures from VT_P1 kbar every VT_DP, NF melt fractions 0.05k, NX fluid X_H2O 0..1; dissolved H2O and
+! CO2 as mass fractions of melt, fluid molar volume m3/mol), 0: Liu et al. 2005 water only.
+DOUBLE PRECISION::CH_C0=0.001,CH_RFRAC=1.0   ! CH_RFRAC (2026-12-22): share of a sill that pressurizes the body it joins
+INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
+! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
+! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;
+! 0: the whole wall relaxes (dP decays to 0 with tau = beta eta_w, the rule before). CH_CHECK_MODE 0 (default): rules
+! every step; 1: every CH_CHECK_DT years; 2: at random, with probability dt/CH_CHECK_DT each step. CH_VMIN (m3): least
+! melt volume (sum f dV) of a body for an eruption (0: none). A trigger outside a check or below CH_VMIN stalls.
+! (2026-12-23) CH_TVE <= 0 (default): the shell edge is the temperature where the wall law's Maxwell time eta(T)/G
+! equals CH_TMVE years (0: the time step); CH_TVE > 0: that temperature (C). Hot rock shared by several bodies goes to
+! the nearest body (multi-source flood), so the shells partition it; CH_R21MAX > 0 caps R2/R1 (0: no cap beyond the
+! depth cap). CH_TVE_USE: the edge temperature in use (C).
+INTEGER::CH_RELAX=1,CH_CHECK_MODE=0
+DOUBLE PRECISION::CH_TVE=0.0,CH_NU=0.25,CH_CHECK_DT=0.0,CH_VMIN=0.0,CH_TMVE=0.0,CH_R21MAX=0.0,CH_TVE_USE=0.0
+INTEGER(8)::CH_RSTATE=20261222_8
+DOUBLE PRECISION::VT_P1=0.0,VT_DP=1.0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::VT_H,VT_C,VT_V
+! PEX overpressure (Pa), CHW bulk water and CHC bulk CO2 (mass fractions), CHRHO mixture density at the last check (kg/m3; 0 unknown);
+! CHPREV mobile at the last check, CHNEW placed by a sill this step. All move with the rock (shift.f90).
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::PEX,CHW,CHC,CHRHO
+! CHSV (2026-12-22): the shell's creep volume of the body over its volume (Delta V_s / V); CH_HOT: flood-fill stamps
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::CHSV
+INTEGER,ALLOCATABLE::CH_HOT(:,:,:)
+LOGICAL,ALLOCATABLE,DIMENSION(:,:,:)::CHPREV,CHNEW
+INTEGER,ALLOCATABLE::CH_LAB(:,:,:),CH_SHB(:,:,:),CH_FPB(:,:)
 ! localized thinning: strain weight per column (1/m, sums to 1 over the width), per-column row and Airy accumulators
 DOUBLE PRECISION,ALLOCATABLE::TECT_GW(:,:),TECT_RC(:,:,:),TECT_SC(:,:)
 INTEGER,ALLOCATABLE::TECT_NC(:,:,:)

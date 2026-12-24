@@ -6,6 +6,7 @@ SUBROUTINE read_input
 USE run
 IMPLICIT NONE
 INTEGER::opt_ios   ! (2026-12-18) status of the optional boundary lines
+CHARACTER(LEN=400)::opt_line   ! (2026-12-23) a whole optional line, read before parsing
 OPEN(400001,FILE='HEAT_FLOW')
 
 REWIND(1000)
@@ -305,6 +306,76 @@ END IF
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SEDIMENT_TE_MIN
 IF (opt_ios/=0) SEDIMENT_TE_MIN=1000.0
+! (2026-12-21) CHAMBER_MODE (0 or 1) and its settings (chamber.f90); missing lines keep the defaults in run_mod.f90.
+!   CHAMBER_MODE
+!   DP_CRIT(MPa) W0(wt%) BETA_MELT(1/Pa) SHEAR(Pa) VISC_A(Pa s) VISC_E(J/mol) SHELL(cells)
+!   MU K RHO_ROOF RHO_CONDUIT(kg/m3) DIKE_W DIKE_L(m) VOUT(m3)
+!   C0(wt%) SOLUBILITY (0 Liu et al. 2005 water only, 1 MagmaSat table VOLATILE_TABLE_2)   [line added 2026-12-21]
+!   RECHARGE_FRAC (0-1: share of a sill's volume that pressurizes the body it joins)        [line added 2026-12-22]
+!   RELAX(0 whole wall, 1 Maxwell shell) T_VE(C) NU [TM_VE(yr) R21_MAX]                   [line added 2026-12-22]
+!     (2026-12-23) T_VE <= 0: edge where eta(T)/G = TM_VE (0: the step); the last two may be left out
+!   CHECK_DT(yr) CHECK_MODE(0 every step, 1 every CHECK_DT, 2 random) VMIN(m3)             [line added 2026-12-22]
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CHAMBER_MODE
+IF (opt_ios/=0) CHAMBER_MODE=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) THEN
+ READ(1000,*,IOSTAT=opt_ios) CH_DP_CRIT,CH_W0,CH_BETA_MELT,CH_SHEAR,CH_VISC_A,CH_VISC_E,CH_SHELL
+ IF (opt_ios==0) THEN
+  CH_DP_CRIT=CH_DP_CRIT*1.0D6
+  CH_W0=CH_W0/100.0
+ ELSE
+  CH_DP_CRIT=20.0D6; CH_W0=0.04; CH_BETA_MELT=1.0D-10; CH_SHEAR=1.0D10; CH_VISC_A=4.25D7; CH_VISC_E=141.0D3; CH_SHELL=2
+ END IF
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) THEN
+ READ(1000,*,IOSTAT=opt_ios) CH_MU,CH_KSHAPE,CH_RHO_ROOF,CH_RHO_COND,CH_DIKE_W,CH_DIKE_L,CH_VOUT
+ IF (opt_ios/=0) THEN
+  CH_MU=0.6; CH_KSHAPE=1.0; CH_RHO_ROOF=2600.0; CH_RHO_COND=1000.0; CH_DIKE_W=1.0; CH_DIKE_L=1500.0; CH_VOUT=1.0D7
+ END IF
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) THEN
+ READ(1000,*,IOSTAT=opt_ios) CH_C0,CH_SOLUB
+ IF (opt_ios==0) THEN
+  CH_C0=CH_C0/100.0
+ ELSE
+  CH_C0=0.001; CH_SOLUB=1
+ END IF
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_RFRAC
+IF (opt_ios/=0) CH_RFRAC=1.0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) opt_line
+IF (opt_ios==0) THEN
+ READ(opt_line,*,IOSTAT=opt_ios) CH_RELAX,CH_TVE,CH_NU,CH_TMVE,CH_R21MAX     ! (2026-12-23) 5 values, or the first 3
+ IF (opt_ios/=0) THEN
+  CH_TMVE=0.0; CH_R21MAX=0.0
+  READ(opt_line,*,IOSTAT=opt_ios) CH_RELAX,CH_TVE,CH_NU
+ END IF
+END IF
+IF (opt_ios/=0) THEN
+ CH_RELAX=1; CH_TVE=0.0; CH_NU=0.25; CH_TMVE=0.0; CH_R21MAX=0.0
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_CHECK_DT,CH_CHECK_MODE,CH_VMIN
+IF (opt_ios/=0) THEN
+ CH_CHECK_DT=0.0; CH_CHECK_MODE=0; CH_VMIN=0.0
+END IF
+IF (CHAMBER_MODE/=0 .AND. CHAMBER_MODE/=1) THEN
+ WRITE(*,*) 'read_input: CHAMBER_MODE must be 0 or 1:',CHAMBER_MODE
+ STOP
+END IF
+IF (CHAMBER_MODE==1 .AND. (CH_DP_CRIT<=0.0 .OR. CH_W0<0.0 .OR. CH_BETA_MELT<=0.0 .OR. CH_SHEAR<=0.0 .OR. CH_VISC_A<=0.0 &
+    .OR. CH_SHELL<1 .OR. CH_DIKE_W<0.0 .OR. CH_DIKE_L<0.0 .OR. CH_C0<0.0 .OR. (CH_SOLUB/=0 .AND. CH_SOLUB/=1) &
+    .OR. (CH_SOLUB==0 .AND. CH_C0>0.0) .OR. CH_RFRAC<0.0 .OR. CH_RFRAC>1.0 .OR. (CH_RELAX/=0 .AND. CH_RELAX/=1) &
+    .OR. CH_TMVE<0.0 .OR. CH_R21MAX<0.0 .OR. (CH_R21MAX>0.0 .AND. CH_R21MAX<1.0) .OR. CH_NU<=-1.0 .OR. CH_NU>0.5 .OR. CH_CHECK_MODE<0 .OR. CH_CHECK_MODE>2 .OR. CH_VMIN<0.0 &
+    .OR. (CH_CHECK_MODE>0 .AND. CH_CHECK_DT<=0.0))) THEN
+ WRITE(*,*) 'read_input: CHAMBER settings out of range'
+ STOP
+END IF
 IF (SEDIMENT_TE_MIN<0.0) THEN
  WRITE(*,*) 'read_input: SEDIMENT_TE_MIN must not be negative:',SEDIMENT_TE_MIN
  STOP

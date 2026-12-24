@@ -510,6 +510,9 @@ ROOM_SIDE_MAP(II,KK)=ROOM_SIDE_MAP(II,KK)+RM_NS
    MeltFracDikeN1(II,RM_SB-1+JJ,KK)=1.0
    MeltFracDikeN2(II,RM_SB-1+JJ,KK)=1.0   !N2, N3 too (2026-12-14)
    MeltFracDikeN3(II,RM_SB-1+JJ,KK)=1.0
+   IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) recharge cell with its bulk water (chamber.f90)
+    CHNEW(II,RM_SB-1+JJ,KK)=.TRUE.; CHW(II,RM_SB-1+JJ,KK)=CH_W0; CHC(II,RM_SB-1+JJ,KK)=CH_C0; CHSV(II,RM_SB-1+JJ,KK)=0.0
+   END IF
 IF (FLAG_MUSH_INTRUSION/=1 .or. MUSH_SILL_MATERIAL==2) THEN  !each sill cell counted once (2026-12-12)
   M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
   INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
@@ -609,6 +612,9 @@ SUBROUTINE feeder_row(fJ,fI,fK)
    MeltFracDikeN1(fII,fJ,fKK)=1.0
    MeltFracDikeN2(fII,fJ,fKK)=1.0
    MeltFracDikeN3(fII,fJ,fKK)=1.0
+   IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) recharge cell with its bulk water (chamber.f90)
+    CHNEW(fII,fJ,fKK)=.TRUE.; CHW(fII,fJ,fKK)=CH_W0; CHC(fII,fJ,fKK)=CH_C0; CHSV(fII,fJ,fKK)=0.0
+   END IF
    M_VOLUME=M_VOLUME+deltaX*deltaY*deltaZ
    INTRUSION_VOLUME=INTRUSION_VOLUME+deltaX*deltaY*deltaZ
    INTRUSION_ENTHALPY=INTRUSION_ENTHALPY+mc_rho(2,LITHO_P(fII,fJ,fKK)/1.0e8,1.0D0,rho_melt_basalt)*deltaX*deltaY*deltaZ* &
