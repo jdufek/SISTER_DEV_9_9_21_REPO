@@ -38,6 +38,13 @@ INTEGER:: ITRES
 
 DOUBLE PRECISION::MIN_ERUPT_VOLUME
 INTEGER::FREQUENCY_ERUPT_CHECK
+! (2026-12-24) Old-rule (CHAMBER_MODE 0) check timing, ERUPT_CHECK_MODE 0 (default): every FREQUENCY_ERUPT_CHECK steps;
+! 1: at random (an external trigger, Poisson arrivals), probability 1/FREQUENCY_ERUPT_CHECK each step, one draw per step
+! from its own Park-Miller generator seeded by ERUPT_CHECK_SEED (ran2 and the sill sequence are unchanged). A random
+! check that falls where the fixed check would be skipped (an intrusion step) waits for the next allowed step.
+INTEGER::ERUPT_CHECK_MODE=0
+INTEGER(8)::ERUPT_RSTATE=20261224_8
+LOGICAL::ERUPT_CHK_PEND=.FALSE.
 INTEGER::EFF_EXP
 INTEGER::EXTRACT_FREQUENCY
 DOUBLE PRECISION::EXTRACT_LIMIT
@@ -209,6 +216,8 @@ INTEGER,PARAMETER::MUSH_SILL_MATERIAL=2
 LOGICAL::SPHERE=.FALSE.
 DOUBLE PRECISION::SPHERE_RADIUS,SPHERE_DEPTH
 INTEGER::SPHERE_EVERY,SPHERE_I,SPHERE_J,SPHERE_K
+INTEGER::SPHERE_NB(3)=0   ! (2026-12-24) box (sill) instead of a sphere: cells along x, y, z (0: the sphere)
+LOGICAL,ALLOCATABLE,DIMENSION(:,:,:)::SP_START   ! (2026-12-24) cells that started as sphere/box magma
 ! Boundary options (boundaries.f90), added 2026-12-18. Read from optional lines at the end of INPUT;
 ! an INPUT without them gets the defaults below (since 2026-12-19 BOTTOM_BC 1, SIDE_BC 1, RADIOGENIC 1, GEOTHERM 1; all 0 before).
 !  BOTTOM_BC  0: bottom row fixed at 1000 C (original); 1: fixed at its starting (geotherm) temperature;

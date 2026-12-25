@@ -13,6 +13,7 @@ LOGICAL::ER_FLAG(BASE_Y),ER_FLAG2(BASE_Y)
 INTEGER::ED_I1,ED_I2,ED_K1,ED_K2,ED_N,ED_JG   ! (2026-12-18) effusive deposit
 DOUBLE PRECISION::ED_H
 LOGICAL::CH_ANY_L,CH_CAL_L   ! (2026-12-21) CHAMBER_MODE 1: some eruption, some caldera this step
+LOGICAL::ER_CHK,ER_SKIP   ! (2026-12-24) old rule: a check is due this step; the intrusion-step skip applies
 INTEGER::ER_CMODE
 !-------9_8_23-------------------------------!
 !Region of code for eruption ----------------!
@@ -46,13 +47,29 @@ IF (CHAMBER_MODE==1) THEN
  RETURN
 END IF
 
-IF (mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0) THEN
+!(2026-12-24) Check timing (ERUPT_CHECK_MODE, run_mod.f90). 0: every FREQUENCY_ERUPT_CHECK steps, as before.
+!1: random, probability 1/FREQUENCY_ERUPT_CHECK per step (mean interval FREQUENCY_ERUPT_CHECK steps; an external
+!trigger arriving at random); a draw that lands on a skipped step is kept pending to the next allowed step, so the
+!rate is exact. The draw is made every step whatever happens, so the check sequence does not depend on the run.
+ER_SKIP=.NOT.((ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) .OR. FREQUENCY<=2)
+IF (ERUPT_CHECK_MODE==1) THEN
+ ERUPT_RSTATE=MOD(16807_8*ERUPT_RSTATE,2147483647_8)            ! Park-Miller, its own state (ran2 left alone)
+ IF (REAL(ERUPT_RSTATE,8)/2147483647.0D0<1.0D0/REAL(FREQUENCY_ERUPT_CHECK,8)) ERUPT_CHK_PEND=.TRUE.
+ ER_CHK=ERUPT_CHK_PEND
+ IF (ER_CHK .AND. .NOT.ER_SKIP) ERUPT_CHK_PEND=.FALSE.
+ELSE
+ ER_CHK=(mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0)
+END IF
+
+!IF (mod(ZZ,INT(FREQUENCY_ERUPT_CHECK))==0) THEN
+IF (ER_CHK) THEN
 
 !(2026-12-24) The check is skipped on a step with an intrusion. With a mean interval of 2 steps or less
 !(FREQUENCY<=2) nearly every step has a sill, so the check never ran; the skip now applies only for FREQUENCY>2
 !(the cube suite, FREQUENCY 10-30, is unchanged). Original line:
 !IF (ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) THEN
-IF ((ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) .OR. FREQUENCY<=2) THEN
+!IF ((ZZ .NE. INTRUSION_TIME .and. ZZ .NE. INTRUSION_TIME-1) .OR. FREQUENCY<=2) THEN
+IF (.NOT.ER_SKIP) THEN
 
 write(999870,200) ZZ
 ERUPT_DIKE_MELT=0.0

@@ -6,6 +6,7 @@ SUBROUTINE read_input
 USE run
 IMPLICIT NONE
 INTEGER::opt_ios   ! (2026-12-18) status of the optional boundary lines
+INTEGER::opt_i     ! (2026-12-24) loop index for the old-rule check generator warm-up
 CHARACTER(LEN=400)::opt_line   ! (2026-12-23) a whole optional line, read before parsing
 OPEN(400001,FILE='HEAT_FLOW')
 
@@ -364,6 +365,21 @@ IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_CHECK_DT,CH_CHECK_MODE,CH_VMIN
 IF (opt_ios/=0) THEN
  CH_CHECK_DT=0.0; CH_CHECK_MODE=0; CH_VMIN=0.0
 END IF
+!(2026-12-24) old-rule check timing: ERUPT_CHECK_MODE (0 fixed, 1 random) and seed (1 to 2147483646), optional
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ERUPT_CHECK_MODE,ERUPT_RSTATE
+IF (opt_ios/=0) THEN
+ ERUPT_CHECK_MODE=0; ERUPT_RSTATE=20261224_8
+END IF
+IF ((ERUPT_CHECK_MODE/=0 .AND. ERUPT_CHECK_MODE/=1) .OR. ERUPT_RSTATE<1_8 .OR. ERUPT_RSTATE>2147483646_8 &
+    .OR. FREQUENCY_ERUPT_CHECK<1) THEN
+ WRITE(*,*) 'read_input: ERUPT_CHECK_MODE must be 0 or 1, its seed in 1..2147483646, the check frequency >= 1:', &
+    ERUPT_CHECK_MODE,ERUPT_RSTATE,FREQUENCY_ERUPT_CHECK
+ STOP
+END IF
+DO opt_i=1,16                                                    ! warm up: a small seed gives small first draws
+ ERUPT_RSTATE=MOD(16807_8*ERUPT_RSTATE,2147483647_8)            ! (seed < ~2000 would check on step 1)
+END DO
 IF (CHAMBER_MODE/=0 .AND. CHAMBER_MODE/=1) THEN
  WRITE(*,*) 'read_input: CHAMBER_MODE must be 0 or 1:',CHAMBER_MODE
  STOP
