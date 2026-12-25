@@ -10,6 +10,7 @@ write(11) newA
 write(111) MaterialSwitchReal
 IF (SED_ON) write(987679) DBLE(SEDMARK)   ! (2026-12-20) sediment marker, file SEDIMENT
 IF (CHAMBER_MODE==1) write(987690) PEX/1.0D6   ! (2026-12-21) overpressure (MPa), file CHAMBER_DP
+IF (STRESS_MODE==1) CALL stress_output   ! (2026-12-24) STRESS_XX (MPa) and STRESS_PROFILE
 !write(601,300) density
 !write(602,300) cp
 !write(603,300) k

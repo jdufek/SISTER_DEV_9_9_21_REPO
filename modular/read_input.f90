@@ -377,6 +377,46 @@ IF ((ERUPT_CHECK_MODE/=0 .AND. ERUPT_CHECK_MODE/=1) .OR. ERUPT_RSTATE<1_8 .OR. E
     ERUPT_CHECK_MODE,ERUPT_RSTATE,FREQUENCY_ERUPT_CHECK
  STOP
 END IF
+!(2026-12-24) crustal stress, stage 1 (DESIGN_stress.md), optional:
+!   STRESS_MODE (0 off, 1 analytic)
+!   TENSILE_STRENGTH(MPa) FRICTION POISSON
+!   TRIGGER_MODE DIKE_PATH SILL_DEPTH_MODE          (later steps: 0 0 0 for now)
+!   SOURCE_DP(MPa) SILL_ROTATION(deg) LOADS         (later steps)
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) STRESS_MODE
+IF (opt_ios/=0) STRESS_MODE=0
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) THEN
+ READ(1000,*,IOSTAT=opt_ios) ST_TS,ST_MUF,ST_NU
+ IF (opt_ios==0) THEN
+  ST_TS=ST_TS*1.0D6
+ ELSE
+  ST_TS=10.0D6; ST_MUF=0.6; ST_NU=0.25
+ END IF
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) TRIGGER_MODE,DIKE_PATH,SILL_DEPTH_MODE
+IF (opt_ios/=0) THEN
+ TRIGGER_MODE=0; DIKE_PATH=0; SILL_DEPTH_MODE=0
+END IF
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) THEN
+ READ(1000,*,IOSTAT=opt_ios) ST_SOURCE_DP,ST_SILL_ROT,ST_LOADS
+ IF (opt_ios==0) THEN
+  ST_SOURCE_DP=ST_SOURCE_DP*1.0D6
+ ELSE
+  ST_SOURCE_DP=0.0; ST_SILL_ROT=20.0; ST_LOADS=0
+ END IF
+END IF
+IF ((STRESS_MODE/=0 .AND. STRESS_MODE/=1) .OR. ST_TS<0.0 .OR. ST_MUF<0.0 .OR. ST_NU<=-1.0 .OR. ST_NU>=0.5) THEN
+ WRITE(*,*) 'read_input: STRESS_MODE must be 0 or 1, TENSILE_STRENGTH and FRICTION >= 0, -1 < POISSON < 0.5:', &
+    STRESS_MODE,ST_TS/1.0D6,ST_MUF,ST_NU
+ STOP
+END IF
+IF (TRIGGER_MODE/=0 .OR. DIKE_PATH/=0 .OR. SILL_DEPTH_MODE/=0 .OR. ST_LOADS/=0) THEN
+ WRITE(*,*) 'read_input: TRIGGER_MODE, DIKE_PATH, SILL_DEPTH_MODE and LOADS are not available yet (stress steps S2, S3)'
+ STOP
+END IF
 DO opt_i=1,16                                                    ! warm up: a small seed gives small first draws
  ERUPT_RSTATE=MOD(16807_8*ERUPT_RSTATE,2147483647_8)            ! (seed < ~2000 would check on step 1)
 END DO

@@ -35,6 +35,7 @@ IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
  PEX(sI,:,sK)=PEX(sI,SRC,sK); CHW(sI,:,sK)=CHW(sI,SRC,sK); CHC(sI,:,sK)=CHC(sI,SRC,sK); CHRHO(sI,:,sK)=CHRHO(sI,SRC,sK)
  CHPREV(sI,:,sK)=CHPREV(sI,SRC,sK); CHNEW(sI,:,sK)=CHNEW(sI,SRC,sK); CHSV(sI,:,sK)=CHSV(sI,SRC,sK)   ! CHSV 2026-12-22
 END IF
+IF (STRESS_MODE==1) SIGT(sI,:,sK)=SIGT(sI,SRC,sK)   ! (2026-12-24) tectonic stress moves with the rock
 END SUBROUTINE shift_column
 
 
@@ -66,4 +67,5 @@ IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
  PEX(:,sJ,sK)=PEX(SRC,sJ,sK); CHW(:,sJ,sK)=CHW(SRC,sJ,sK); CHC(:,sJ,sK)=CHC(SRC,sJ,sK); CHRHO(:,sJ,sK)=CHRHO(SRC,sJ,sK)
  CHPREV(:,sJ,sK)=CHPREV(SRC,sJ,sK); CHNEW(:,sJ,sK)=CHNEW(SRC,sJ,sK); CHSV(:,sJ,sK)=CHSV(SRC,sJ,sK)   ! CHSV 2026-12-22
 END IF
+IF (STRESS_MODE==1) SIGT(:,sJ,sK)=SIGT(SRC,sJ,sK)   ! (2026-12-24) tectonic stress moves with the rock
 END SUBROUTINE shift_row

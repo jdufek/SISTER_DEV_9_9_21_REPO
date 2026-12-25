@@ -414,6 +414,13 @@ DOUBLE PRECISION::TECT_OPEN(3)=0.0,TECT_ROWS(3)=0.0,TECT_SUB=0.0,TECT_CUM(3)=0.0
 ! base inflow: starting base gradient (C per row) and the asthenosphere temperature that caps it
 DOUBLE PRECISION,ALLOCATABLE::TECT_G0(:,:)
 DOUBLE PRECISION,PARAMETER::TECT_TASTH=1330.0
+! (2026-12-24) crustal stress, stage 1 (stress.f90, DESIGN_stress.md). STRESS_MODE 0 off (default), 1 analytic.
+! ST_TS tensile strength (Pa), ST_MUF friction coefficient, ST_NU Poisson's ratio; TRIGGER_MODE, DIKE_PATH,
+! SILL_DEPTH_MODE, ST_SOURCE_DP (Pa), ST_SILL_ROT (deg), ST_LOADS: later steps (S2, S3), must stay 0 for now.
+! SIGT (Pa): tectonic stress beyond lithostatic, s_xx (compression positive), moving with the rock (shift.f90).
+INTEGER::STRESS_MODE=0,TRIGGER_MODE=0,DIKE_PATH=0,SILL_DEPTH_MODE=0,ST_LOADS=0
+DOUBLE PRECISION::ST_TS=10.0D6,ST_MUF=0.6,ST_NU=0.25,ST_SOURCE_DP=0.0,ST_SILL_ROT=20.0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::SIGT
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC

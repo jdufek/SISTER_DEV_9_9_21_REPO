@@ -39,11 +39,13 @@ CALL init_boundaries     ! boundary options (2026-12-18); the original boundarie
 CALL spinup_geotherm     ! SPINUP_YEARS>0: conduction before step 1 (2026-12-19)
 CALL init_diking
 CALL init_chamber       ! CHAMBER_MODE 1: overpressure bodies, CHAMBER_* files (2026-12-21)
+CALL init_stress        ! STRESS_MODE 1: tectonic stress SIGT, STRESS_* files (2026-12-24)
 
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS
   CALL step_random_numbers
   CALL tectonics          ! extension/compression along x (2026-12-19); also in the sphere test (no intrusions)
+  CALL stress_step        ! STRESS_MODE 1: tectonic stress, Maxwell relaxation and frictional cap (2026-12-24)
   CALL update_surface
   IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
