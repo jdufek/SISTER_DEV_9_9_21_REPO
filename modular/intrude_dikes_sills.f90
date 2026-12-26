@@ -20,6 +20,10 @@ INTEGER::FD_NZ,FD_SEED   ! (2026-12-20) feeder dike z length (cells) and its ran
 INTEGER::DK_PI(BASE_Y),DK_PK(BASE_Y),DK_JE,DK_END,DK_RL0,DK_MODE,DK_IS,DK_KS
 DOUBLE PRECISION::DK_DPT,DK_N3(3),DK_LEN
 LOGICAL::DK_VENT   ! (2026-12-25) the dike path reached the ground (SILL_DEPTH_MODE 1): a vent, no sill
+!(2026-12-26) mush steering (MUSH_STEER 1): DK_USEP the dike follows DK_PI, DK_PK (a stress path or a steered line)
+LOGICAL::DK_USEP,MS_GO
+INTEGER::MS_IS,MS_KS,MS_JT0,MS_JT,MS_EI,MS_EK,MS_NX,MS_NZ,MS_SEED,MS_NRX,MS_NRZ,MS_ID,MS_KD,MS_II,MS_KK,MS_BI,MS_BJ,MS_BK
+DOUBLE PRECISION::MS_RR,MS_D2,MS_BD2,MS_FM,MS_FR
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
 
@@ -234,6 +238,11 @@ IF (DIKE_PATH==1) THEN
    JSRF(DK_PI(DK_JE),DK_PK(DK_JE))-DK_JE,(REAL(JSRF(DK_PI(DK_JE),DK_PK(DK_JE))-DK_JE,8)+0.5D0)*deltaY,DK_END, &
    DK_DPT/1.0D6,DK_N3,DK_LEN/1.0D3,(DK_PI(DK_JE)-DK_IS)*deltaX/1.0D3,(DK_PK(DK_JE)-DK_KS)*deltaZ/1.0D3
  CALL FLUSH(987716)
+ IF (DK_END==2) THEN   ! (2026-12-25) captured: the cell below the sill top row
+  WRITE(987719,'(I8,3I6,2F9.4,I6,I3)') ZZ,DK_PI(DK_JE),DK_JE-1,DK_PK(DK_JE),MeltFracCrockN1(DK_PI(DK_JE),DK_JE-1,DK_PK(DK_JE)), &
+    MeltFracDikeN1(DK_PI(DK_JE),DK_JE-1,DK_PK(DK_JE)),DK_JE,1
+  CALL FLUSH(987719)
+ END IF
 END IF
 
 
@@ -260,7 +269,7 @@ DO J=DK_J0+15,(JSURF-randomL)   ! DK_J0: Moho row of the dike's start column (20
 !write(997,*)5,BtermZ,MtermZ
 
 
-IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
+IF (MeltFracCrockN1(I,J,K)>CAPTURE_F) THEN   ! (2026-12-25) CAPTURE_F: CRITICAL_MELT unless CAPTURE_MELT is set
  randomM=JSURF-J
 ! write(8211,*) 2,randomM,randomL
 ! write(8211,*) MeltFracCrockN1(I,J,K)
@@ -268,7 +277,7 @@ IF (MeltFracCrockN1(I,J,K)>CRITICAL_MELT) THEN
 END IF
 
 
-IF (MeltFracDikeN1(I,J,K)>CRITICAL_MELT) THEN
+IF (MeltFracDikeN1(I,J,K)>CAPTURE_F) THEN
  randomM=JSURF-J
  !write(8211,*)3,randomM,randomL
  !write(8211,*) MeltFracDikeN1(I,J,K)
@@ -281,8 +290,89 @@ END DO !J loop
 IF ((JSURF-randomM)<(JSURF-randomL)) THEN
   randomL=randomM
   !write(8211,*) 4
+  WRITE(987719,'(I8,3I6,2F9.4,I6,I3)') ZZ,I,J,K,MeltFracCrockN1(I,J,K),MeltFracDikeN1(I,J,K),J+1,0   ! (2026-12-25)
+  CALL FLUSH(987719)
 END IF
 END IF !DIKE_PATH==0
+
+!(2026-12-26) Mush steering (MUSH_STEER 1; DESIGN_stress.md 1.10). After the drawn depth and any capture, the dike
+!looks for warm mush, non-air cells with melt fraction above STEER_MELT (MS_F), within the reach MS_RR of its own
+!column (STEER_R, 2 km by default; with STEER_R <= 0 half the longer horizontal length of the sill it will place), in the rows from
+!15 above its start (the capture rule) to the row below its sill top, and inside a 45 degree cone from its start. It
+!joins the mush cell nearest its column (ties: the lower cell): the dike runs straight from its start to that column
+!and the sill top goes one row above that cell (the capture placement). No mush in reach: nothing changes. With
+!STEER_P < 1 a dike steers with that chance. Steering never sends a dike above its drawn (or captured) sill.
+DK_USEP=(DIKE_PATH==1)
+IF (MUSH_STEER==1) THEN
+ !the dike line, as in the dike loop below
+ Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
+ Mterm=((BASE_Y-1.0)/(basestart-baseend))
+ BtermZ=1.0-((BASE_Y-1.0)/(basestartZ-baseendZ))*basestartZ
+ MtermZ=((BASE_Y-1.0)/(basestartZ-baseendZ))
+ MS_JT0=JSURF+1-randomL   ! sill top row without steering
+ IF (DIKE_PATH==1) THEN
+  MS_IS=DK_IS; MS_KS=DK_KS
+  MS_EI=DK_PI(MS_JT0); MS_EK=DK_PK(MS_JT0)
+ ELSE
+  MS_IS=DK_I0; MS_KS=DK_K0
+  MS_EI=MAX(1,MIN(BASE_X,int(((REAL(MS_JT0)-(Bterm))/Mterm))))
+  MS_EK=MAX(1,MIN(BASE_Z,int(((REAL(MS_JT0)-(BtermZ))/MtermZ))))
+ END IF
+ !the sill's sizes, drawn as below (ran2 restarts from each negative seed: no other random number changes)
+ MS_SEED=rand4-1
+ MS_NX=MAX(1,NINT((DIKE_WIDTH+ran2(MS_SEED)*(SILL_LENGTH-DIKE_WIDTH))/deltaX))
+ MS_SEED=rand4-2
+ MS_NZ=MAX(1,NINT((DIKE_WIDTH+ran2(MS_SEED)*(SILL_LENGTH-DIKE_WIDTH))/deltaZ))
+ IF (FLAG_MUSH_INTRUSION==1) THEN
+  MS_NX=MIN(MS_NX,INTRUDE_I2-INTRUDE_I1+1)
+  MS_NZ=MIN(MS_NZ,INTRUDE_K2-INTRUDE_K1+1)
+ END IF
+ MS_RR=MS_R
+ IF (MS_RR<=0.0D0) MS_RR=0.5D0*MAX(REAL(MS_NX,8)*deltaX,REAL(MS_NZ,8)*deltaZ)
+ MS_GO=.TRUE.
+ IF (MS_P<1.0D0) THEN
+  MS_SEED=-ABS(rand6)-11
+  MS_GO=(ran2(MS_SEED)<MS_P)
+ END IF
+ MS_BD2=-1.0D0
+ IF (MS_GO) THEN
+  MS_NRX=INT(MS_RR/deltaX); MS_NRZ=INT(MS_RR/deltaZ)
+  DO J=DK_J0+15,MS_JT0-1
+   IF (DIKE_PATH==1) THEN
+    MS_ID=DK_PI(J); MS_KD=DK_PK(J)
+   ELSE
+    MS_ID=MAX(1,MIN(BASE_X,int(((REAL(J)-(Bterm))/Mterm))))
+    MS_KD=MAX(1,MIN(BASE_Z,int(((REAL(J)-(BtermZ))/MtermZ))))
+   END IF
+   DO MS_KK=MAX(1,MS_KD-MS_NRZ),MIN(BASE_Z,MS_KD+MS_NRZ)
+    DO MS_II=MAX(1,MS_ID-MS_NRX),MIN(BASE_X,MS_ID+MS_NRX)
+     MS_D2=(REAL(MS_II-MS_ID,8)*deltaX)**2+(REAL(MS_KK-MS_KD,8)*deltaZ)**2
+     IF (MS_D2>MS_RR**2) CYCLE
+     IF (MS_BD2>=0.0D0 .AND. MS_D2>=MS_BD2) CYCLE   ! keep the nearest; on a tie the lower row (rows go up)
+     IF ((REAL(MS_II-MS_IS,8)*deltaX)**2+(REAL(MS_KK-MS_KS,8)*deltaZ)**2>(REAL(J+1-DK_J0,8)*deltaY)**2) CYCLE
+     IF (MaterialSwitch(MS_II,J,MS_KK)==AIR_MAT) CYCLE
+     MS_FM=MAX(MeltFracCrockN1(MS_II,J,MS_KK),MeltFracDikeN1(MS_II,J,MS_KK))
+     IF (MS_FM<=MS_F) CYCLE
+     MS_BD2=MS_D2; MS_BI=MS_II; MS_BJ=J; MS_BK=MS_KK
+    END DO
+   END DO
+  END DO
+ END IF
+ IF (MS_BD2>=0.0D0) THEN   ! steered: a straight dike from the start to the mush column
+  MS_JT=MS_BJ+1
+  DO J=DK_J0,MS_JT
+   MS_FR=REAL(J-DK_J0,8)/REAL(MS_JT-DK_J0,8)
+   DK_PI(J)=NINT(REAL(MS_IS,8)+MS_FR*REAL(MS_BI-MS_IS,8))
+   DK_PK(J)=NINT(REAL(MS_KS,8)+MS_FR*REAL(MS_BK-MS_KS,8))
+  END DO
+  WRITE(987720,'(I8,9I6,2F9.4,I6,3F9.3)') ZZ,MS_IS,DK_J0,MS_KS,MS_EI,MS_EK,MS_JT0,MS_BI,MS_BJ,MS_BK, &
+    MeltFracCrockN1(MS_BI,MS_BJ,MS_BK),MeltFracDikeN1(MS_BI,MS_BJ,MS_BK),MS_JT,SQRT(MS_BD2)/1.0D3, &
+    SQRT((REAL(MS_BI-MS_IS,8)*deltaX)**2+(REAL(MS_BK-MS_KS,8)*deltaZ)**2)/1.0D3,MS_RR/1.0D3
+  CALL FLUSH(987720)
+  randomL=JSURF+1-MS_JT
+  DK_USEP=.TRUE.; DK_VENT=.FALSE.
+ END IF
+END IF !MUSH_STEER
 
 
 !write(10001,*)randomL
@@ -318,7 +408,7 @@ DO J=DK_J0,JSURF-randomL !DUFEK4_19   (DK_J0: Moho row of the dike's start colum
  MtermZ=((BASE_Y-1.0)/(basestartZ-baseendZ))
 
  K=int(((REAL(J)-(BtermZ))/MtermZ))
- IF (DIKE_PATH==1) THEN   ! (2026-12-25) the column of the dike path in this row
+ IF (DK_USEP) THEN   ! (2026-12-25) the column of the dike path in this row (or steered line, 2026-12-26)
   I=DK_PI(J); K=DK_PK(J)
  END IF
 
@@ -329,6 +419,7 @@ DO J=DK_J0,JSURF-randomL !DUFEK4_19   (DK_J0: Moho row of the dike's start colum
  IF (I==0) THEN
   I=1
  END IF
+ IF (MELT_SNAP>0) WRITE(987722,'(I8,3I5)') ZZ,J,I,K   ! (2026-12-26) dike cells, output only
 
 
 !-----Now "Draw in ELEMENTS"
@@ -363,8 +454,8 @@ END IF  !SILL_HEIGHT
 END DO  !J 
 
 !(2026-12-20) the feeder also fills the sill's row on the dike line (the sill sits on it, with no gap of rock)
-IF (FEEDER_ON .AND. DIKE_PATH==0) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(BtermZ))/MtermZ)))
-IF (FEEDER_ON .AND. DIKE_PATH==1) CALL feeder_row(J,DK_PI(J),DK_PK(J))   ! (2026-12-25)
+IF (FEEDER_ON .AND. .NOT. DK_USEP) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(BtermZ))/MtermZ)))
+IF (FEEDER_ON .AND. DK_USEP) CALL feeder_row(J,DK_PI(J),DK_PK(J))   ! (2026-12-25; DK_USEP 2026-12-26)
 
 
 !put in sills
@@ -377,7 +468,7 @@ IF (FEEDER_ON .AND. DIKE_PATH==1) CALL feeder_row(J,DK_PI(J),DK_PK(J))   ! (2026
 
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
-IF (DIKE_PATH==1) THEN   ! (2026-12-25) the sill sits where the dike path ends
+IF (DK_USEP) THEN   ! (2026-12-25) the sill sits where the dike path (or steered line, 2026-12-26) ends
  I=DK_PI(J); K=DK_PK(J)
 END IF
 

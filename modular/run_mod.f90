@@ -382,6 +382,18 @@ DOUBLE PRECISION::CH_C0=0.001,CH_RFRAC=1.0   ! CH_RFRAC (2026-12-22): share of a
 ! TRIGGER_MODE 1 the dP that brings the wall tension to TENSILE_STRENGTH); the rest of the sill makes its own room.
 ! 0: the whole sill pressurizes (gave dP of 100-1700 MPa when a large sill joined a small body).
 INTEGER::CH_RCAP=1
+! (2026-12-25) CAPTURE_MELT (INPUT, optional): a rising dike from the Moho stops at the first cell (15+ rows above its
+! start) whose melt fraction is above CAPTURE_F, and its sill goes there. CAPTURE_MELT < 0 (default): CAPTURE_F =
+! CRITICAL_MELT, as before; lower values let sills stack into mush that is no longer eruptible.
+DOUBLE PRECISION::CAPTURE_MELT=-1.0D0,CAPTURE_F
+! (2026-12-26) MUSH_STEER (INPUT, optional): 1 a dike from the Moho joins warm mush (melt fraction above MS_F) within
+! MS_R of its column (default 2 km, user choice 2026-12-26; MS_R <= 0: half the longer horizontal length of its sill) and below its drawn sill, inside a 45
+! degree cone from its start; MS_P is the chance a dike steers. 0 (default): off, as before. (DESIGN_stress.md 1.10)
+INTEGER::MUSH_STEER=0
+DOUBLE PRECISION::MS_F=0.1D0,MS_R=2000.0D0,MS_P=1.0D0
+! (2026-12-26) MELT_SNAP (INPUT, optional): every MELT_SNAP steps write the cells with melt fraction above 0.005 to
+! MELT_SNAPS, and with it on each dike cell (row, column) to DIKE_CELLS; output only (for animations). 0 (default): off.
+INTEGER::MELT_SNAP=0
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;

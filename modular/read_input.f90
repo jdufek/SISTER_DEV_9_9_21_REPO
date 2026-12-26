@@ -6,6 +6,7 @@ SUBROUTINE read_input
 USE run
 IMPLICIT NONE
 INTEGER::opt_ios   ! (2026-12-18) status of the optional boundary lines
+CHARACTER(LEN=256)::ms_line   ! (2026-12-26) the MUSH_STEER line (values after MUSH_STEER may be left out)
 INTEGER::opt_i     ! (2026-12-24) loop index for the old-rule check generator warm-up
 CHARACTER(LEN=400)::opt_line   ! (2026-12-23) a whole optional line, read before parsing
 OPEN(400001,FILE='HEAT_FLOW')
@@ -415,6 +416,61 @@ IF (opt_ios/=0) CH_RCAP=1
 IF (CH_RCAP/=0 .AND. CH_RCAP/=1) THEN
  WRITE(*,*) 'read_input: RECHARGE_CAP must be 0 or 1:',CH_RCAP
  STOP
+END IF
+!(2026-12-25) CAPTURE_MELT (melt fraction above which a rising dike stops and places its sill; < 0: CRITICAL_MELT,
+!the default), optional; CAPTURE_INFO records the value used, CAPTURE_EVENTS each capture
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CAPTURE_MELT
+IF (opt_ios/=0) CAPTURE_MELT=-1.0D0
+IF (CAPTURE_MELT>=1.0D0) THEN
+ WRITE(*,*) 'read_input: CAPTURE_MELT must be below 1 (< 0: CRITICAL_MELT):',CAPTURE_MELT
+ STOP
+END IF
+CAPTURE_F=CRITICAL_MELT
+IF (CAPTURE_MELT>=0.0D0) CAPTURE_F=CAPTURE_MELT
+OPEN(987718,FILE='CAPTURE_INFO')
+WRITE(987718,'(A,2F10.4)') 'CAPTURE_MELT (input) and melt fraction a dike stops at',CAPTURE_MELT,CAPTURE_F
+CLOSE(987718)
+OPEN(987719,FILE='CAPTURE_EVENTS')
+WRITE(987719,'(A)') '# dikes from the Moho stopped by melt: step i j k melt_fraction(rock) melt_fraction(sill material) '// &
+   'sill_top_row path(0 straight, 1 stress)'
+!(2026-12-26) MUSH_STEER STEER_MELT STEER_R(m) STEER_P, optional (default 0: off; see run_mod.f90); STEER_EVENTS
+!records each steered dike. Values may be left out from the right: they keep their defaults (STEER_MELT 0.1,
+!STEER_R 2000 m, STEER_P 1), e.g. a line '1' turns steering on with the defaults (the ' /' ends the list read).
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) ms_line
+IF (opt_ios==0) THEN
+ ms_line=TRIM(ms_line)//' /'
+ READ(ms_line,*,IOSTAT=opt_ios) MUSH_STEER,MS_F,MS_R,MS_P
+END IF
+IF (opt_ios/=0) THEN
+ MUSH_STEER=0; MS_F=0.1D0; MS_R=2000.0D0; MS_P=1.0D0   ! reach 2 km by default (2026-12-26)
+END IF
+IF ((MUSH_STEER/=0 .AND. MUSH_STEER/=1) .OR. MS_F<0.0D0 .OR. MS_F>=1.0D0 .OR. MS_P<=0.0D0 .OR. MS_P>1.0D0) THEN
+ WRITE(*,*) 'read_input: MUSH_STEER must be 0 or 1, 0 <= STEER_MELT < 1, 0 < STEER_P <= 1:',MUSH_STEER,MS_F,MS_P
+ STOP
+END IF
+IF (MUSH_STEER==1) THEN
+ OPEN(987720,FILE='STEER_EVENTS')
+ WRITE(987720,'(A,F8.4,A,F10.1,A,F8.4)') '# mush steering: STEER_MELT',MS_F,'  STEER_R(m; <=0 half the longer sill length)', &
+    MS_R,'  STEER_P',MS_P
+ WRITE(987720,'(A)') '# step i0 j0 k0 (dike start) i k j (drawn sill top) i j k (mush cell joined) melt_fraction(rock) '// &
+    'melt_fraction(sill material) sill_top_row offset_from_dike_km offset_from_start_km reach_km'
+END IF
+!(2026-12-26) MELT_SNAP (steps between melt snapshots; 0 off, the default), optional; output only
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) MELT_SNAP
+IF (opt_ios/=0) MELT_SNAP=0
+IF (MELT_SNAP<0) THEN
+ WRITE(*,*) 'read_input: MELT_SNAP must be >= 0:',MELT_SNAP
+ STOP
+END IF
+IF (MELT_SNAP>0) THEN
+ OPEN(987721,FILE='MELT_SNAPS')
+ WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &
+    'i j k melt_fraction material (as TOTAL_MELT of write_output)'
+ OPEN(987722,FILE='DIKE_CELLS')
+ WRITE(987722,'(A)') '# each Moho dike: step row i k of every row it fills (the sill is in INTRUSION_LOCATION)'
 END IF
 IF ((STRESS_MODE/=0 .AND. STRESS_MODE/=1) .OR. ST_TS<0.0 .OR. ST_MUF<0.0 .OR. ST_NU<=-1.0 .OR. ST_NU>=0.5) THEN
  WRITE(*,*) 'read_input: STRESS_MODE must be 0 or 1, TENSILE_STRENGTH and FRICTION >= 0, -1 < POISSON < 0.5:', &

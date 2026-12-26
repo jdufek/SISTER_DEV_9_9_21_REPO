@@ -423,7 +423,7 @@ END SUBROUTINE st_stress_at
 ! row after the straight dike loop of intrude_dikes_sills).
 ! Endings (s_end): 0 the drawn depth (SILL_DEPTH_MODE 0: s_mode 1, depth below the local ground <= s_rl; s_mode 2,
 !   row >= s_rl, the mush box row); 1 the shallowest allowed sill row (INJECT_HEIGHT below the local ground);
-!   2 captured, a cell with melt above CRITICAL_MELT at least 15 rows above the start (the existing rule: sill top
+!   2 captured, a cell with melt above CAPTURE_F (CRITICAL_MELT by default) at least 15 rows above the start (the existing rule: sill top
 !   one row above it); with SILL_DEPTH_MODE 1 also
 !   3 stalled, dP_tip = P_source - rho_m g (y - y0) - sigma3 < 0, P_source = LITHO_P(start) + SOURCE_DP, rho_m the
 !     MELTS melt density of the sill material at the source (Gudmundsson's dike arrest; the sill forms there);
@@ -472,7 +472,7 @@ DO s_it=1,100*BASE_Y
  IF (s_j>=s_j0+15) THEN
   s_mat=MaterialSwitch(s_i,s_j,s_k)
   s_fm=MAX(MeltFracCrockN1(s_i,s_j,s_k),MeltFracDikeN1(s_i,s_j,s_k))
-  IF (s_mat/=AIR_MAT .AND. s_fm>CRITICAL_MELT) THEN
+  IF (s_mat/=AIR_MAT .AND. s_fm>CAPTURE_F) THEN   ! (2026-12-25) CRITICAL_MELT unless CAPTURE_MELT is set
    s_end=2; s_je=s_j+1
    s_pi(s_je)=s_i; s_pk(s_je)=s_k
    EXIT

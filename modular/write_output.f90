@@ -5,6 +5,9 @@
 SUBROUTINE write_output
 USE run
 IMPLICIT NONE
+IF (MELT_SNAP>0) THEN   ! (2026-12-26) melt snapshots, output only
+ IF (MOD(ZZ,MELT_SNAP)==0) CALL melt_snapshot
+END IF
 if (mod(ZZ,FREQ_WRITEOUT)==0.0) then
 write(11) newA
 write(111) MaterialSwitchReal
@@ -754,3 +757,36 @@ END IF
 302 FORMAT(4F40.20)
 801 FORMAT(4F20.10)
 END SUBROUTINE write_output
+
+
+!(2026-12-26) MELT_SNAP: the cells with melt fraction above 0.005 (rock melt, or sill-material melt in sill and mantle
+!cells, as TOTAL_MELT above), file MELT_SNAPS
+SUBROUTINE melt_snapshot
+USE run
+IMPLICIT NONE
+INTEGER::m_i,m_j,m_k,m_n
+DOUBLE PRECISION::m_f
+m_n=0
+DO m_k=1,BASE_Z
+ DO m_j=1,BASE_Y
+  DO m_i=1,BASE_X
+   IF (MaterialSwitch(m_i,m_j,m_k)==AIR_MAT) CYCLE
+   m_f=MeltFracCrockN2(m_i,m_j,m_k)
+   IF (MaterialSwitch(m_i,m_j,m_k)==2 .OR. MaterialSwitch(m_i,m_j,m_k)==MANTLE_MAT) m_f=MeltFracDikeN2(m_i,m_j,m_k)
+   IF (m_f>0.005D0) m_n=m_n+1
+  END DO
+ END DO
+END DO
+WRITE(987721,'(I8,F12.1,I8)') ZZ,REAL(ZZ,8)*deltaTime/(86400.0D0*365.0D0),m_n
+DO m_k=1,BASE_Z
+ DO m_j=1,BASE_Y
+  DO m_i=1,BASE_X
+   IF (MaterialSwitch(m_i,m_j,m_k)==AIR_MAT) CYCLE
+   m_f=MeltFracCrockN2(m_i,m_j,m_k)
+   IF (MaterialSwitch(m_i,m_j,m_k)==2 .OR. MaterialSwitch(m_i,m_j,m_k)==MANTLE_MAT) m_f=MeltFracDikeN2(m_i,m_j,m_k)
+   IF (m_f>0.005D0) WRITE(987721,'(3I5,F8.4,I4)') m_i,m_j,m_k,m_f,MaterialSwitch(m_i,m_j,m_k)
+  END DO
+ END DO
+END DO
+CALL FLUSH(987721)
+END SUBROUTINE melt_snapshot
