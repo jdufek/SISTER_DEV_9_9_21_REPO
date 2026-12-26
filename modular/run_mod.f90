@@ -378,6 +378,10 @@ DOUBLE PRECISION::CH_VOUT=1.0D7
 ! (VT_*: NP pressures from VT_P1 kbar every VT_DP, NF melt fractions 0.05k, NX fluid X_H2O 0..1; dissolved H2O and
 ! CO2 as mass fractions of melt, fluid molar volume m3/mol), 0: Liu et al. 2005 water only.
 DOUBLE PRECISION::CH_C0=0.001,CH_RFRAC=1.0   ! CH_RFRAC (2026-12-22): share of a sill that pressurizes the body it joins
+! (2026-12-25) CH_RCAP 1 (default): a sill raises its body's dP at most to the failure overpressure (CH_DP_CRIT, or with
+! TRIGGER_MODE 1 the dP that brings the wall tension to TENSILE_STRENGTH); the rest of the sill makes its own room.
+! 0: the whole sill pressurizes (gave dP of 100-1700 MPa when a large sill joined a small body).
+INTEGER::CH_RCAP=1
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;
@@ -421,6 +425,14 @@ DOUBLE PRECISION,PARAMETER::TECT_TASTH=1330.0
 INTEGER::STRESS_MODE=0,TRIGGER_MODE=0,DIKE_PATH=0,SILL_DEPTH_MODE=0,ST_LOADS=0
 DOUBLE PRECISION::ST_TS=10.0D6,ST_MUF=0.6,ST_NU=0.25,ST_SOURCE_DP=0.0,ST_SILL_ROT=20.0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::SIGT
+! (2026-12-25, S2) bodies as centers of dilatation: the list of the last chamber step (ST_B*) is used for the stress
+! of the other bodies at a body; the list of this step (ST_N*) is built during chamber_step. Center (m: x, y up, z),
+! radii R1 and R2 (m), cavity volume change dV_c = beta_c V dP + dV_s (m3). ST_SPT: wall sample directions.
+INTEGER::ST_NB=0,ST_NBN=0
+DOUBLE PRECISION,ALLOCATABLE::ST_BC(:,:),ST_BR1(:),ST_BR2(:),ST_BDV(:),ST_NC(:,:),ST_NR1(:),ST_NR2(:),ST_NDV(:)
+! (2026-12-25) extent radius of each body (largest center-to-cell distance + half a cell), for the near-field guard
+DOUBLE PRECISION,ALLOCATABLE::ST_BRB(:),ST_NRB(:)
+DOUBLE PRECISION::ST_SPT(3,406)
 LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC

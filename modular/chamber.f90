@@ -156,6 +156,12 @@ OPEN(987690,FILE='CHAMBER_DP',form='unformatted')
 OPEN(987694,FILE='CHAMBER_SETTINGS')
 WRITE(987694,'(A)') '# CHAMBER_MODE 1 (chamber.f90, 2026-12-21)'
 WRITE(987694,'(A,ES12.4)') 'DP_CRIT (Pa)        ',CH_DP_CRIT
+WRITE(987694,'(A,I3)') 'RECHARGE_CAP        ',CH_RCAP   ! (2026-12-25)
+IF (CH_RCAP==1) THEN
+ OPEN(987715,FILE='CHAMBER_RCAP')
+ WRITE(987715,'(A)') '# recharge cap (2026-12-25): step time_yr body dP_uncapped_MPa cap_MPa dP_MPa share_of_sill_pressurizing '// &
+    'sill_km3 room_made_km3'
+END IF
 WRITE(987694,'(A,ES12.4)') 'W0 (mass fraction)  ',CH_W0
 WRITE(987694,'(A,ES12.4)') 'BETA_MELT (1/Pa)    ',CH_BETA_MELT
 WRITE(987694,'(A,ES12.4)') 'SHEAR (Pa)          ',CH_SHEAR
@@ -391,6 +397,10 @@ DOUBLE PRECISION::ccs,cE0,cEu,cVb,cVbu,cVbx,cEp,cVbp,c_dplo,c_lo,c_hi,cgw1,cgc1,
 DOUBLE PRECISION::c_dplin,cmass,csh,cw_out,cc_out,cw_esc,cc_esc,cwpre,ccpre,cwo,cco,cwe,cce,cwl,ccl
 INTEGER::cnerupt,cnarrest,cncal,cit
 LOGICAL::ctrig
+! (2026-12-25) stress S2: body center (cell index of y), tectonic s_xx of the wall shell, wall tension
+DOUBLE PRECISION::cjcen,cSx,cnSx,cst_c(3),cst_r1,cst_r2,cst_tb,cst_tr,cst_t,cst_n(3),cst_rb
+! (2026-12-25) recharge cap
+DOUBLE PRECISION::c_capdp,c_flo,c_fhi,cfr,cdpt,c_dphi,c_dpunc
 ! (2026-12-22) Maxwell shell, check steps
 INTEGER::cndef,chs,cnh,chh
 INTEGER,ALLOCATABLE::chstk(:),c_nh(:)
@@ -546,10 +556,12 @@ END IF
 
 cVmob=0.0; cVmax=0.0; c_dpall=-1.0D30; cbig=0.0
 !---- 3. each body: budget and rules
+IF (STRESS_MODE==1) CALL st_bodies_begin(cnb)   ! (2026-12-25) this step's bodies as stress sources
 DO cb=1,cnb
  cV=0.0; cVold=0.0; c_psum=0.0; cVin=0.0; cdVr=0.0; cVav=0.0; cH=1.0D30; cbm=0.0; cphis=0.0; cws=0.0; ccs=0.0
  cVm=0.0; cSVo=0.0
  cicen=0.0; ckcen=0.0; ctop=0
+ cjcen=0.0; cSx=0.0; cnSx=0.0   ! (2026-12-25) stress S2
  CH_STAMP=CH_STAMP+1
  ncol=0; cTw=0.0; cnsh=0.0
  DO cm=c_off(cb)+1,c_off(cb+1)
@@ -563,6 +575,7 @@ DO cb=1,cnb
   END IF
   cV=cV+cdv
   cicen=cicen+REAL(ci); ckcen=ckcen+REAL(ck)
+  cjcen=cjcen+REAL(cj)
   IF (cj>ctop) ctop=cj
   cH=MIN(cH,REAL(JSRF(ci,ck)-cj)*deltaY)
   CALL ch_mix(cmat,cf,CHW(ci,cj,ck),CHC(ci,cj,ck),LITHO_P(ci,cj,ck)+PEX(ci,cj,ck),LITHO_P(ci,cj,ck),newA(ci,cj,ck), &
@@ -591,10 +604,15 @@ DO cb=1,cnb
     IF (CH_SHB(cni,cnj,cnk)==CH_STAMP) CYCLE
     CH_SHB(cni,cnj,cnk)=CH_STAMP
     cTw=cTw+newA(cni,cnj,cnk); cnsh=cnsh+1.0
+    IF (STRESS_MODE==1) THEN   ! (2026-12-25) tectonic stress of the wall rock
+     cSx=cSx+SIGT(cni,cnj,cnk); cnSx=cnSx+1.0D0
+    END IF
    END DO
   END DO
  END DO
  cicen=cicen/REAL(c_cnt(cb)); ckcen=ckcen/REAL(c_cnt(cb))
+ cjcen=cjcen/REAL(c_cnt(cb))
+ IF (cnSx>0.0D0) cSx=cSx/cnSx
  c_area=REAL(ncol)*deltaX*deltaZ
  c_perim=0.0
  DO c_ic=1,ncol
@@ -663,10 +681,83 @@ DO cb=1,cnb
  cSVn=cSVo*cex+calp*3.0D0/(4.0D0*CH_SHEAR)*cV*(1.0D0-cex)*c_dp
  END IF
 
+ !---- (2026-12-25) recharge cap: a sill raises dP at most to the failure overpressure. In nature the wall fails
+ ! while the sill is still arriving, so the rest of the sill opens its own room (as a sill in solid rock does) instead
+ ! of pressurizing the body; without the cap a large sill joining a small body gave 100-1700 MPa, which the shell then
+ ! stored (dV_s) and squeezed back for several steps. The share of the sill that pressurizes is found by bisection
+ ! (dP rises with it); dP ends at or just above the cap, so the body triggers this step.
+ IF (CH_RCAP==1 .AND. cVin>0.0 .AND. cVold>0.0) THEN
+  c_capdp=CH_DP_CRIT
+  IF (TRIGGER_MODE==1) THEN   ! the dP at which dP/2 + remote wall tension = TENSILE_STRENGTH
+   cst_c=(/(cicen-0.5D0)*deltaX,(cjcen-0.5D0)*deltaY,(ckcen-0.5D0)*deltaZ/)
+   cst_r1=(3.0D0*cV/(4.0D0*3.14159265358979D0))**(1.0D0/3.0D0)
+   cst_r2=cst_r1*cr3**(1.0D0/3.0D0)
+   cst_rb=0.0D0
+   DO cm=c_off(cb)+1,c_off(cb+1)
+    cq=c_list(cm)
+    ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
+    cst_rb=MAX(cst_rb,((REAL(ci,8)-cicen)*deltaX)**2+((REAL(cj,8)-cjcen)*deltaY)**2+((REAL(ck,8)-ckcen)*deltaZ)**2)
+   END DO
+   cst_rb=SQRT(cst_rb)+0.5D0*MAX(deltaX,deltaY,deltaZ)
+   CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,0.0D0,cSx,cst_tb,cst_tr,cst_t,cst_n)
+   c_capdp=MAX(0.0D0,2.0D0*(ST_TS-cst_tr))
+  END IF
+  IF (c_dp>c_capdp) THEN
+   c_dpunc=c_dp; c_dphi=c_dp; c_flo=0.0D0; c_fhi=1.0D0
+   DO cit=0,30
+    IF (cit==0) THEN
+     cfr=0.0D0
+    ELSE
+     cfr=0.5D0*(c_flo+c_fhi)
+    END IF
+    IF (CH_RELAX==0) THEN
+     cdpt=c_dp0*EXP(-cdt/ctau)+(CH_RFRAC*cfr*cVin+cfrac*cdVr)/(cbet*cV)
+     CALL ch_solve(c_cnt(cb),c_list(c_off(cb)+1:c_off(cb+1)),c_dp0*EXP(-cdt/ctau),CH_RFRAC*cfr*cVin+cfrac*cdVr, &
+       cbet*cV,0.0D0,cdpt)
+    ELSE
+     cdpt=(cbet*cV*c_dp0+CH_RFRAC*cfr*cVin+cdVr+cSVo*(1.0D0-cex))/(cbet*cV+cslin)
+     CALL ch_solve(c_cnt(cb),c_list(c_off(cb)+1:c_off(cb+1)),c_dp0,CH_RFRAC*cfr*cVin+cdVr+cSVo*(1.0D0-cex), &
+       cbet*cV,cslin,cdpt)
+    END IF
+    IF (cit==0) THEN
+     IF (cdpt>=c_capdp) THEN   ! already above the cap without the sill: not the sill's doing, keep none of it
+      c_fhi=0.0D0; c_dphi=cdpt
+      EXIT
+     END IF
+     CYCLE
+    END IF
+    IF (cdpt>=c_capdp) THEN
+     c_fhi=cfr; c_dphi=cdpt
+    ELSE
+     c_flo=cfr
+    END IF
+   END DO
+   c_dp=c_dphi
+   IF (CH_RELAX==1) cSVn=cSVo*cex+calp*3.0D0/(4.0D0*CH_SHEAR)*cV*(1.0D0-cex)*c_dp
+   WRITE(987715,'(I8,F12.1,I6,3F12.4,F9.5,2ES12.4)') ZZ,cyr,cb,c_dpunc/1.0D6,c_capdp/1.0D6,c_dp/1.0D6,c_fhi, &
+     cVin/1.0D9,(1.0D0-c_fhi)*cVin/1.0D9
+  END IF
+ END IF
+
  !---- rules (2026-12-21: E and V_b with exsolution during the eruption, ch_exp; see the header)
  cout=0; cdVe=0.0; cVd=CH_DIKE_W*CH_DIKE_L*MAX(0.0D0,cH); cclose=0.0; c_pu=0.0; c_dpmax=0.0; c_dpa=c_dp
  cE0=0.0; cVb=0.0; cVbx=0.0; c_dplo=0.0; cwo=0.0; cco=0.0; cwe=0.0; cce=0.0
  ctrig=(c_dp>=CH_DP_CRIT .AND. cVav>0.0)
+ IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: wall tension from the body's dP, the tectonic stress and the other bodies
+  cst_c=(/(cicen-0.5D0)*deltaX,(cjcen-0.5D0)*deltaY,(ckcen-0.5D0)*deltaZ/)
+  cst_r1=(3.0D0*cV/(4.0D0*3.14159265358979D0))**(1.0D0/3.0D0)
+  cst_r2=cst_r1*cr3**(1.0D0/3.0D0)
+  cst_rb=0.0D0                                    ! extent radius: farthest cell center + half a cell (guard)
+  DO cm=c_off(cb)+1,c_off(cb+1)
+   cq=c_list(cm)
+   ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
+   cst_rb=MAX(cst_rb,((REAL(ci,8)-cicen)*deltaX)**2+((REAL(cj,8)-cjcen)*deltaY)**2+((REAL(ck,8)-ckcen)*deltaZ)**2)
+  END DO
+  cst_rb=SQRT(cst_rb)+0.5D0*MAX(deltaX,deltaY,deltaZ)
+  CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,c_dp,cSx,cst_tb,cst_tr,cst_t,cst_n)
+  ! (2026-12-25) the magma must also push: a wall failed by remote stress alone (dP <= 0) opens no dike
+  IF (TRIGGER_MODE==1) ctrig=(cst_t>=ST_TS .AND. c_dp>0.0 .AND. cVav>0.0)
+ END IF
  IF (ctrig .AND. (.NOT. c_chk .OR. cVm<CH_VMIN)) THEN   ! (2026-12-22) not a check step, or too little melt: stalls
   cout=4; c_dpa=0.0
  ELSE IF (ctrig) THEN
@@ -769,6 +860,31 @@ DO cb=1,cnb
    c_dp/1.0D6,cV/1.0D9,cVav/1.0D9,cH,cbet,cVd/1.0D9,c_pu/1.0D6,c_dpmax/1.0D6,cdVe/1.0D9,cclose,c_dpa/1.0D6,cTw,cicen, &
    ckcen,cE0/1.0D9,cVbx/1.0D9,cwo,cco,cwe,cce
 
+ IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: the body as a stress source after this step's rules
+  CALL st_body_set(cb,cst_c,cst_r1,cst_r2,cst_rb,3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn)
+  ! (2026-12-25) a wall failure (any trigger) releases the tectonic stress of the wall rock: the dike (erupted, arrested
+  ! or stalled) opens across the rock and takes up its strain, as diking accommodates extension. Same wall cells as
+  ! T_w and the wall s_xx (CH_SHELL cells along the 6 axes from each body cell). Without it, stiff walls under
+  ! tectonic stress failed again every step.
+  IF (ctrig) THEN
+   DO cm=c_off(cb)+1,c_off(cb+1)
+    cq=c_list(cm)
+    ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
+    DO cdir=1,6
+     DO cd=1,CH_SHELL
+      cni=ci+cd*cdi(cdir); cnj=cj+cd*cdj(cdir); cnk=ck+cd*cdk(cdir)
+      IF (cni<1 .OR. cni>BASE_X .OR. cnj<1 .OR. cnj>BASE_Y .OR. cnk<1 .OR. cnk>BASE_Z) EXIT
+      IF (CH_LAB(cni,cnj,cnk)/=0) CYCLE
+      IF (MaterialSwitch(cni,cnj,cnk)==AIR_MAT) EXIT
+      SIGT(cni,cnj,cnk)=0.0D0
+     END DO
+    END DO
+   END DO
+  END IF
+  IF (cV>=CH_VOUT .OR. ctrig) WRITE(987714,'(I8,F12.1,I6,3F9.3,2F9.1,F10.4,ES12.4,4F10.4,3F7.3,2I3)') ZZ,cyr,cb, &
+    cst_c/1.0D3,cst_r1,cst_r2,c_dp/1.0D6,3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn,cSx/1.0D6,cst_tb/1.0D6,cst_tr/1.0D6, &
+    cst_t/1.0D6,cst_n,MERGE(1,0,ctrig),cout
+ END IF
  !---- write back: the body's dP, and the mixture density of its cells for the next check
  DO cm=c_off(cb)+1,c_off(cb+1)
   cq=c_list(cm)
@@ -813,6 +929,10 @@ DO ck=1,BASE_Z
 END DO
 CHPREV=(CH_LAB>0)
 CHNEW=.FALSE.
+IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: this step's bodies become the stress sources for the next
+ CALL st_bodies_end
+ CALL FLUSH(987714)
+END IF
 IF (cnb==0) c_dpall=0.0
 WRITE(987693,'(I8,F12.1,I6,3ES12.4,ES12.4,F8.1,ES11.3,F8.4,ES12.4,3I5,2ES12.4,I5,I3)') ZZ,cyr,cnb,cVmob/1.0D9,cVmax/1.0D9, &
   c_dpall/1.0D6,cbig(1),cbig(2),cbig(3),cbig(4),cerupted/1.0D9,cnerupt,cnarrest,cncal,cwl,ccl,cndef,MERGE(1,0,c_chk)

@@ -22,6 +22,35 @@
 ! Files: STRESS_INFO (settings, temperatures of given Maxwell times), STRESS_XX (SIGT in MPa at each write-out,
 ! unformatted like the other 3-D fields), STRESS_PROFILE (center column at each write-out: depth, T, eta, tau_M,
 ! s_xx, the elastic-viscous steady value -E' eps_dot tau_M and the two caps).
+!
+! (2026-12-25) Step S2, bodies and the wall-failure trigger (CHAMBER_MODE 1; DESIGN_stress.md 1.2 and 1.4a):
+!  - each chamber body is a center of dilatation (full space): for r >= R2 (outside its relaxed shell)
+!      s_ij = G dV_c/(pi r^3) (3/2 rr - 1/2 delta_ij),   dV_c = beta_c V dP + dV_s,  beta_c = 3/(4G),
+!    i.e. s_rr = G dV_c/(pi r^3), s_tt = -s_rr/2 (at the wall of an elastic body s_rr = dP, s_tt = -dP/2);
+!    inside the shell (R1 <= r < R2) the deviatoric stress has relaxed: isotropic, s = s_rr(r) (design decision 3,
+!    proposed); inside the body isotropic at the wall value. st_body_field sums these over the bodies of the LAST
+!    chamber step (a one-step lag: the bodies are processed one after another, so this step's list is not complete
+!    when a body is checked); a body counts only beyond the near-field guard (2026-12-25): distance >= the checked
+!    body's extent radius + max(its extent radius, its R2) (extent: farthest cell center + half a cell), which also
+!    drops the body's own entry from the last step.
+!  - remote stress at a body: tectonic (s_xx = mean SIGT of the rock in the body's wall shell, the CH_SHELL cells used
+!    for T_w; s_zz = nu s_xx; s_yy = 0) plus the other bodies at its center. Relaxed (hot) walls carry no tectonic
+!    stress in stage 1, so the tectonic term acts on bodies with stiff walls (stage-1 limitation, see 1.7).
+!  - wall stress (tension positive, sigma = -s): the body's own hoop tension dP/2 (isotropic in the wall plane) plus
+!    the remote stress concentrated by a spherical cavity (Goodier 1933), in tensor form at a wall point of normal n
+!      sigma_t = a tr(S) P + b P S P + c (n.S.n) P,  P = I - n n,
+!      a = (15 nu - 3)/(2(7 - 5 nu)),  b = 15(1 - nu)/(7 - 5 nu),  c = -15 nu/(7 - 5 nu)
+!    (checked against the full Papkovich-Neuber solution: SURFACE_DEV/stress/goodier_check_fast.py; uniaxial S
+!    gives 2.02 S at the equator and -0.59 S at the pole for nu 0.25, all-round S gives 1.5 S). The largest
+!    in-plane principal value over 406 wall directions (a Fibonacci sphere and the 6 axes) is the wall tension T.
+!  - TRIGGER_MODE 1: a body triggers when T >= TENSILE_STRENGTH (ST_TS) and it has eruptible melt, in place of
+!    dP >= CH_DP_CRIT; with no remote stress T = dP/2, so ST_TS = 10 MPa is the default 20 MPa rule. TRIGGER_MODE 0
+!    keeps the overpressure rule, and T is still computed and written (diagnostic).
+!    (2026-12-25) TRIGGER_MODE 1 also needs dP > 0 (the magma pushes; remote stress alone opens no dike), and any
+!    trigger (either mode) sets SIGT to 0 in the body's wall cells (the dike takes up the strain), so stiff walls
+!    under tectonic stress no longer fail every step; the stress then builds again at the tectonic rate.
+!  - STRESS_BODIES: every body of at least CH_VOUT, or that triggered, each step: center, R1, R2, dP, dV_c, the
+!    tectonic s_xx, the body and remote parts of T, T, the failure direction n, outcome.
 !----------------------------------------------------------------------------!
 SUBROUTINE init_stress
 USE run
@@ -55,6 +84,25 @@ WRITE(987712,'(A)') '# per write-out: step time_yr max_tension(MPa) max_compress
 WRITE(987713,'(A)') '# center column at each write-out; after each "# step time_yr" line: row depth_m T_C log10eta_Pas '// &
    'log10tauM_yr s_xx_MPa steady_MPa cap_ext_MPa cap_comp_MPa'
 CALL FLUSH(987712); CALL FLUSH(987713)
+! (2026-12-25) wall sample directions: a Fibonacci sphere of 400 points and the 6 axes
+DO s_n=1,400
+ s_t(1)=1.0D0-(2.0D0*REAL(s_n,8)-1.0D0)/400.0D0                     ! cos of the polar angle from y
+ s_t(2)=SQRT(MAX(0.0D0,1.0D0-s_t(1)**2))
+ s_t(3)=REAL(s_n,8)*3.14159265358979D0*(3.0D0-SQRT(5.0D0))           ! golden angle
+ ST_SPT(:,s_n)=(/s_t(2)*COS(s_t(3)),s_t(1),s_t(2)*SIN(s_t(3))/)
+END DO
+ST_SPT(:,401)=(/1.0D0,0.0D0,0.0D0/); ST_SPT(:,402)=(/-1.0D0,0.0D0,0.0D0/)
+ST_SPT(:,403)=(/0.0D0,1.0D0,0.0D0/); ST_SPT(:,404)=(/0.0D0,-1.0D0,0.0D0/)
+ST_SPT(:,405)=(/0.0D0,0.0D0,1.0D0/); ST_SPT(:,406)=(/0.0D0,0.0D0,-1.0D0/)
+ALLOCATE(ST_BC(3,1),ST_BR1(1),ST_BR2(1),ST_BDV(1),ST_NC(3,1),ST_NR1(1),ST_NR2(1),ST_NDV(1),ST_BRB(1),ST_NRB(1))
+ST_NB=0; ST_NBN=0
+IF (CHAMBER_MODE==1) THEN
+ OPEN(987714,FILE='STRESS_BODIES')
+ WRITE(987714,'(A,I2,A,F7.2,A)') '# TRIGGER_MODE',TRIGGER_MODE,' (0 dP >= DP_CRIT, 1 wall tension >= TENSILE_STRENGTH =', &
+    ST_TS/1.0D6,' MPa); all stresses MPa, tension positive in T'
+ WRITE(987714,'(A)') '# step time_yr body x_km y_km z_km R1_m R2_m dP_MPa dVc_m3 Sx_tect_MPa T_body_MPa T_remote_MPa '// &
+    'T_MPa nx ny nz trigger outcome'
+END IF
 END SUBROUTINE init_stress
 
 
@@ -164,3 +212,120 @@ DO sJ=JSRF(sI,sK),1,-1
 END DO
 CALL FLUSH(987713)
 END SUBROUTINE stress_output
+
+
+! (2026-12-25, S2) list of bodies built during a chamber step; the last complete list is used for the stress sums
+SUBROUTINE st_bodies_begin(s_n)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::s_n
+IF (STRESS_MODE==0) RETURN
+IF (SIZE(ST_NR1)<MAX(1,s_n)) THEN
+ DEALLOCATE(ST_NC,ST_NR1,ST_NR2,ST_NDV,ST_NRB)
+ ALLOCATE(ST_NC(3,MAX(1,s_n)),ST_NR1(MAX(1,s_n)),ST_NR2(MAX(1,s_n)),ST_NDV(MAX(1,s_n)),ST_NRB(MAX(1,s_n)))
+END IF
+ST_NBN=s_n
+ST_NR1=0.0D0; ST_NR2=0.0D0; ST_NDV=0.0D0; ST_NC=0.0D0; ST_NRB=0.0D0
+END SUBROUTINE st_bodies_begin
+
+
+SUBROUTINE st_body_set(s_b,s_c,s_r1,s_r2,s_rb,s_dv)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::s_b
+DOUBLE PRECISION,INTENT(IN)::s_c(3),s_r1,s_r2,s_rb,s_dv
+IF (STRESS_MODE==0 .OR. s_b<1 .OR. s_b>ST_NBN) RETURN
+ST_NC(:,s_b)=s_c; ST_NR1(s_b)=s_r1; ST_NR2(s_b)=s_r2; ST_NDV(s_b)=s_dv; ST_NRB(s_b)=MAX(s_rb,s_r1)
+END SUBROUTINE st_body_set
+
+
+SUBROUTINE st_bodies_end
+USE run
+IMPLICIT NONE
+IF (STRESS_MODE==0) RETURN
+IF (SIZE(ST_BR1)<MAX(1,ST_NBN)) THEN
+ DEALLOCATE(ST_BC,ST_BR1,ST_BR2,ST_BDV,ST_BRB)
+ ALLOCATE(ST_BC(3,MAX(1,ST_NBN)),ST_BR1(MAX(1,ST_NBN)),ST_BR2(MAX(1,ST_NBN)),ST_BDV(MAX(1,ST_NBN)),ST_BRB(MAX(1,ST_NBN)))
+END IF
+ST_NB=ST_NBN
+IF (ST_NB>0) THEN
+ ST_BC(:,1:ST_NB)=ST_NC(:,1:ST_NB); ST_BR1(1:ST_NB)=ST_NR1(1:ST_NB)
+ ST_BR2(1:ST_NB)=ST_NR2(1:ST_NB); ST_BDV(1:ST_NB)=ST_NDV(1:ST_NB); ST_BRB(1:ST_NB)=ST_NRB(1:ST_NB)
+END IF
+END SUBROUTINE st_bodies_end
+
+
+! stress (Pa, compression positive, beyond lithostatic) of the last step's bodies at point s_p (m); bodies within
+! s_rx of the point are left out (s_rx = 0: none left out). (2026-12-25) Near-field guard: with s_rx > 0 (the
+! extent radius of the body at s_p) a body counts only if the two do not overlap, distance >= s_rx + max(its extent,
+! its R2): the point source is only valid well away from a source, and next to a flat sill it overstated the stress
+! (neighbors gave up to 220 MPa). Earlier rule: distance >= max(s_rx, its R2), with s_rx = R2 of the body.
+SUBROUTINE st_body_field(s_p,s_rx,s_s)
+USE run
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::s_p(3),s_rx
+DOUBLE PRECISION,INTENT(OUT)::s_s(3,3)
+INTEGER::s_b,s_i,s_j
+DOUBLE PRECISION::s_d(3),s_r,s_m,s_rr
+DOUBLE PRECISION,PARAMETER::s_pi=3.14159265358979D0
+s_s=0.0D0
+DO s_b=1,ST_NB
+ IF (ST_BDV(s_b)==0.0D0) CYCLE
+ s_d=s_p-ST_BC(:,s_b)
+ s_r=SQRT(DOT_PRODUCT(s_d,s_d))   ! (the run module has a variable SUM)
+ IF (s_rx>0.0D0 .AND. s_r<s_rx+MAX(ST_BRB(s_b),ST_BR2(s_b))) CYCLE
+ s_m=CH_SHEAR*ST_BDV(s_b)/s_pi
+ IF (s_r>=ST_BR2(s_b)) THEN
+  s_rr=s_m/s_r**3
+  s_d=s_d/s_r
+  DO s_j=1,3
+   DO s_i=1,3
+    s_s(s_i,s_j)=s_s(s_i,s_j)+s_rr*(1.5D0*s_d(s_i)*s_d(s_j)-MERGE(0.5D0,0.0D0,s_i==s_j))
+   END DO
+  END DO
+ ELSE                                              ! inside the relaxed shell (isotropic) or the body
+  s_rr=s_m/MAX(s_r,ST_BR1(s_b))**3
+  DO s_i=1,3
+   s_s(s_i,s_i)=s_s(s_i,s_i)+s_rr
+  END DO
+ END IF
+END DO
+END SUBROUTINE st_body_field
+
+
+! wall tension of a body (S2): center s_c (m), radii s_r1, s_r2 (m), overpressure s_dp (Pa), tectonic s_xx s_sx (Pa,
+! compression positive). Returns the body part s_tb = dP/2, the remote part s_tr (largest over the wall), their sum
+! s_t and the wall direction s_nv where it is largest (Pa, tension positive). (s_r1: for the failure point, S3.)
+SUBROUTINE st_wall(s_c,s_r1,s_r2,s_rb,s_dp,s_sx,s_tb,s_tr,s_t,s_nv)
+USE run
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::s_c(3),s_r1,s_r2,s_rb,s_dp,s_sx
+DOUBLE PRECISION,INTENT(OUT)::s_tb,s_tr,s_t,s_nv(3)
+INTEGER::s_k,s_i
+DOUBLE PRECISION::s_s(3,3),s_g(3,3),s_pm(3,3),s_w(3,3),s_n(3),s_trg,s_nsn,s_a,s_b,s_cc,s_tw,s_tw2,s_l
+s_tb=0.5D0*s_dp
+CALL st_body_field(s_c,MAX(s_rb,s_r1),s_s)         ! other bodies (compression positive), near-field guard
+s_s(1,1)=s_s(1,1)+s_sx; s_s(3,3)=s_s(3,3)+ST_NU*s_sx
+s_g=-s_s                                           ! remote stress, tension positive
+s_a=(15.0D0*ST_NU-3.0D0)/(2.0D0*(7.0D0-5.0D0*ST_NU))
+s_b=15.0D0*(1.0D0-ST_NU)/(7.0D0-5.0D0*ST_NU)
+s_cc=-15.0D0*ST_NU/(7.0D0-5.0D0*ST_NU)
+s_trg=s_g(1,1)+s_g(2,2)+s_g(3,3)
+s_tr=-1.0D30; s_nv=(/0.0D0,1.0D0,0.0D0/)
+DO s_k=1,406
+ s_n=ST_SPT(:,s_k)
+ s_pm=-SPREAD(s_n,2,3)*SPREAD(s_n,1,3)
+ DO s_i=1,3
+  s_pm(s_i,s_i)=s_pm(s_i,s_i)+1.0D0
+ END DO
+ s_nsn=DOT_PRODUCT(s_n,MATMUL(s_g,s_n))
+ s_w=s_a*s_trg*s_pm+s_b*MATMUL(s_pm,MATMUL(s_g,s_pm))+s_cc*s_nsn*s_pm
+ s_tw=s_w(1,1)+s_w(2,2)+s_w(3,3)                   ! eigenvalues 0 (along n), l1, l2
+ s_tw2=DOT_PRODUCT(RESHAPE(s_w,(/9/)),RESHAPE(s_w,(/9/)))
+ s_l=0.5D0*(s_tw+SQRT(MAX(0.0D0,2.0D0*s_tw2-s_tw**2)))
+ IF (s_l>s_tr) THEN
+  s_tr=s_l; s_nv=s_n
+ END IF
+END DO
+s_t=s_tb+s_tr
+END SUBROUTINE st_wall

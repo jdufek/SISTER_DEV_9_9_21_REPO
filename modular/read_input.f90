@@ -380,7 +380,7 @@ END IF
 !(2026-12-24) crustal stress, stage 1 (DESIGN_stress.md), optional:
 !   STRESS_MODE (0 off, 1 analytic)
 !   TENSILE_STRENGTH(MPa) FRICTION POISSON
-!   TRIGGER_MODE DIKE_PATH SILL_DEPTH_MODE          (later steps: 0 0 0 for now)
+!   TRIGGER_MODE DIKE_PATH SILL_DEPTH_MODE          (TRIGGER_MODE 1: wall failure, 2026-12-25; the others later)
 !   SOURCE_DP(MPa) SILL_ROTATION(deg) LOADS         (later steps)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) STRESS_MODE
@@ -408,13 +408,29 @@ IF (opt_ios==0) THEN
   ST_SOURCE_DP=0.0; ST_SILL_ROT=20.0; ST_LOADS=0
  END IF
 END IF
+!(2026-12-25) RECHARGE_CAP (0 the whole sill pressurizes; 1, default, at most to the failure overpressure), optional
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_RCAP
+IF (opt_ios/=0) CH_RCAP=1
+IF (CH_RCAP/=0 .AND. CH_RCAP/=1) THEN
+ WRITE(*,*) 'read_input: RECHARGE_CAP must be 0 or 1:',CH_RCAP
+ STOP
+END IF
 IF ((STRESS_MODE/=0 .AND. STRESS_MODE/=1) .OR. ST_TS<0.0 .OR. ST_MUF<0.0 .OR. ST_NU<=-1.0 .OR. ST_NU>=0.5) THEN
  WRITE(*,*) 'read_input: STRESS_MODE must be 0 or 1, TENSILE_STRENGTH and FRICTION >= 0, -1 < POISSON < 0.5:', &
     STRESS_MODE,ST_TS/1.0D6,ST_MUF,ST_NU
  STOP
 END IF
-IF (TRIGGER_MODE/=0 .OR. DIKE_PATH/=0 .OR. SILL_DEPTH_MODE/=0 .OR. ST_LOADS/=0) THEN
- WRITE(*,*) 'read_input: TRIGGER_MODE, DIKE_PATH, SILL_DEPTH_MODE and LOADS are not available yet (stress steps S2, S3)'
+IF (DIKE_PATH/=0 .OR. SILL_DEPTH_MODE/=0 .OR. ST_LOADS/=0) THEN
+ WRITE(*,*) 'read_input: DIKE_PATH, SILL_DEPTH_MODE and LOADS are not available yet (stress step S3)'
+ STOP
+END IF
+IF (TRIGGER_MODE/=0 .AND. TRIGGER_MODE/=1) THEN
+ WRITE(*,*) 'read_input: TRIGGER_MODE must be 0 (overpressure >= DP_CRIT) or 1 (wall failure):',TRIGGER_MODE
+ STOP
+END IF
+IF (TRIGGER_MODE==1 .AND. (STRESS_MODE/=1 .OR. CHAMBER_MODE/=1)) THEN
+ WRITE(*,*) 'read_input: TRIGGER_MODE 1 needs STRESS_MODE 1 and CHAMBER_MODE 1'
  STOP
 END IF
 DO opt_i=1,16                                                    ! warm up: a small seed gives small first draws
