@@ -51,6 +51,11 @@
 !    under tectonic stress no longer fail every step; the stress then builds again at the tectonic rate.
 !  - STRESS_BODIES: every body of at least CH_VOUT, or that triggered, each step: center, R1, R2, dP, dV_c, the
 !    tectonic s_xx, the body and remote parts of T, T, the failure direction n, outcome.
+!
+! (2026-12-25) Step S3, dike paths from the Moho (DIKE_PATH 1; DESIGN_stress.md 1.4b, 1.9): st_dike_path steps a dike
+! along its plane perpendicular to sigma3 (st_stress_at: SIGT + bodies; st_eig3), with a remembered plane normal,
+! and ends it at the drawn depth (SILL_DEPTH_MODE 0) or where it stalls, the stress turns sigma3 vertical, or melt
+! captures it (SILL_DEPTH_MODE 1); reaching the ground with SILL_DEPTH_MODE 1 is a vent. DIKE_PATHS, DIKE_VENTS.
 !----------------------------------------------------------------------------!
 SUBROUTINE init_stress
 USE run
@@ -96,6 +101,19 @@ ST_SPT(:,403)=(/0.0D0,1.0D0,0.0D0/); ST_SPT(:,404)=(/0.0D0,-1.0D0,0.0D0/)
 ST_SPT(:,405)=(/0.0D0,0.0D0,1.0D0/); ST_SPT(:,406)=(/0.0D0,0.0D0,-1.0D0/)
 ALLOCATE(ST_BC(3,1),ST_BR1(1),ST_BR2(1),ST_BDV(1),ST_NC(3,1),ST_NR1(1),ST_NR2(1),ST_NDV(1),ST_BRB(1),ST_NRB(1))
 ST_NB=0; ST_NBN=0
+IF (DIKE_PATH==1) THEN   ! (2026-12-25, S3)
+ OPEN(987716,FILE='DIKE_PATHS')
+ WRITE(987716,'(A,I2,A,F8.2,A,F6.1)') '# dike paths (stress.f90, st_dike_path); SILL_DEPTH_MODE',SILL_DEPTH_MODE, &
+    '  SOURCE_DP (MPa)',ST_SOURCE_DP/1.0D6,'  SILL_ROTATION (deg)',ST_SILL_ROT
+ WRITE(987716,'(A)') '# ending: 0 drawn depth, 1 shallowest allowed row, 2 captured by melt, 3 stalled (dP_tip < 0), '// &
+    '4 sigma3 near vertical'
+ WRITE(987716,'(A)') '# step i0 j0 k0 i_end j_end k_end rows_below_ground depth_m ending dP_tip_MPa n3x n3y n3z '// &
+    'length_km dx_km dz_km'
+ IF (SILL_DEPTH_MODE==1) THEN
+  OPEN(987717,FILE='DIKE_VENTS')
+  WRITE(987717,'(A)') '# dikes from the Moho that reached the ground (vents; no sill placed): step i k volume_km3'
+ END IF
+END IF
 IF (CHAMBER_MODE==1) THEN
  OPEN(987714,FILE='STRESS_BODIES')
  WRITE(987714,'(A,I2,A,F7.2,A)') '# TRIGGER_MODE',TRIGGER_MODE,' (0 dP >= DP_CRIT, 1 wall tension >= TENSILE_STRENGTH =', &
@@ -329,3 +347,206 @@ DO s_k=1,406
 END DO
 s_t=s_tb+s_tr
 END SUBROUTINE st_wall
+
+
+! (2026-12-25, S3) eigenvalues s_w (ascending) and unit eigenvectors s_v(:,n) of a symmetric 3x3 matrix (Jacobi)
+SUBROUTINE st_eig3(s_a,s_w,s_v)
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::s_a(3,3)
+DOUBLE PRECISION,INTENT(OUT)::s_w(3),s_v(3,3)
+DOUBLE PRECISION::s_m(3,3),s_r(3,3),s_th,s_t,s_c,s_s,s_off,s_sc,s_x(3)
+INTEGER::s_it,s_p,s_q,s_i,s_j
+s_m=s_a; s_v=0.0D0
+DO s_i=1,3
+ s_v(s_i,s_i)=1.0D0
+END DO
+s_sc=MAXVAL(ABS(s_a))
+DO s_it=1,50
+ s_off=ABS(s_m(1,2))+ABS(s_m(1,3))+ABS(s_m(2,3))
+ IF (s_off<=1.0D-14*s_sc .OR. s_off==0.0D0) EXIT
+ DO s_p=1,2
+  DO s_q=s_p+1,3
+   IF (ABS(s_m(s_p,s_q))<=1.0D-300) CYCLE
+   s_th=(s_m(s_q,s_q)-s_m(s_p,s_p))/(2.0D0*s_m(s_p,s_q))
+   s_t=SIGN(1.0D0,s_th)/(ABS(s_th)+SQRT(s_th**2+1.0D0))
+   s_c=1.0D0/SQRT(s_t**2+1.0D0); s_s=s_t*s_c
+   s_r=0.0D0
+   DO s_i=1,3
+    s_r(s_i,s_i)=1.0D0
+   END DO
+   s_r(s_p,s_p)=s_c; s_r(s_q,s_q)=s_c; s_r(s_p,s_q)=s_s; s_r(s_q,s_p)=-s_s
+   s_m=MATMUL(TRANSPOSE(s_r),MATMUL(s_m,s_r))
+   s_v=MATMUL(s_v,s_r)
+  END DO
+ END DO
+END DO
+DO s_i=1,3
+ s_w(s_i)=s_m(s_i,s_i)
+END DO
+DO s_i=1,2                                          ! sort ascending
+ DO s_j=s_i+1,3
+  IF (s_w(s_j)<s_w(s_i)) THEN
+   s_t=s_w(s_i); s_w(s_i)=s_w(s_j); s_w(s_j)=s_t
+   s_x=s_v(:,s_i); s_v(:,s_i)=s_v(:,s_j); s_v(:,s_j)=s_x
+  END IF
+ END DO
+END DO
+END SUBROUTINE st_eig3
+
+
+! (2026-12-25, S3) stress beyond lithostatic (Pa, compression positive) at point s_p (m) in cell (s_i,s_j,s_k): the
+! tectonic stress of the cell (s_xx = SIGT, s_zz = nu s_xx, s_yy = 0) plus the bodies of the last chamber step
+SUBROUTINE st_stress_at(s_p,s_i,s_j,s_k,s_s)
+USE run
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::s_p(3)
+INTEGER,INTENT(IN)::s_i,s_j,s_k
+DOUBLE PRECISION,INTENT(OUT)::s_s(3,3)
+s_s=0.0D0
+IF (CHAMBER_MODE==1) CALL st_body_field(s_p,0.0D0,s_s)
+s_s(1,1)=s_s(1,1)+SIGT(s_i,s_j,s_k)
+s_s(3,3)=s_s(3,3)+ST_NU*SIGT(s_i,s_j,s_k)
+END SUBROUTINE st_stress_at
+
+
+! (2026-12-25, S3) dike path from the Moho (DIKE_PATH 1; DESIGN_stress.md 1.4b). The dike starts at the center of
+! cell (s_i0,s_j0,s_k0) and steps (a quarter cell at a time) along the direction in its own plane (perpendicular to
+! sigma3, the least compressive principal stress of st_stress_at) closest to upward, d = (y - (y.n3) n3)/|.|
+! (Dahm 2000; Maccaferri et al. 2011). The dike keeps a plane (normal n_d, x at the start: striking along z, as the
+! feeder dike assumes): where sigma3 = sigma2 (within ST_PISO; e.g. around a spherical body, where both tangential
+! stresses are equal) n3 is the direction of that plane closest to n_d, and n_d follows n3 wherever it is defined.
+! Near-isotropic stress (spread of the principal values below ST_PISO) leaves n_d and the dike rises in its own plane
+! (vertical for a vertical dike). Without the memory the tie around a sphere let every dike go straight up past an
+! inflated body; with it a dike whose plane faces the body turns toward it (2-D result of Maccaferri et al. 2011).
+! s_pi(j), s_pk(j)
+! return the dike column of every row j the path passes (its last cell in that row); s_je the sill top row (as the
+! row after the straight dike loop of intrude_dikes_sills).
+! Endings (s_end): 0 the drawn depth (SILL_DEPTH_MODE 0: s_mode 1, depth below the local ground <= s_rl; s_mode 2,
+!   row >= s_rl, the mush box row); 1 the shallowest allowed sill row (INJECT_HEIGHT below the local ground);
+!   2 captured, a cell with melt above CRITICAL_MELT at least 15 rows above the start (the existing rule: sill top
+!   one row above it); with SILL_DEPTH_MODE 1 also
+!   3 stalled, dP_tip = P_source - rho_m g (y - y0) - sigma3 < 0, P_source = LITHO_P(start) + SOURCE_DP, rho_m the
+!     MELTS melt density of the sill material at the source (Gudmundsson's dike arrest; the sill forms there);
+!   4 rotated: sigma3 within SILL_ROTATION of vertical in ST_PK rows in a row (Kavanagh et al. 2006; Menand 2011).
+!   With SILL_DEPTH_MODE 0 the dike does not stall and goes straight up where sigma3 is within 45 degrees of vertical.
+! s_dpt: dP_tip at the end (Pa); s_n3: sigma3 direction at the end (0 if isotropic); s_len: path length (m).
+SUBROUTINE st_dike_path(s_i0,s_j0,s_k0,s_mode,s_rl,s_pi,s_pk,s_je,s_end,s_dpt,s_n3,s_len)
+USE run
+USE melt_curve, ONLY: mc_rho
+IMPLICIT NONE
+INTEGER,INTENT(IN)::s_i0,s_j0,s_k0,s_mode,s_rl
+INTEGER,INTENT(OUT)::s_pi(BASE_Y),s_pk(BASE_Y),s_je,s_end
+DOUBLE PRECISION,INTENT(OUT)::s_dpt,s_n3(3),s_len
+DOUBLE PRECISION,PARAMETER::ST_PISO=1.0D6   ! Pa: below this spread of the principal stresses the dike goes up
+INTEGER,PARAMETER::ST_PK=2                  ! rows of sigma3 near vertical that turn a dike into a sill
+DOUBLE PRECISION::s_p(3),s_s(3,3),s_w(3),s_v(3,3),s_d(3),s_n(3),s_y(3),s_h,s_rho,s_psrc,s_c,s_cr,s_fm,s_nn,s_nd(3)
+INTEGER::s_i,s_j,s_k,s_jn,s_in,s_kn,s_nrot,s_rlmin,s_it,s_mat
+LOGICAL::s_rot
+s_y=(/0.0D0,1.0D0,0.0D0/)
+s_nd=(/1.0D0,0.0D0,0.0D0/)   ! the dike's plane normal
+s_pi=0; s_pk=0
+s_i=s_i0; s_j=s_j0; s_k=s_k0
+s_p=(/(REAL(s_i,8)-0.5D0)*deltaX,(REAL(s_j,8)-0.5D0)*deltaY,(REAL(s_k,8)-0.5D0)*deltaZ/)
+s_pi(s_j)=s_i; s_pk(s_j)=s_k
+s_h=0.25D0*MIN(deltaX,deltaY,deltaZ)
+s_rho=mc_rho(2,LITHO_P(s_i,s_j,s_k)/1.0e8,1.0D0,rho_melt_basalt)
+s_psrc=LITHO_P(s_i,s_j,s_k)+ST_SOURCE_DP
+s_cr=COS(ST_SILL_ROT*3.14159265358979D0/180.0D0)
+! (2026-12-25) with SILL_DEPTH_MODE 0 (the depth is drawn) a dike never leans more than 45 degrees from vertical: where
+! sigma3 is within 45 degrees of vertical it goes straight up. Otherwise, with sigma3 near vertical but just outside
+! SILL_ROTATION (e.g. early compression, s_zz close to s_yy), dikes climbed at ~70 degrees and crossed the domain
+! (up to 22 km of path) before reaching their drawn row.
+IF (SILL_DEPTH_MODE==0) s_cr=COS(45.0D0*3.14159265358979D0/180.0D0)
+s_rlmin=CEILING(INJECT_HEIGHT/deltaY-1.0d-6)+1
+s_nrot=0; s_len=0.0D0; s_n3=0.0D0; s_dpt=0.0D0; s_end=1; s_je=MIN(BASE_Y,JSRF(s_i,s_k))
+DO s_it=1,100*BASE_Y
+ ! the current row: endings
+ IF (JSRF(s_i,s_k)+1-s_j<=s_rlmin .OR. s_j>=JSRF(s_i,s_k)) THEN
+  s_end=1; s_je=MIN(s_j,JSRF(s_i,s_k)); EXIT
+ END IF
+ IF (SILL_DEPTH_MODE==0) THEN
+  IF ((s_mode==1 .AND. JSRF(s_i,s_k)+1-s_j<=s_rl) .OR. (s_mode==2 .AND. s_j>=s_rl)) THEN
+   s_end=0; s_je=MIN(s_j,JSRF(s_i,s_k)); EXIT
+  END IF
+ END IF
+ IF (s_j>=s_j0+15) THEN
+  s_mat=MaterialSwitch(s_i,s_j,s_k)
+  s_fm=MAX(MeltFracCrockN1(s_i,s_j,s_k),MeltFracDikeN1(s_i,s_j,s_k))
+  IF (s_mat/=AIR_MAT .AND. s_fm>CRITICAL_MELT) THEN
+   s_end=2; s_je=s_j+1
+   s_pi(s_je)=s_i; s_pk(s_je)=s_k
+   EXIT
+  END IF
+ END IF
+ CALL st_stress_at(s_p,s_i,s_j,s_k,s_s)
+ CALL st_eig3(s_s,s_w,s_v)
+ s_dpt=s_psrc-s_rho*9.81D0*REAL(s_j-s_j0,8)*deltaY-(LITHO_P(s_i,s_j,s_k)+s_w(1))   ! cell centers, as LITHO_P
+ s_rot=.FALSE.; s_n=0.0D0
+ IF (s_w(3)-s_w(1)>=ST_PISO) THEN
+  IF (s_w(2)-s_w(1)<ST_PISO) THEN    ! sigma3 = sigma2: the direction of that plane closest to the dike's normal
+   s_n=DOT_PRODUCT(s_nd,s_v(:,1))*s_v(:,1)+DOT_PRODUCT(s_nd,s_v(:,2))*s_v(:,2)
+   s_nn=SQRT(DOT_PRODUCT(s_n,s_n))
+   IF (s_nn>1.0D-6) THEN
+    s_n=s_n/s_nn
+   ELSE                              ! the normal is along sigma1: the direction of the plane perpendicular to y
+    s_n=DOT_PRODUCT(s_y,s_v(:,2))*s_v(:,1)-DOT_PRODUCT(s_y,s_v(:,1))*s_v(:,2)
+    s_nn=SQRT(DOT_PRODUCT(s_n,s_n))
+    IF (s_nn>1.0D-6) THEN
+     s_n=s_n/s_nn
+    ELSE
+     s_n=s_v(:,1)
+    END IF
+   END IF
+  ELSE
+   s_n=s_v(:,1)
+  END IF
+  s_c=ABS(DOT_PRODUCT(s_n,s_y))
+  s_rot=(s_c>=s_cr)
+  IF (DOT_PRODUCT(s_n,s_nd)<0.0D0) s_n=-s_n   ! same sense as the dike's normal
+  IF (.NOT. s_rot) s_nd=s_n                    ! the dike's plane follows sigma3 (not into a sill plane)
+ END IF
+ s_n3=s_n
+ IF (SILL_DEPTH_MODE==1) THEN
+  IF (s_dpt<0.0D0) THEN
+   s_end=3; s_je=s_j; EXIT
+  END IF
+  IF (s_rot) THEN
+   s_nrot=s_nrot+1
+  ELSE
+   s_nrot=0
+  END IF
+  IF (s_nrot>=ST_PK) THEN
+   s_end=4; s_je=s_j; EXIT
+  END IF
+ END IF
+ IF (s_rot .OR. ABS(DOT_PRODUCT(s_nd,s_y))>=s_cr) THEN
+  s_d=s_y
+ ELSE                                          ! up along the dike's plane
+  s_d=s_y-DOT_PRODUCT(s_y,s_nd)*s_nd
+  s_d=s_d/SQRT(DOT_PRODUCT(s_d,s_d))
+ END IF
+ ! step until the row changes (sideways moves update the column of this row)
+ DO
+  s_p=s_p+s_h*s_d; s_len=s_len+s_h
+  s_p(1)=MAX(0.5D0*deltaX,MIN((REAL(BASE_X,8)-0.5D0)*deltaX,s_p(1)))
+  s_p(3)=MAX(0.5D0*deltaZ,MIN((REAL(BASE_Z,8)-0.5D0)*deltaZ,s_p(3)))
+  s_in=MAX(1,MIN(BASE_X,INT(s_p(1)/deltaX)+1))
+  s_kn=MAX(1,MIN(BASE_Z,INT(s_p(3)/deltaZ)+1))
+  s_jn=MAX(1,MIN(BASE_Y,INT(s_p(2)/deltaY)+1))
+  s_i=s_in; s_k=s_kn
+  IF (s_jn/=s_j) THEN
+   s_j=s_jn
+   s_pi(s_j)=s_i; s_pk(s_j)=s_k
+   EXIT
+  END IF
+  s_pi(s_j)=s_i; s_pk(s_j)=s_k
+ END DO
+ IF (s_j>=BASE_Y) THEN
+  s_end=1; s_je=MIN(s_j,JSRF(s_i,s_k)); EXIT
+ END IF
+END DO
+s_je=MAX(s_j0,MIN(BASE_Y,s_je))
+IF (s_pi(s_je)==0) THEN
+ s_pi(s_je)=s_i; s_pk(s_je)=s_k
+END IF
+END SUBROUTINE st_dike_path

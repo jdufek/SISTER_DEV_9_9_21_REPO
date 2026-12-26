@@ -16,6 +16,10 @@ INTEGER::RM_SRCX(BASE_X),RM_JLO
 LOGICAL::RM_OK
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 INTEGER::FD_NZ,FD_SEED   ! (2026-12-20) feeder dike z length (cells) and its random seed
+!(2026-12-25, S3) dike path (DIKE_PATH 1): column of each row, sill top row, ending, drawn depth and its form
+INTEGER::DK_PI(BASE_Y),DK_PK(BASE_Y),DK_JE,DK_END,DK_RL0,DK_MODE,DK_IS,DK_KS
+DOUBLE PRECISION::DK_DPT,DK_N3(3),DK_LEN
+LOGICAL::DK_VENT   ! (2026-12-25) the dike path reached the ground (SILL_DEPTH_MODE 1): a vent, no sill
 !----------------Start of random diking routine---------------------------!
 !--------------------------------------------------------------------------!
 
@@ -141,6 +145,7 @@ Jsill=INTRUDE_J1+INT(ran2(random_input)*REAL(INTRUDE_J2-INTRUDE_J1+1))
 IF (Jsill>INTRUDE_J2) Jsill=INTRUDE_J2
 !the dike loops below end at J=BASE_Y-randomL; the sill goes at the next cell, Jsill
 randomL=JSURF+1-Jsill
+DK_RL0=Jsill; DK_MODE=2   ! (2026-12-25) the drawn sill row, for a dike path
 !dike line: I(J)=basestart-(J-1)*lean/(BASE_Y-1); +0.5 so INT() returns Icen at Jsill
 basestart=REAL(Icen)+REAL(Jsill-1)*REAL(leanX)/REAL(BASE_Y-1)+0.5
 baseend=basestart+REAL(leanX)
@@ -189,6 +194,7 @@ IF (SILL_ROW_N<1) THEN
  STOP 1
 END IF
 randomL=SILL_ROW_TOP+MIN(SILL_ROW_N-1,INT(REAL(SILL_ROW_N)*ran2(random_input)))
+DK_RL0=randomL; DK_MODE=1   ! (2026-12-25) the drawn depth below the local ground, for a dike path
 !(2026-12-18) randomL is a depth below the local ground. Walk up the dike line from the Moho and stop at the
 !first row whose depth below the ground of its own column is randomL or less, never above that ground; randomL
 !then becomes JSURF+1-(that row), the form the dike loops below use. Flat surface: the same randomL.
@@ -206,6 +212,30 @@ randomL=JSURF+1-DK_JTOP
 END IF !FLAG_MUSH_INTRUSION placement
 IF (FLAG_MUSH_INTRUSION==1) CALL dike_start_column   ! (2026-12-18)
 
+!(2026-12-25, S3) DIKE_PATH 1: the dike follows the stress from its start on the dike line at the Moho row DK_J0
+!(st_dike_path, stress.f90) instead of the straight line; the same random numbers are drawn as before. The path
+!gives the column of each dike row and the sill row (randomL); the melt capture is done along the path. With
+!SILL_DEPTH_MODE 1 the sill depth comes from the path (stall, stress rotation, capture) instead of the draw.
+!The default and the user's choice for now (2026-12-25) is SILL_DEPTH_MODE 0: the sill depth is the random draw in
+!its region, the stress only bends the trajectory, and a dike that meets a magma body ends at that body. In the mush
+!box the path starts at the Moho below the drawn center (Icen, Kcen), so with no stress it reaches the drawn sill.
+DK_VENT=.FALSE.
+IF (DIKE_PATH==1) THEN
+ DK_IS=MAX(1,MIN(BASE_X,int(((REAL(DK_J0)-(Bterm))/Mterm))))
+ DK_KS=MAX(1,MIN(BASE_Z,int(((REAL(DK_J0)-(BtermZ))/MtermZ))))
+ IF (FLAG_MUSH_INTRUSION==1) THEN   ! mush box: start below the drawn sill center, so an undisturbed dike reaches it
+  DK_IS=Icen; DK_KS=Kcen
+  DK_J0=MAX(1,JMOHO(DK_IS,DK_KS))
+ END IF
+ CALL st_dike_path(DK_IS,DK_J0,DK_KS,DK_MODE,DK_RL0,DK_PI,DK_PK,DK_JE,DK_END,DK_DPT,DK_N3,DK_LEN)
+ randomL=JSURF+1-DK_JE
+ DK_VENT=(SILL_DEPTH_MODE==1 .AND. DK_END==1)
+ WRITE(987716,'(I8,7I6,F10.1,I4,F10.3,3F8.4,3F9.3)') ZZ,DK_IS,DK_J0,DK_KS,DK_PI(DK_JE),DK_JE,DK_PK(DK_JE), &
+   JSRF(DK_PI(DK_JE),DK_PK(DK_JE))-DK_JE,(REAL(JSRF(DK_PI(DK_JE),DK_PK(DK_JE))-DK_JE,8)+0.5D0)*deltaY,DK_END, &
+   DK_DPT/1.0D6,DK_N3,DK_LEN/1.0D3,(DK_PI(DK_JE)-DK_IS)*deltaX/1.0D3,(DK_PK(DK_JE)-DK_KS)*deltaZ/1.0D3
+ CALL FLUSH(987716)
+END IF
+
 
 !Check to see if the dike will intersect a pocket of high melt fraction melt, if
 !so, adjust randomL
@@ -215,6 +245,7 @@ randomM=randomL
 
 !write(997,*) 2
 
+IF (DIKE_PATH==0) THEN   ! (2026-12-25) a dike path did the capture already
 DO J=DK_J0+15,(JSURF-randomL)   ! DK_J0: Moho row of the dike's start column (2026-12-18)
  Bterm=1.0-((BASE_Y-1.0)/(basestart-baseend))*basestart
  Mterm=((BASE_Y-1.0)/(basestart-baseend))
@@ -251,6 +282,7 @@ IF ((JSURF-randomM)<(JSURF-randomL)) THEN
   randomL=randomM
   !write(8211,*) 4
 END IF
+END IF !DIKE_PATH==0
 
 
 !write(10001,*)randomL
@@ -286,6 +318,9 @@ DO J=DK_J0,JSURF-randomL !DUFEK4_19   (DK_J0: Moho row of the dike's start colum
  MtermZ=((BASE_Y-1.0)/(basestartZ-baseendZ))
 
  K=int(((REAL(J)-(BtermZ))/MtermZ))
+ IF (DIKE_PATH==1) THEN   ! (2026-12-25) the column of the dike path in this row
+  I=DK_PI(J); K=DK_PK(J)
+ END IF
 
 !write(997,*)6,I,K
 
@@ -328,7 +363,8 @@ END IF  !SILL_HEIGHT
 END DO  !J 
 
 !(2026-12-20) the feeder also fills the sill's row on the dike line (the sill sits on it, with no gap of rock)
-IF (FEEDER_ON) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(BtermZ))/MtermZ)))
+IF (FEEDER_ON .AND. DIKE_PATH==0) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(BtermZ))/MtermZ)))
+IF (FEEDER_ON .AND. DIKE_PATH==1) CALL feeder_row(J,DK_PI(J),DK_PK(J))   ! (2026-12-25)
 
 
 !put in sills
@@ -341,6 +377,9 @@ IF (FEEDER_ON) CALL feeder_row(J,int(((REAL(J)-(Bterm))/Mterm)),int(((REAL(J)-(B
 
 I=int(((REAL(J)-(Bterm))/Mterm))
 K=int(((REAL(J)-(BtermZ))/MtermZ))
+IF (DIKE_PATH==1) THEN   ! (2026-12-25) the sill sits where the dike path ends
+ I=DK_PI(J); K=DK_PK(J)
+END IF
 
 IF (J>=SILL_WIDTH) THEN   ! (2026-12-18) every sill is placed: each footprint column keeps it above its own Moho (below)
 
@@ -379,7 +418,14 @@ END IF
 randomX=SILL_NX/2   !kept for record_intrusion_flux
 randomZ=SILL_NZ/2
 write(1882883,'(7I8)') ZZ,I,K,J-SILL_WIDTH+1,J,SILL_NX,SILL_NZ
-IF (I>3 .and. I<BASE_X-3) THEN
+!(2026-12-25, S3) a dike path that reached the ground vents (DESIGN_stress.md 1.4b, ending 1): the sill's volume
+!leaves at the surface (DIKE_VENTS; not erupted as lava yet), no sill is placed; its sizes are still drawn above, so
+!the random numbers of later sills are unchanged
+IF (DK_VENT) THEN
+ WRITE(987717,'(I8,2I6,ES14.6)') ZZ,I,K,REAL(SILL_NX*SILL_NZ*SILL_WIDTH,8)*deltaX*deltaY*deltaZ/1.0D9
+ CALL FLUSH(987717)
+END IF
+IF (I>3 .and. I<BASE_X-3 .and. .NOT. DK_VENT) THEN
 IF (K>3 .and. K<BASE_Z-3) THEN
 !write(10005,*)J,SILL_HEIGHT,randomL,randomX,I,SILL_WIDTH
 

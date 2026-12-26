@@ -380,8 +380,8 @@ END IF
 !(2026-12-24) crustal stress, stage 1 (DESIGN_stress.md), optional:
 !   STRESS_MODE (0 off, 1 analytic)
 !   TENSILE_STRENGTH(MPa) FRICTION POISSON
-!   TRIGGER_MODE DIKE_PATH SILL_DEPTH_MODE          (TRIGGER_MODE 1: wall failure, 2026-12-25; the others later)
-!   SOURCE_DP(MPa) SILL_ROTATION(deg) LOADS         (later steps)
+!   TRIGGER_MODE DIKE_PATH SILL_DEPTH_MODE          (TRIGGER_MODE 1: wall failure; DIKE_PATH, SILL_DEPTH_MODE 2026-12-25)
+!   SOURCE_DP(MPa) SILL_ROTATION(deg) LOADS         (SOURCE_DP, SILL_ROTATION for dike paths; LOADS later)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
 IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) STRESS_MODE
 IF (opt_ios/=0) STRESS_MODE=0
@@ -421,8 +421,17 @@ IF ((STRESS_MODE/=0 .AND. STRESS_MODE/=1) .OR. ST_TS<0.0 .OR. ST_MUF<0.0 .OR. ST
     STRESS_MODE,ST_TS/1.0D6,ST_MUF,ST_NU
  STOP
 END IF
-IF (DIKE_PATH/=0 .OR. SILL_DEPTH_MODE/=0 .OR. ST_LOADS/=0) THEN
- WRITE(*,*) 'read_input: DIKE_PATH, SILL_DEPTH_MODE and LOADS are not available yet (stress step S3)'
+IF (ST_LOADS/=0) THEN
+ WRITE(*,*) 'read_input: LOADS is not available yet (stress step S3)'
+ STOP
+END IF
+!(2026-12-25, S3) dike paths: DIKE_PATH 0 (straight dike line) or 1 (follows the stress; needs STRESS_MODE 1);
+!SILL_DEPTH_MODE 0 (drawn depth) or 1 (from the path; needs DIKE_PATH 1); SILL_ROTATION between 0 and 90 degrees
+IF ((DIKE_PATH/=0 .AND. DIKE_PATH/=1) .OR. (SILL_DEPTH_MODE/=0 .AND. SILL_DEPTH_MODE/=1) .OR. &
+    (DIKE_PATH==1 .AND. STRESS_MODE/=1) .OR. (SILL_DEPTH_MODE==1 .AND. DIKE_PATH/=1) .OR. &
+    ST_SILL_ROT<=0.0 .OR. ST_SILL_ROT>=90.0) THEN
+ WRITE(*,*) 'read_input: DIKE_PATH 0 or 1 (1 needs STRESS_MODE 1), SILL_DEPTH_MODE 0 or 1 (1 needs DIKE_PATH 1), '// &
+    '0 < SILL_ROTATION < 90:',DIKE_PATH,SILL_DEPTH_MODE,STRESS_MODE,ST_SILL_ROT
  STOP
 END IF
 IF (TRIGGER_MODE/=0 .AND. TRIGGER_MODE/=1) THEN
