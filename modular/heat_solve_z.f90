@@ -14,15 +14,19 @@ IF (JUNK) THEN
 !(2026-12-15) OpenMP: the lines of this sweep are independent (each reads only its own cells,
 !the coefficients and oldA), so they are shared among threads; results do not depend on the
 !number of threads. Scalars and the 1-D work arrays set per line are private.
-!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC) DEFAULT(SHARED) &
+!(2026-12-27) loop order J outer, I inner, blocks of 16 adjacent I lines per thread: consecutive lines share cache
+!lines (x is contiguous in memory), and neighboring threads seldom write the same cache line. Before, I outer and
+!J inner with one line per chunk, so each fetched cache line served one point (profile: this sweep cost 4-5x the
+!x sweep). Each line is solved exactly as before, so results are unchanged.
+!$OMP PARALLEL DO COLLAPSE(2) SCHEDULE(DYNAMIC,16) DEFAULT(SHARED) &
 !$OMP PRIVATE(HS_PK,HS_COEF,I,J,K,ConvergeCheck,ErrorCount,FSLOPECROCKER,FSLOPECROCKER11,FSLOPEDIKER,FreezeCrock,FreezeDike,ISEGD,MeltCrock,MeltDifference,MeltDike,PRESSURE_1,PRESSURE_2,PRESSURE_3,Residual2,P_Z,Q_Z,d_Z)
-DO I=2,BASE_X-1
-!----------I loop
+DO J=1,BASE_Y
+!----------J loop (2026-12-27: now the outer loop)
 
 
 !---------------------------
-DO J=1,BASE_Y
-!----------J loop
+DO I=2,BASE_X-1
+!----------I loop (2026-12-27: now the inner loop)
 
 
 MeltDifference=100.0

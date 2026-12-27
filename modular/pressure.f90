@@ -80,6 +80,8 @@ IF (PRESSURE_MODE==0) THEN
  RETURN
 END IF
 
+! (2026-12-27) OpenMP: columns are independent (each sums down its own column, in the same order as before)
+!$OMP PARALLEL DO COLLAPSE(2) PRIVATE(pI,pJ,pK,p_top,p_rho)
 DO pK=1,BASE_Z
  DO pI=1,BASE_X
   DO pJ=BASE_Y,JSRF(pI,pK)+1,-1
@@ -93,6 +95,7 @@ DO pK=1,BASE_Z
   END DO
  END DO
 END DO
+!$OMP END PARALLEL DO
 END SUBROUTINE update_pressure
 
 

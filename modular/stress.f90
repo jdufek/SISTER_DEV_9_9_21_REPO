@@ -138,6 +138,8 @@ s_yr=REAL(ZZ,8)*s_dt
 CALL tect_rates(s_yr,s_v)
 s_f=(SQRT(1.0D0+ST_MUF**2)+ST_MUF)**2
 s_ep=2.0D0*CH_SHEAR/(1.0D0-ST_NU)
+! (2026-12-27) OpenMP: every cell is independent (profile: 18% of the 8-thread step on the 100 m scenario grid)
+!$OMP PARALLEL DO PRIVATE(sI,sJ,sK,s_mat,s_lay,s_rate,s_tau,s_x,s_phi,s_z,s_pe,s_lo,s_hi,s_fm)
 DO sK=1,BASE_Z
  DO sJ=1,BASE_Y
   DO sI=1,BASE_X
@@ -176,6 +178,7 @@ DO sK=1,BASE_Z
   END DO
  END DO
 END DO
+!$OMP END PARALLEL DO
 END SUBROUTINE stress_step
 
 

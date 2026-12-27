@@ -79,10 +79,12 @@ ERUPT_REMOVED_MELT=0.0
 ERUPT_REMOVED_HEAT=0.0
 ERUPT_MELT_ENTHALPY=0.0
 
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+!(2026-12-27) loop bounds kept in the domain (as collapse_block's): with InjectZone(Z) as wide as the domain the
+!range began at 0, outside the arrays (found with bounds checking; the closure then moved cells outside the grid)
+DO I=MAX(1,INT((BASE_X/2)-InjectZone/2)),MIN(BASE_X,INT((BASE_X/2)+InjectZone/2))
  DO J=MAX(1,MINVAL(JMOHO)+INT(HT_MOHO_ERUPT/DY)),MAXVAL(JSRF)-INT(2000.0/DY)  !Avoiding erupting material in the upper 2 km (needed for effusive cases)
 !Currently upper 10 km above moho
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+  DO K=MAX(1,INT((BASE_Z/2)-InjectZoneZ/2)),MIN(BASE_Z,INT((BASE_Z/2)+InjectZoneZ/2))
 !(2026-12-18) window of this column: from HT_MOHO_ERUPT above its Moho (layer reference row JSURF-JLOFF) to 2 km
 !below its own ground (topography; the loop bounds above cover all columns)
 IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
@@ -106,10 +108,12 @@ Delta_Temp_Erupt_Sum=0.0
 Delta_Temp_Counter=0.0
 Temp_Erupt_Avg=0.0
 
-DO I=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
+!(2026-12-27) loop bounds kept in the domain (as collapse_block's): with InjectZone(Z) as wide as the domain the
+!range began at 0, outside the arrays (found with bounds checking; the closure then moved cells outside the grid)
+DO I=MAX(1,INT((BASE_X/2)-InjectZone/2)),MIN(BASE_X,INT((BASE_X/2)+InjectZone/2))
  DO J=MAX(1,MINVAL(JMOHO)+INT(HT_MOHO_ERUPT/DY)),MAXVAL(JSRF)
 !Currently upper 10 km above moho
-  DO K=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+  DO K=MAX(1,INT((BASE_Z/2)-InjectZoneZ/2)),MIN(BASE_Z,INT((BASE_Z/2)+InjectZoneZ/2))
 !(2026-12-18, step 6) the same window as the trigger above: not the upper 2 km (the removal ran to the ground, so
 !melt in the upper 2 km, such as a fresh effusive deposit, was erupted although it never triggered)
 IF (J<JMOHO(I,K)+INT(HT_MOHO_ERUPT/DY) .OR. J>JSRF(I,K)-INT(2000.0/DY)) CYCLE
@@ -591,8 +595,10 @@ SUBROUTINE erupt_closure
 IF (ERUPT_CLOSE) THEN
 ERUPT_NREMOVED=0.0
 IF (COLLAPSE_MODE==1) CALL collapse_block   ! (2026-12-20) the roof subsides as one block
-DO ICMP=(BASE_X/2)-InjectZone/2,(BASE_X/2)+InjectZone/2
- DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+!(2026-12-27) loop bounds kept in the domain (as collapse_block's): with InjectZone(Z) as wide as the domain the
+!range began at 0, outside the arrays (found with bounds checking; the closure then moved cells outside the grid)
+DO ICMP=MAX(1,INT((BASE_X/2)-InjectZone/2)),MIN(BASE_X,INT((BASE_X/2)+InjectZone/2))
+ DO KCMP=MAX(1,INT((BASE_Z/2)-InjectZoneZ/2)),MIN(BASE_Z,INT((BASE_Z/2)+InjectZoneZ/2))
   NCMP=INT(ERUPT_COLLAPSE(ICMP,KCMP)/DY)
   ER_FLAG=.FALSE.
   IF (NCMP>0) THEN
@@ -666,7 +672,9 @@ END DO
 !sides in: each x-row closes inward toward the domain center over its side cells. Rows are done from the top
 !down and their marks cleared, so a roof closure (air in the row) only moves rows already done.
 IF (EROOM_SIDE>0.0) THEN
-DO KCMP=(BASE_Z/2)-InjectZoneZ/2,(BASE_Z/2)+InjectZoneZ/2
+!(2026-12-27) loop bounds kept in the domain (as collapse_block's): with InjectZone(Z) as wide as the domain the
+!range began at 0, outside the arrays (found with bounds checking; the closure then moved cells outside the grid)
+DO KCMP=MAX(1,INT((BASE_Z/2)-InjectZoneZ/2)),MIN(BASE_Z,INT((BASE_Z/2)+InjectZoneZ/2))
  DO JCMP=BASE_Y,1,-1
   IF (.NOT. ANY(ERUPT_MARK(:,JCMP,KCMP))) CYCLE
   IF (ANY(MaterialSwitch(:,JCMP,KCMP)==AIR_MAT)) THEN

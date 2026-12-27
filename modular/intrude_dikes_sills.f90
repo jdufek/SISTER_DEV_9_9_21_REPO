@@ -264,6 +264,12 @@ DO J=DK_J0+15,(JSURF-randomL)   ! DK_J0: Moho row of the dike's start column (20
  MtermZ=((BASE_Z-1.0)/(basestartZ-baseendZ))
  K=int(((REAL(J)-(BtermZ))/MtermZ))
 
+!(2026-12-27) the straight path can leave the domain near its edges (I or K below 1 or above BASE_X, BASE_Z): it
+!read cells outside the arrays (found with bounds checking; the value read could change from run to run). Kept in
+!the domain, as the start column of a dike path (DIKE_PATH 1) is.
+I=MAX(1,MIN(BASE_X,I))
+K=MAX(1,MIN(BASE_Z,K))
+
 !write(997,*)3,Bterm,Mterm
 !write(997,*)4,I,K
 !write(997,*)5,BtermZ,MtermZ

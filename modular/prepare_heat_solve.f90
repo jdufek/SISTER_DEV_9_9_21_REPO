@@ -5,6 +5,8 @@
 SUBROUTINE prepare_heat_solve
 USE run
 IMPLICIT NONE
+DOUBLE PRECISION::ph_s,ph_m
+DOUBLE PRECISION,ALLOCATABLE::ph_p(:,:)
 !JUNK
 
 !Melt Anomoly
@@ -44,20 +46,45 @@ END DO
 !$OMP END PARALLEL DO
 
 
+! (2026-12-27) OpenMP: one partial sum per K plane (x fastest), planes added in K order: independent of the thread
+! count; differs from the earlier single running sum (I, J, K; K fastest) in the last digits only (output files
+! TotalSMeltStart/TotalMMeltStart). Original loop below, commented out.
+ALLOCATE(ph_p(2,BASE_Z)); ph_p=0.0D0
+!$OMP PARALLEL DO PRIVATE(I,J,K,ph_s,ph_m) SCHEDULE(STATIC)
+DO K=2,BASE_Z-1
+ ph_s=0.0D0; ph_m=0.0D0
+ DO J=2,BASE_Y-1
+  DO I=2,BASE_X-1
+   IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN
+    ph_s=ph_s+MeltFracCrockN1(I,J,K)
+   ELSE
+    ph_m=ph_m+MeltFracDikeN1(I,J,K)
+   END IF
+  END DO
+ END DO
+ ph_p(1,K)=ph_s; ph_p(2,K)=ph_m
+END DO
+!$OMP END PARALLEL DO
 TotalSMelt=0.0
 TotalMMelt=0.0
-
-DO I=2,BASE_X-1
- DO J=2,BASE_Y-1
-  DO K=2,BASE_Z-1
-IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) Then
-TotalSMelt=TotalSmelt+MeltFracCrockN1(I,J,K)
-ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
-TotalMMelt=TotalMMelt+ MeltFracDikeN1(I,J,K)
-END IF
- END DO
+DO K=2,BASE_Z-1
+ TotalSMelt=TotalSMelt+ph_p(1,K); TotalMMelt=TotalMMelt+ph_p(2,K)
 END DO
-END DO
+DEALLOCATE(ph_p)
+!TotalSMelt=0.0
+!TotalMMelt=0.0
+!
+!DO I=2,BASE_X-1
+! DO J=2,BASE_Y-1
+!  DO K=2,BASE_Z-1
+!IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) Then
+!TotalSMelt=TotalSmelt+MeltFracCrockN1(I,J,K)
+!ELSE IF (MaterialSwitch(I,J,K)==2 .OR. MaterialSwitch(I,J,K)==MANTLE_MAT) Then
+!TotalMMelt=TotalMMelt+ MeltFracDikeN1(I,J,K)
+!END IF
+! END DO
+!END DO
+!END DO
 
 write(499,*) TotalSMelt*deltaX*deltaY*deltaZ
 write(500,*) TotalMMelt*deltaX*deltaY*deltaZ

@@ -302,9 +302,38 @@ DOUBLE PRECISION,INTENT(IN)::e_hi,e_lo
 DOUBLE PRECISION,INTENT(OUT)::e_E,e_Vb
 INTEGER::e_m,e_i,e_j,e_k,e_mat
 DOUBLE PRECISION::e_dv,e_f,e_fres,e_rh,e_rl,e_ph,e_pl,e_b
+DOUBLE PRECISION,ALLOCATABLE::e_af(:),e_arh(:),e_arl(:),e_apl(:)
 e_dv=deltaX*deltaY*deltaZ
 e_fres=CRITICAL_MELT-0.1D0
 e_E=0.0; e_Vb=0.0
+! (2026-12-27) OpenMP: the cells' densities and gas fractions (ch_mix, the costly part) in parallel for a large body,
+! then the sums in the original cell order with the original expressions, so the results are unchanged
+IF (e_n>=256) THEN
+ ALLOCATE(e_af(e_n),e_arh(e_n),e_arl(e_n),e_apl(e_n))
+!$OMP PARALLEL DO PRIVATE(e_m,e_i,e_j,e_k,e_mat,e_ph,e_b) SCHEDULE(STATIC)
+ DO e_m=1,e_n
+  e_k=(e_list(e_m)-1)/(BASE_X*BASE_Y)+1; e_j=MOD((e_list(e_m)-1)/BASE_X,BASE_Y)+1; e_i=MOD(e_list(e_m)-1,BASE_X)+1
+  e_mat=MaterialSwitch(e_i,e_j,e_k)
+  IF (e_mat==2) THEN
+   e_af(e_m)=MeltFracDikeN1(e_i,e_j,e_k)
+  ELSE
+   e_af(e_m)=MeltFracCrockN1(e_i,e_j,e_k)
+  END IF
+  CALL ch_mix(e_mat,e_af(e_m),CHW(e_i,e_j,e_k),CHC(e_i,e_j,e_k),LITHO_P(e_i,e_j,e_k)+e_hi,LITHO_P(e_i,e_j,e_k), &
+    newA(e_i,e_j,e_k),e_arh(e_m),e_ph,e_b)
+  CALL ch_mix(e_mat,e_af(e_m),CHW(e_i,e_j,e_k),CHC(e_i,e_j,e_k),LITHO_P(e_i,e_j,e_k)+e_lo,LITHO_P(e_i,e_j,e_k), &
+    newA(e_i,e_j,e_k),e_arl(e_m),e_apl(e_m),e_b)
+ END DO
+!$OMP END PARALLEL DO
+ DO e_m=1,e_n
+  e_f=e_af(e_m); e_rh=e_arh(e_m); e_rl=e_arl(e_m); e_pl=e_apl(e_m)
+  e_E=e_E+e_dv*(e_rh/e_rl-1.0D0)
+  IF (e_f>CRITICAL_MELT) e_Vb=e_Vb+e_dv*(e_f-e_fres)*(1.0D0-e_pl+e_pl/e_f)
+ END DO
+ DEALLOCATE(e_af,e_arh,e_arl,e_apl)
+ e_E=e_E+REAL(e_n,8)*e_dv*3.0D0/(4.0D0*CH_SHEAR)*(e_hi-e_lo)
+ RETURN
+END IF
 DO e_m=1,e_n
  e_k=(e_list(e_m)-1)/(BASE_X*BASE_Y)+1; e_j=MOD((e_list(e_m)-1)/BASE_X,BASE_Y)+1; e_i=MOD(e_list(e_m)-1,BASE_X)+1
  e_mat=MaterialSwitch(e_i,e_j,e_k)
@@ -389,6 +418,7 @@ IMPLICIT NONE
 LOGICAL,INTENT(OUT)::ch_any,ch_cal
 INTEGER::ci,cj,ck,cn,cb,cm,cnb,cs,ctop,cd,cdir,cni,cnj,cnk,cq,cmat,cout,cic,ckc,ncol,c_ic,cnn
 INTEGER,ALLOCATABLE::c_stack(:),c_cnt(:),c_off(:),c_list(:),c_cols(:)
+INTEGER,ALLOCATABLE::c_pn(:),c_po(:),c_mob(:)   ! (2026-12-27) mobile cells per K plane, plane offsets, list
 DOUBLE PRECISION::cdv,cdt,cf,cfres,crho,cphi,cbeta,cpk,cfn,ctn,cdf,cq_e,cyr
 DOUBLE PRECISION::cV,cVold,c_psum,cVin,cdVr,cVav,cH,c_area,c_perim,cTw,cbm,cphis,cws,cnsh,cbet,ctau,c_dp0,c_dp,ceta,cfrac
 DOUBLE PRECISION::c_pu,c_dpmax,cVd,cdVe,cclose,c_dpa,cicen,ckcen,cerupted,cVmob,cVmax,c_dpall
@@ -438,11 +468,18 @@ IF (CH_RELAX==1) THEN
 END IF
 
 !---- 1. mobile cells and their labels
-CH_LAB=0
-cn=0
-DO ck=2,BASE_Z-1
- DO cj=2,BASE_Y-1
-  DO ci=2,BASE_X-1
+! (2026-12-27) OpenMP: the cells are marked in parallel (one K plane per thread at a time), counted per plane and
+! listed in grid order (c_mob, K, J, I with I fastest, as the loops ran); the flood fill and the cell lists (2) then
+! go through c_mob instead of the whole grid, in the same order, so labels and lists are unchanged.
+! Original serial loops kept below, commented out.
+ALLOCATE(c_pn(BASE_Z),c_po(BASE_Z))
+c_pn=0
+!$OMP PARALLEL DO PRIVATE(ci,cj,ck,cmat,cf) SCHEDULE(STATIC)
+DO ck=1,BASE_Z
+ DO cj=1,BASE_Y
+  DO ci=1,BASE_X
+   CH_LAB(ci,cj,ck)=0
+   IF (ck<2 .OR. ck>BASE_Z-1 .OR. cj<2 .OR. cj>BASE_Y-1 .OR. ci<2 .OR. ci>BASE_X-1) CYCLE
    cmat=MaterialSwitch(ci,cj,ck)
    IF (cmat==AIR_MAT .OR. cmat==MANTLE_MAT) CYCLE
    IF (cmat==2) THEN
@@ -452,17 +489,58 @@ DO ck=2,BASE_Z-1
    END IF
    IF (cf>CRITICAL_MELT) THEN
     CH_LAB(ci,cj,ck)=-1
-    cn=cn+1
+    c_pn(ck)=c_pn(ck)+1
    END IF
   END DO
  END DO
 END DO
+!$OMP END PARALLEL DO
+cn=0
+DO ck=1,BASE_Z
+ c_po(ck)=cn
+ cn=cn+c_pn(ck)
+END DO
+ALLOCATE(c_mob(MAX(1,cn)))
+!$OMP PARALLEL DO PRIVATE(ci,cj,ck,cm) SCHEDULE(STATIC)
+DO ck=2,BASE_Z-1
+ IF (c_pn(ck)==0) CYCLE
+ cm=c_po(ck)
+ DO cj=2,BASE_Y-1
+  DO ci=2,BASE_X-1
+   IF (CH_LAB(ci,cj,ck)==-1) THEN
+    cm=cm+1
+    c_mob(cm)=ci+BASE_X*(cj-1)+BASE_X*BASE_Y*(ck-1)
+   END IF
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+DEALLOCATE(c_pn,c_po)
+!CH_LAB=0
+!cn=0
+!DO ck=2,BASE_Z-1
+! DO cj=2,BASE_Y-1
+!  DO ci=2,BASE_X-1
+!   cmat=MaterialSwitch(ci,cj,ck)
+!   IF (cmat==AIR_MAT .OR. cmat==MANTLE_MAT) CYCLE
+!   IF (cmat==2) THEN
+!    cf=MeltFracDikeN1(ci,cj,ck)
+!   ELSE
+!    cf=MeltFracCrockN1(ci,cj,ck)
+!   END IF
+!   IF (cf>CRITICAL_MELT) THEN
+!    CH_LAB(ci,cj,ck)=-1
+!    cn=cn+1
+!   END IF
+!  END DO
+! END DO
+!END DO
 cnb=0
 IF (cn>0) THEN
  ALLOCATE(c_stack(cn))
- DO ck=2,BASE_Z-1
-  DO cj=2,BASE_Y-1
-   DO ci=2,BASE_X-1
+ DO cm=1,cn                                  ! (2026-12-27) was DO ck / DO cj / DO ci over the interior
+    cq=c_mob(cm)
+    ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
     IF (CH_LAB(ci,cj,ck)/=-1) CYCLE
     cnb=cnb+1
     CH_LAB(ci,cj,ck)=cnb
@@ -481,8 +559,6 @@ IF (cn>0) THEN
       END IF
      END DO
     END DO
-   END DO
-  END DO
  END DO
  DEALLOCATE(c_stack)
 END IF
@@ -490,35 +566,36 @@ END IF
 !---- 2. cell lists of the bodies (counting sort)
 ALLOCATE(c_cnt(MAX(1,cnb)),c_off(MAX(1,cnb)+1),c_list(MAX(1,cn)),c_cols(MAX(1,cn)))
 c_cnt=0
-DO ck=2,BASE_Z-1
- DO cj=2,BASE_Y-1
-  DO ci=2,BASE_X-1
-   IF (CH_LAB(ci,cj,ck)>0) c_cnt(CH_LAB(ci,cj,ck))=c_cnt(CH_LAB(ci,cj,ck))+1
-  END DO
- END DO
+DO cm=1,cn                                   ! (2026-12-27) through c_mob (grid order) instead of the whole grid
+ cq=c_mob(cm)
+ ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
+ IF (CH_LAB(ci,cj,ck)>0) c_cnt(CH_LAB(ci,cj,ck))=c_cnt(CH_LAB(ci,cj,ck))+1
 END DO
 c_off(1)=0
 DO cb=1,cnb
  c_off(cb+1)=c_off(cb)+c_cnt(cb)
 END DO
 c_cnt=0
-DO ck=2,BASE_Z-1
- DO cj=2,BASE_Y-1
-  DO ci=2,BASE_X-1
-   cb=CH_LAB(ci,cj,ck)
-   IF (cb>0) THEN
-    c_cnt(cb)=c_cnt(cb)+1
-    c_list(c_off(cb)+c_cnt(cb))=ci+BASE_X*(cj-1)+BASE_X*BASE_Y*(ck-1)
-   END IF
-  END DO
- END DO
+DO cm=1,cn                                   ! (2026-12-27) through c_mob, as above
+ cq=c_mob(cm)
+ ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
+ cb=CH_LAB(ci,cj,ck)
+ IF (cb>0) THEN
+  c_cnt(cb)=c_cnt(cb)+1
+  c_list(c_off(cb)+c_cnt(cb))=cq
+ END IF
 END DO
+DEALLOCATE(c_mob)
 
 !---- 2b. (2026-12-23) shells: hot rock split among the bodies by a flood from all of them at once (CH_HOT = owner)
 IF (CH_RELAX==1) THEN
  ALLOCATE(c_nh(MAX(1,cnb)),c_iT(MAX(1,cnb)),c_cap(MAX(1,cnb)))
  c_nh=0; c_iT=0.0
- CH_HOT=0
+ !$OMP PARALLEL DO PRIVATE(ck) SCHEDULE(STATIC)
+ DO ck=1,BASE_Z                              ! (2026-12-27) was CH_HOT=0 (serial)
+  CH_HOT(:,:,ck)=0
+ END DO
+ !$OMP END PARALLEL DO
  chs=0
  DO cb=1,cnb                                 ! cap of each body's shell (cells)
   cH=1.0D30
@@ -945,6 +1022,8 @@ DO cb=1,cnb
 END DO
 
 !---- 4. cells that are no longer mobile lose their overpressure; this step's marks are done
+! (2026-12-27) OpenMP, and CHPREV and CHNEW set in the same pass (were CHPREV=(CH_LAB>0); CHNEW=.FALSE. after it)
+!$OMP PARALLEL DO PRIVATE(ci,cj,ck) SCHEDULE(STATIC)
 DO ck=1,BASE_Z
  DO cj=1,BASE_Y
   DO ci=1,BASE_X
@@ -953,11 +1032,12 @@ DO ck=1,BASE_Z
     CHRHO(ci,cj,ck)=0.0
     IF (CH_RELAX==1) CHSV(ci,cj,ck)=0.0
    END IF
+   CHPREV(ci,cj,ck)=(CH_LAB(ci,cj,ck)>0)
+   CHNEW(ci,cj,ck)=.FALSE.
   END DO
  END DO
 END DO
-CHPREV=(CH_LAB>0)
-CHNEW=.FALSE.
+!$OMP END PARALLEL DO
 IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: this step's bodies become the stress sources for the next
  CALL st_bodies_end
  CALL FLUSH(987714)
