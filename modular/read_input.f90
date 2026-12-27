@@ -465,6 +465,14 @@ IF (MELT_SNAP<0) THEN
  WRITE(*,*) 'read_input: MELT_SNAP must be >= 0:',MELT_SNAP
  STOP
 END IF
+!(2026-12-26) SHELL_STRESS (1 corrected shell stress and wall tension, the default; 0 the original stage 1), optional
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ST_SHELL
+IF (opt_ios/=0) ST_SHELL=1
+IF (ST_SHELL/=0 .AND. ST_SHELL/=1) THEN
+ WRITE(*,*) 'read_input: SHELL_STRESS must be 0 or 1:',ST_SHELL
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &

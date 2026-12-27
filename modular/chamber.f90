@@ -399,6 +399,7 @@ INTEGER::cnerupt,cnarrest,cncal,cit
 LOGICAL::ctrig
 ! (2026-12-25) stress S2: body center (cell index of y), tectonic s_xx of the wall shell, wall tension
 DOUBLE PRECISION::cjcen,cSx,cnSx,cst_c(3),cst_r1,cst_r2,cst_tb,cst_tr,cst_t,cst_n(3),cst_rb
+DOUBLE PRECISION::cst_tr0,cst_dv,cst_lo,cst_hi,cst_dpm,cst_sv   ! (2026-12-26) SHELL_STRESS
 ! (2026-12-25) recharge cap
 DOUBLE PRECISION::c_capdp,c_flo,c_fhi,cfr,cdpt,c_dphi,c_dpunc
 ! (2026-12-22) Maxwell shell, check steps
@@ -699,8 +700,32 @@ DO cb=1,cnb
     cst_rb=MAX(cst_rb,((REAL(ci,8)-cicen)*deltaX)**2+((REAL(cj,8)-cjcen)*deltaY)**2+((REAL(ck,8)-ckcen)*deltaZ)**2)
    END DO
    cst_rb=SQRT(cst_rb)+0.5D0*MAX(deltaX,deltaY,deltaZ)
-   CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,0.0D0,cSx,cst_tb,cst_tr,cst_t,cst_n)
+   CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,0.0D0,cSx,0.0D0,0.0D0,cst_tb,cst_tr,cst_t,cst_n)
    c_capdp=MAX(0.0D0,2.0D0*(ST_TS-cst_tr))
+   ! (2026-12-26) SHELL_STRESS 1 with a shell: the wall tension at R1 or R2 (st_shell_t) with this step's shell
+   ! volume at that dP, dV_s = SV_old e + alpha beta_c V (1 - e) dP; the lowest dP that reaches TENSILE_STRENGTH,
+   ! by bisection (dP up to 1 GPa); tension and dP need not rise together, so the cap is the first crossing found
+   IF (ST_SHELL==1 .AND. calp>0.0D0) THEN
+    cst_tr0=cst_tr
+    cst_lo=0.0D0; cst_hi=1.0D9
+    cst_sv=cSVo*cex+calp*3.0D0/(4.0D0*CH_SHEAR)*cV*(1.0D0-cex)*cst_hi
+    CALL st_shell_t(cst_r1,cst_r2,cst_hi,cst_sv,calp,cst_tr0,cst_tb,cst_tr)
+    IF (cst_tb+cst_tr<ST_TS) THEN
+     c_capdp=1.0D30
+    ELSE
+     DO cit=1,40
+      cst_dpm=0.5D0*(cst_lo+cst_hi)
+      cst_sv=cSVo*cex+calp*3.0D0/(4.0D0*CH_SHEAR)*cV*(1.0D0-cex)*cst_dpm
+      CALL st_shell_t(cst_r1,cst_r2,cst_dpm,cst_sv,calp,cst_tr0,cst_tb,cst_tr)
+      IF (cst_tb+cst_tr>=ST_TS) THEN
+       cst_hi=cst_dpm
+      ELSE
+       cst_lo=cst_dpm
+      END IF
+     END DO
+     c_capdp=cst_hi
+    END IF
+   END IF
   END IF
   IF (c_dp>c_capdp) THEN
    c_dpunc=c_dp; c_dphi=c_dp; c_flo=0.0D0; c_fhi=1.0D0
@@ -754,7 +779,7 @@ DO cb=1,cnb
    cst_rb=MAX(cst_rb,((REAL(ci,8)-cicen)*deltaX)**2+((REAL(cj,8)-cjcen)*deltaY)**2+((REAL(ck,8)-ckcen)*deltaZ)**2)
   END DO
   cst_rb=SQRT(cst_rb)+0.5D0*MAX(deltaX,deltaY,deltaZ)
-  CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,c_dp,cSx,cst_tb,cst_tr,cst_t,cst_n)
+  CALL st_wall(cst_c,cst_r1,cst_r2,cst_rb,c_dp,cSx,cSVn,calp,cst_tb,cst_tr,cst_t,cst_n)   ! (2026-12-26) + shell
   ! (2026-12-25) the magma must also push: a wall failed by remote stress alone (dP <= 0) opens no dike
   IF (TRIGGER_MODE==1) ctrig=(cst_t>=ST_TS .AND. c_dp>0.0 .AND. cVav>0.0)
  END IF
@@ -861,7 +886,11 @@ DO cb=1,cnb
    ckcen,cE0/1.0D9,cVbx/1.0D9,cwo,cco,cwe,cce
 
  IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: the body as a stress source after this step's rules
-  CALL st_body_set(cb,cst_c,cst_r1,cst_r2,cst_rb,3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn)
+  ! (2026-12-26) SHELL_STRESS 1: the source outside R2 is the volume change at R2 (the shell's compression left out,
+  ! PyLith V2); 0: the cavity volume change dV_c as before
+  cst_dv=3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn
+  IF (ST_SHELL==1) cst_dv=3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn*(1.0D0+CH_NU)/(3.0D0*(1.0D0-CH_NU))
+  CALL st_body_set(cb,cst_c,cst_r1,cst_r2,cst_rb,cst_dv)
   ! (2026-12-25) a wall failure (any trigger) releases the tectonic stress of the wall rock: the dike (erupted, arrested
   ! or stalled) opens across the rock and takes up its strain, as diking accommodates extension. Same wall cells as
   ! T_w and the wall s_xx (CH_SHELL cells along the 6 axes from each body cell). Without it, stiff walls under
@@ -882,7 +911,7 @@ DO cb=1,cnb
    END DO
   END IF
   IF (cV>=CH_VOUT .OR. ctrig) WRITE(987714,'(I8,F12.1,I6,3F9.3,2F9.1,F10.4,ES12.4,4F10.4,3F7.3,2I3)') ZZ,cyr,cb, &
-    cst_c/1.0D3,cst_r1,cst_r2,c_dp/1.0D6,3.0D0/(4.0D0*CH_SHEAR)*cV*c_dpa+cSVn,cSx/1.0D6,cst_tb/1.0D6,cst_tr/1.0D6, &
+    cst_c/1.0D3,cst_r1,cst_r2,c_dp/1.0D6,cst_dv,cSx/1.0D6,cst_tb/1.0D6,cst_tr/1.0D6, &
     cst_t/1.0D6,cst_n,MERGE(1,0,ctrig),cout
  END IF
  !---- write back: the body's dP, and the mixture density of its cells for the next check

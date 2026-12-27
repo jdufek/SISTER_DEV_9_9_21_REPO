@@ -79,6 +79,7 @@ WRITE(987712,'(A,ES12.4)') "E' = 2G/(1-nu) (Pa)      ",s_ep
 WRITE(987712,'(A,2ES12.4)') 'VISC_A (Pa s) VISC_E (J/mol)',CH_VISC_A,CH_VISC_E
 WRITE(987712,'(A,2F8.4)')  'FRICTION mu, f           ',ST_MUF,s_f
 WRITE(987712,'(A,F8.3)')   'TENSILE_STRENGTH (MPa)   ',ST_TS/1.0D6
+WRITE(987712,'(A,I3)')    'SHELL_STRESS             ',ST_SHELL   ! (2026-12-26) 1 corrected Maxwell-shell source and tension
 WRITE(987712,'(A)') '# temperature (C) where the Maxwell time eta/G equals:'
 s_t=(/1.0D0,1.0D2,1.0D4,1.0D6/)
 DO s_n=1,4
@@ -303,6 +304,9 @@ DO s_b=1,ST_NB
   END DO
  ELSE                                              ! inside the relaxed shell (isotropic) or the body
   s_rr=s_m/MAX(s_r,ST_BR1(s_b))**3
+  ! (2026-12-26, SHELL_STRESS 1) uniform inside R2: s_m is then G dV_out/pi, so a relaxed shell carries the cavity
+  ! pressure throughout (PyLith V2); the original used the cavity dV_c and grew toward R1, up to (1+alpha) dP
+  IF (ST_SHELL==1) s_rr=s_m/ST_BR2(s_b)**3
   DO s_i=1,3
    s_s(s_i,s_i)=s_s(s_i,s_i)+s_rr
   END DO
@@ -314,13 +318,21 @@ END SUBROUTINE st_body_field
 ! wall tension of a body (S2): center s_c (m), radii s_r1, s_r2 (m), overpressure s_dp (Pa), tectonic s_xx s_sx (Pa,
 ! compression positive). Returns the body part s_tb = dP/2, the remote part s_tr (largest over the wall), their sum
 ! s_t and the wall direction s_nv where it is largest (Pa, tension positive). (s_r1: for the failure point, S3.)
-SUBROUTINE st_wall(s_c,s_r1,s_r2,s_rb,s_dp,s_sx,s_tb,s_tr,s_t,s_nv)
+! (2026-12-26) s_dvs (m3): the shell's relaxed volume dV_s; s_alp: its alpha (chamber.f90). With SHELL_STRESS 1 and a
+! shell (alpha > 0) the tension is the larger of the hoop stress at R1 and just outside R2 (PyLith V2, DESIGN_stress.md
+! 3.2), with beta_c V = pi R1^3/G and the relaxed fraction f = dV_s/(alpha beta_c V dP) (0..1):
+!   at R1: dP/2 - (3/2) dV_s/(alpha beta_c V) + (1 - f) T_remote
+!   at R2: (1/2)(R1/R2)^3 (dP + dV_s (1+nu)/(3(1-nu))/(beta_c V)) + f T_remote
+! The remote term moves from the cavity wall to the shell edge as the shell relaxes (the split by f is an
+! interpolation, not checked against PyLith); s_tb and s_tr are then the body and remote parts at the chosen place.
+SUBROUTINE st_wall(s_c,s_r1,s_r2,s_rb,s_dp,s_sx,s_dvs,s_alp,s_tb,s_tr,s_t,s_nv)
 USE run
 IMPLICIT NONE
-DOUBLE PRECISION,INTENT(IN)::s_c(3),s_r1,s_r2,s_rb,s_dp,s_sx
+DOUBLE PRECISION,INTENT(IN)::s_c(3),s_r1,s_r2,s_rb,s_dp,s_sx,s_dvs,s_alp
 DOUBLE PRECISION,INTENT(OUT)::s_tb,s_tr,s_t,s_nv(3)
 INTEGER::s_k,s_i
 DOUBLE PRECISION::s_s(3,3),s_g(3,3),s_pm(3,3),s_w(3,3),s_n(3),s_trg,s_nsn,s_a,s_b,s_cc,s_tw,s_tw2,s_l
+DOUBLE PRECISION::s_tr0
 s_tb=0.5D0*s_dp
 CALL st_body_field(s_c,MAX(s_rb,s_r1),s_s)         ! other bodies (compression positive), near-field guard
 s_s(1,1)=s_s(1,1)+s_sx; s_s(3,3)=s_s(3,3)+ST_NU*s_sx
@@ -345,8 +357,37 @@ DO s_k=1,406
   s_tr=s_l; s_nv=s_n
  END IF
 END DO
+s_tr0=s_tr
+CALL st_shell_t(s_r1,s_r2,s_dp,s_dvs,s_alp,s_tr0,s_tb,s_tr)   ! (2026-12-26) relaxing shell: R1 or R2
 s_t=s_tb+s_tr
 END SUBROUTINE st_wall
+
+
+! (2026-12-26) body and remote parts of the wall tension with a relaxing Maxwell shell (SHELL_STRESS 1; formulas in the
+! st_wall header): radii s_r1, s_r2 (m), overpressure s_dp (Pa), shell volume s_dvs (m3) and alpha s_alp, remote
+! tension at the cavity wall s_tr0 (Pa, largest over the wall). Without a shell, or with SHELL_STRESS 0: dP/2 and s_tr0.
+SUBROUTINE st_shell_t(s_r1,s_r2,s_dp,s_dvs,s_alp,s_tr0,s_tb,s_tr)
+USE run
+IMPLICIT NONE
+DOUBLE PRECISION,INTENT(IN)::s_r1,s_r2,s_dp,s_dvs,s_alp,s_tr0
+DOUBLE PRECISION,INTENT(OUT)::s_tb,s_tr
+DOUBLE PRECISION::s_bcv,s_fr,s_t1,s_t2
+s_tb=0.5D0*s_dp; s_tr=s_tr0
+IF (ST_SHELL/=1 .OR. s_alp<=0.0D0 .OR. s_r2<=s_r1) RETURN
+s_bcv=3.14159265358979D0*s_r1**3/CH_SHEAR          ! beta_c V of the elastic cavity
+IF (s_dp>0.0D0) THEN
+ s_fr=MAX(0.0D0,MIN(1.0D0,s_dvs/(s_alp*s_bcv*s_dp)))
+ELSE
+ s_fr=MERGE(1.0D0,0.0D0,s_dvs>0.0D0)
+END IF
+s_t1=0.5D0*s_dp-1.5D0*s_dvs/(s_alp*s_bcv)
+s_t2=0.5D0*(s_r1/s_r2)**3*(s_dp+s_dvs*(1.0D0+CH_NU)/(3.0D0*(1.0D0-CH_NU))/s_bcv)
+IF (s_t1+(1.0D0-s_fr)*s_tr0>=s_t2+s_fr*s_tr0) THEN
+ s_tb=s_t1; s_tr=(1.0D0-s_fr)*s_tr0
+ELSE
+ s_tb=s_t2; s_tr=s_fr*s_tr0
+END IF
+END SUBROUTINE st_shell_t
 
 
 ! (2026-12-25, S3) eigenvalues s_w (ascending) and unit eigenvectors s_v(:,n) of a symmetric 3x3 matrix (Jacobi)

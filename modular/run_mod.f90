@@ -394,6 +394,12 @@ DOUBLE PRECISION::MS_F=0.1D0,MS_R=2000.0D0,MS_P=1.0D0
 ! (2026-12-26) MELT_SNAP (INPUT, optional): every MELT_SNAP steps write the cells with melt fraction above 0.005 to
 ! MELT_SNAPS, and with it on each dike cell (row, column) to DIKE_CELLS; output only (for animations). 0 (default): off.
 INTEGER::MELT_SNAP=0
+! (2026-12-26) SHELL_STRESS (INPUT, optional): 1 (default) the stage-1 corrections for a relaxing Maxwell shell from
+! the PyLith check V2 (DESIGN_stress.md 3.2): a body's stress outside R2 comes from the volume change at R2,
+! dV_out = beta_c V dP + dV_s (1+nu)/(3(1-nu)), uniform G dV_out/(pi R2^3) inside R2; the wall tension is the larger of
+! the hoop stress at R1, dP/2 - (3/2) dV_s/(alpha beta_c V), and at R2, G dV_out/(2 pi R2^3), each with its share of
+! the remote (Goodier) term. 0: the original stage 1 (cavity dV_c as the source, T = dP/2 + remote at R1).
+INTEGER::ST_SHELL=1
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;
