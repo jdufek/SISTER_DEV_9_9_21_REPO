@@ -516,6 +516,9 @@ DO s_it=1,100*BASE_Y
  IF (s_j>=s_j0+15) THEN
   s_mat=MaterialSwitch(s_i,s_j,s_k)
   s_fm=MAX(MeltFracCrockN1(s_i,s_j,s_k),MeltFracDikeN1(s_i,s_j,s_k))
+  IF (CAP_DMAX>0.0D0) THEN   ! (2026-12-28) CAPTURE_DEPTH: melt deeper than this is crossed
+   IF ((REAL(JSRF(s_i,s_k)-s_j,8)+0.5D0)*deltaY>CAP_DMAX) s_fm=0.0D0
+  END IF
   IF (s_mat/=AIR_MAT .AND. s_fm>CAPTURE_F) THEN   ! (2026-12-25) CRITICAL_MELT unless CAPTURE_MELT is set
    s_end=2; s_je=s_j+1
    s_pi(s_je)=s_i; s_pk(s_je)=s_k

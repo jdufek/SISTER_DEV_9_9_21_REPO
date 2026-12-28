@@ -269,6 +269,9 @@ DO J=DK_J0+15,(JSURF-randomL)   ! DK_J0: Moho row of the dike's start column (20
 !the domain, as the start column of a dike path (DIKE_PATH 1) is.
 I=MAX(1,MIN(BASE_X,I))
 K=MAX(1,MIN(BASE_Z,K))
+IF (CAP_DMAX>0.0D0) THEN   ! (2026-12-28) CAPTURE_DEPTH: melt deeper than this is crossed
+ IF ((REAL(JSRF(I,K)-J,8)+0.5D0)*deltaY>CAP_DMAX) CYCLE
+END IF
 
 !write(997,*)3,Bterm,Mterm
 !write(997,*)4,I,K
@@ -357,6 +360,9 @@ IF (MUSH_STEER==1) THEN
      IF (MS_BD2>=0.0D0 .AND. MS_D2>=MS_BD2) CYCLE   ! keep the nearest; on a tie the lower row (rows go up)
      IF ((REAL(MS_II-MS_IS,8)*deltaX)**2+(REAL(MS_KK-MS_KS,8)*deltaZ)**2>(REAL(J+1-DK_J0,8)*deltaY)**2) CYCLE
      IF (MaterialSwitch(MS_II,J,MS_KK)==AIR_MAT) CYCLE
+     IF (CAP_DMAX>0.0D0) THEN   ! (2026-12-28) CAPTURE_DEPTH: no steering to mush deeper than this
+      IF ((REAL(JSRF(MS_II,MS_KK)-J,8)+0.5D0)*deltaY>CAP_DMAX) CYCLE
+     END IF
      MS_FM=MAX(MeltFracCrockN1(MS_II,J,MS_KK),MeltFracDikeN1(MS_II,J,MS_KK))
      IF (MS_FM<=MS_F) CYCLE
      MS_BD2=MS_D2; MS_BI=MS_II; MS_BJ=J; MS_BK=MS_KK
