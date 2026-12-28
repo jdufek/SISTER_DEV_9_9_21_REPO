@@ -605,6 +605,14 @@ INTEGER,INTENT(IN)::mc_mat
 DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_tt,mc_f1,mc_f2,mc_c,mc_lc
 DOUBLE PRECISION,INTENT(OUT)::mc_su,mc_sp
 DOUBLE PRECISION::mc_ts,mc_s,mc_coef,mc_la1,mc_la2,mc_dl1,mc_dl2
+! (2026-12-27) fast path: a solid or molten cell (slope 0) whose melt fraction has not changed this step (f1 = f2)
+! has Su = 0 exactly (both forms below reduce to mc_c*0); Sp is 0 or -0, which enters the solver only as
+! ap0+alpha+beta-Sp, so 0 gives the same result. Most cells of a large grid are solid, so this skips the lookups.
+IF (mc_f1==mc_f2 .AND. (mc_f2<=0.0 .OR. mc_f2>=1.0)) THEN
+ mc_su=0.0D0
+ mc_sp=0.0D0
+ RETURN
+END IF
 CALL mc_lin(mc_mat,mc_pk,mc_tt,mc_f2,mc_ts,mc_s)
 IF (mc_thermo(mc_mat)) THEN
  CALL mc_lam(mc_mat,mc_pk,mc_f1,mc_lc,mc_la1,mc_dl1)
@@ -643,6 +651,16 @@ PURE DOUBLE PRECISION FUNCTION mc_update(mc_mat,mc_pk,mc_tt,mc_f2,mc_relax)
 INTEGER,INTENT(IN)::mc_mat
 DOUBLE PRECISION,INTENT(IN)::mc_pk,mc_tt,mc_f2,mc_relax
 DOUBLE PRECISION::mc_ts,mc_s,mc_f,mc_ft
+! (2026-12-27) fast path: a solid cell (f2 = 0) below the lowest solidus of its curve stays at 0 (below: slope 0,
+! f(T) = 0, so f2+relax*(0-f2) clamped to 0 and 1 is 0)
+IF (mc_f2==0.0 .AND. mc_mat>=0 .AND. mc_mat<=99) THEN
+ IF (MCV_ID(mc_mat)>0) THEN
+  IF (mc_tt<=MCV_TLO(MCV_ID(mc_mat))) THEN
+   mc_update=0.0D0
+   RETURN
+  END IF
+ END IF
+END IF
 CALL mc_lin(mc_mat,mc_pk,mc_tt,mc_f2,mc_ts,mc_s)
 mc_ft=mc_frac(mc_mat,mc_pk,mc_tt)
 IF (mc_s>0.0) THEN
