@@ -473,6 +473,15 @@ IF (ST_SHELL/=0 .AND. ST_SHELL/=1) THEN
  WRITE(*,*) 'read_input: SHELL_STRESS must be 0 or 1:',ST_SHELL
  STOP
 END IF
+!(2026-12-27) WRITEOUT_SET (0 lean write-out: TEMP, COMPOSITION, MELT_FRACTION, DENSITY and the model fields; the
+!default. 1 full: also the composition, zircon, partial-melt and 2-D fields), optional
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) WO_SET
+IF (opt_ios/=0) WO_SET=0
+IF (WO_SET/=0 .AND. WO_SET/=1) THEN
+ WRITE(*,*) 'read_input: WRITEOUT_SET must be 0 or 1:',WO_SET
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &

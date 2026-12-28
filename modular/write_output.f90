@@ -14,6 +14,45 @@ write(111) MaterialSwitchReal
 IF (SED_ON) write(987679) DBLE(SEDMARK)   ! (2026-12-20) sediment marker, file SEDIMENT
 IF (CHAMBER_MODE==1) write(987690) PEX/1.0D6   ! (2026-12-21) overpressure (MPa), file CHAMBER_DP
 IF (STRESS_MODE==1) CALL stress_output   ! (2026-12-24) STRESS_XX (MPa) and STRESS_PROFILE
+!(2026-12-27) WRITEOUT_SET (INPUT, optional): 0 lean (default): TEMP, COMPOSITION, MELT_FRACTION and DENSITY (plus
+!SEDIMENT, CHAMBER_DP and STRESS_XX above when those models are on), the fields the analyses read; the composition,
+!zircon and 2-D fields are not computed (before, they were computed at every write-out and not written, ~37 s
+!per write-out on the 38 M-cell grid). 1 full: every field below (as the compile-time WRITE_ALL_OUTPUT did).
+IF (WO_SET==0) THEN
+!$OMP PARALLEL DO PRIVATE(I,J,K)
+DO K=1,BASE_Z
+ DO J=1,BASE_Y
+  DO I=1,BASE_X
+   IF (MaterialSwitch(I,J,K)/=2 .AND. MaterialSwitch(I,J,K)/=MANTLE_MAT) THEN   ! as in the full branch below
+    TOTAL_MELT(I,J,K)=MeltFracCrockN2(I,J,K)
+   ELSE
+    TOTAL_MELT(I,J,K)=MeltFracDikeN2(I,J,K)
+   END IF
+  END DO
+ END DO
+END DO
+!$OMP END PARALLEL DO
+write(211012) TOTAL_MELT
+write(70010) DENSITY
+K=BASE_Z/2
+DO I=1,BASE_X
+ DO J=1,BASE_Y
+  MELT_TEMP_2D(I,J)=newA(I,J,K)
+  MELT_FRAC_2D(I,J)=TOTAL_MELT(I,J,K)
+ END DO
+END DO
+OPEN(700052,FILE='LATEST_TEMP')
+write(700052,300) MELT_TEMP_2D
+CLOSE(700052)
+OPEN(700062,FILE='LATEST_MELT_FRACTION')
+write(700062,300) MELT_FRAC_2D
+CLOSE(700062)
+I=BASE_X/2   ! center-column profile, as in the full branch (PROFILE_1D_FRAC needs the full fields)
+K=BASE_Z/2
+DO J=1,BASE_Y
+write(4234777,801) ZSRF(I,K)-REAL(J)*deltaY,newA(I,J,K),density(I,J,K),POROSITY(I,J,K)
+END DO
+ELSE   ! WO_SET==1: full write-out (the original code)
 !write(601,300) density
 !write(602,300) cp
 !write(603,300) k
@@ -111,11 +150,14 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_11(PVAL,XVAL)+((x-.05*REAL(XVA
 
 !density(I,J,K)=6.184E0*(x**3) + 5.891E1*(x**2) - 3.026E2*(x) + 2.739E3
 IF (x>0.455) THEN
-density(I,J,K)= 1000.*(1.022E-1*(x**2) + 7.226E-2*(x) + 2.019E0)
+!(2026-12-27) the output routine no longer sets the model's density: these legacy formulas overwrote density for every
+!rock type at each write-out, after update_properties, so the next step's heat solve used them instead of the MELTS
+!densities (the write-out interval changed the physics). DENSITY now writes the density the model uses. Lines kept, commented.
+!density(I,J,K)= 1000.*(1.022E-1*(x**2) + 7.226E-2*(x) + 2.019E0)
 ELSE IF (x>0.0 .and. x<.455) THEN
-density(I,J,K)= 1000.*(1.3685E0*(x**2) - 5.5725E-1*(x) + 1.7798E0)
+!density(I,J,K)= 1000.*(1.3685E0*(x**2) - 5.5725E-1*(x) + 1.7798E0)
 ELSE
-density(I,J,K)=2600.0
+!density(I,J,K)=2600.0
 END IF
 
 
@@ -170,7 +212,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_6(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)=-1.651E2*(x**6) + 5.168E2*(x**5) - 5.925E2*(x**4) + 2.915E2*(x**3) -5.203E1*(x**2) + 4.473E0*(x) + 1.048E0
 !MELT_K2O(I,J,K)= 3.809E0*(x**2) - 9.230E0*(x) + 7.709E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(3.679E2*(x**2) - 2.565E-1*(x) + 2.443E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(3.679E2*(x**2) - 2.565E-1*(x) + 2.443E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=183.0+(1-x)*7.2
 END IF
 
@@ -216,7 +258,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_5(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)= 1.4855E-1*(x**3) + 1.1277E0*(x**2) + 2.7080E0*(x) + 1.7834E-1
 !MELT_K2O(I,J,K)= -2.9663E1*(x**4) + 7.6790E1*(x**3) - 6.7135E1*(x**2) + 1.7774E1*(x) +5.4519E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(1.607E-2*(x**2) - 2.10E-1*(x) + 2.540E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(1.607E-2*(x**2) - 2.10E-1*(x) + 2.540E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=157.+(1-x)*18.1
 END IF
 
@@ -263,7 +305,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_4(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)= 6.91042E1*(x**5) - 1.93472E2*(x**4) + 2.01393E2*(x**3) - 9.51958E1*(x**2)+ 1.77102E1*x + 3.80689E0
 !MELT_K2O(I,J,K)= -1.05442E2*(x**5) + 3.03724E2*(x**4) - 3.29817E2*(x**3) + 1.69161E2*(x**2)- 4.29081E1*(x) + 5.71695E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.*(-2.355E-2*(x**2) - 1.949E-1*(x) + 2.650E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.*(-2.355E-2*(x**2) - 1.949E-1*(x) + 2.650E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=35.+(1-x)*12.1
 END IF
 
@@ -310,7 +352,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_3(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)= 1.8908E1*(x**4) - 3.7544E1*(x**3) + 1.6484E1*(x**2) + 3.5347E0*(x) +1.3152E0
 !MELT_K2O(I,J,K)= 2.7898E1*(x**4) - 7.1970E1*(x**3) + 6.7849E1*(x**2) - 2.9151E1*(x) +6.0633E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=1000.0*(4.257E-1*(x**4) - 1.921E0*(x**3) + 2.209E0*(x**2) - 1.095E0*(x) + 3.135E0)
+!density(I,J,K)=1000.0*(4.257E-1*(x**4) - 1.921E0*(x**3) + 2.209E0*(x**2) - 1.095E0*(x) + 3.135E0)
 MELT_ZR(I,J,K)=151.+(1-x)*12.4
 END IF
 
@@ -356,7 +398,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_1(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)= 1.9422E1*(x**4) - 2.6906E1*(x**3) - 2.4545E0*(x**2) + 1.1034E1*(x) +1.7173E0
 !MELT_K2O(I,J,K)= 2.5804E1*(x**4) - 6.6999E1*(x**3) + 6.4173E1*(x**2) - 2.8456E1*(x) +6.1668E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=1000.0*(-3.107E0*(x**5) + 1.093E1*(x**4) - 1.288E1*(x**3) + 5.658E0*(x**2) - 9.759E-1*(x) + 3.174E0)
+!density(I,J,K)=1000.0*(-3.107E0*(x**5) + 1.093E1*(x**4) - 1.288E1*(x**3) + 5.658E0*(x**2) - 9.759E-1*(x) + 3.174E0)
 MELT_ZR(I,J,K)=68.+(1-x)*4.5
 END IF
 
@@ -402,7 +444,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_2(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)= -3.6120E1*(x**4) + 9.5147E1*(x**3) - 8.7389E1*(x**2) + 2.8420E1*(x) +2.3545E0
 !MELT_K2O(I,J,K)= 7.2262E0*(x**4) - 2.1008E1*(x**3) + 2.3068E1*(x**2) - 1.1954E1*(x) +2.9731E0
 !MELT_H2O(I,J,K)=-3.5363E1*(x**5) + 1.0582E2*(x**4) - 1.2104E2*(x**3) + 6.6449E1*(x**2) - 1.8057E1*(x) + 4.2521E0
-density(I,J,K)= 1000.*( 2.187E0*(x**4) - 4.564E0*(x**3) + 2.898E0*(x**2) - 9.230E-1*(x) +3.229E0)
+!density(I,J,K)= 1000.*( 2.187E0*(x**4) - 4.564E0*(x**3) + 2.898E0*(x**2) - 9.230E-1*(x) +3.229E0)
 MELT_ZR(I,J,K)=100.0+(1.0-x)*20.5
 END IF
 
@@ -629,7 +671,7 @@ END DO
 END DO
 
 
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(211001) Melt1
 write(211002) Melt2
 write(211003) Melt3
@@ -639,16 +681,18 @@ write(211006) Melt6
 write(211011) Melt11
 END IF   !WRITE_ALL_OUTPUT
 write(211012) TOTAL_MELT
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(211013) EX_WATER
 write(211014) SOLID_FRACTION
 END IF   !WRITE_ALL_OUTPUT
 
 
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(70013) VOLUMECHANGE
-write(70014) PRESSURECHANGE
-write(70015) MU
+!(2026-12-27) units: PRESSURECHANGE and MU went to 70014 and 70015 (files VOLUMECHANGE_2D and PRESSURECHANGE); now
+!their own files PRESSURECHANGE (70015) and MU (70017); the 2-D slices likewise below
+write(70015) PRESSURECHANGE
+write(70017) MU
 write(49999) MELT_SIO2
 write(50000) MELT_AL2O3
 write(50001) MELT_CAO
@@ -658,7 +702,7 @@ write(50004) MELT_H2O
 write(70008) PRESSURE
 END IF   !WRITE_ALL_OUTPUT
 write(70010) DENSITY
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(700101) MELT_DENSITY
 write(700102) SOLID_DENSITY
 write(50006) MELT_ZR
@@ -688,7 +732,7 @@ VOLUMECHANGE_2D(I,J)=VOLUMECHANGE(I,J,K)
 PRESSURECHANGE_2D(I,J)=PRESSURECHANGE(I,J,K)
 MU_2D(I,J)=MU(I,J,K)
 MELT_TIO2_2D(I,J)=MELT_TIO2(I,J,K)
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(169999,301) REAL(I)*deltaX,REAL(JSRF(I,K)-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0), MELT_SIO2(I,J,K)
 write(170000,301) REAL(I)*deltaX,REAL(JSRF(I,K)-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0),MELT_AL2O3(I,J,K)
 write(170001,301) REAL(I)*deltaX,REAL(JSRF(I,K)-J)*deltaY, REAL(ZZ)*deltaTime/(86400.0*365.0),MELT_CAO(I,J,K)
@@ -710,7 +754,7 @@ END IF   !WRITE_ALL_OUTPUT
 END DO
 END DO
 
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(69999) MELT_SIO2_2D
 write(70000) MELT_AL2O3_2D
 write(70001) MELT_CAO_2D
@@ -723,7 +767,7 @@ OPEN(700052,FILE='LATEST_TEMP')
 write(700052,300) MELT_TEMP_2D
 CLOSE(700052)
 
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(70006) MELT_FRAC_2D
 END IF   !WRITE_ALL_OUTPUT
 OPEN(700062,FILE='LATEST_MELT_FRACTION')
@@ -731,7 +775,7 @@ write(700062,300) MELT_FRAC_2D
 CLOSE(700062)
 
 
-IF (WRITE_ALL_OUTPUT) THEN   !fields no post-processing reads (2026-12-15)
+IF (WO_SET==1) THEN   !fields no post-processing reads (2026-12-15; 2026-12-27 WRITEOUT_SET 1 instead of WRITE_ALL_OUTPUT)
 write(70007) DENSITY_2D
 write(90007) COMP_2D
 write(100007) TEMP_2D
@@ -739,10 +783,11 @@ write(70009) PRESSURE_2D
 write(70011) MELT_ZR_2D
 write(70012) ZrsatDif_2D
 write(70014) VOLUMECHANGE_2D
-write(70015) PRESSURECHANGE_2D
-write(70016) MU_2D
+write(70016) PRESSURECHANGE_2D   ! (2026-12-27) was 70015 (file PRESSURECHANGE)
+write(70018) MU_2D               ! (2026-12-27) was 70016 (file PRESSURECHANGE_2D)
 write(70019) MELT_TIO2_2D
 END IF   !WRITE_ALL_OUTPUT
+END IF   ! WO_SET (2026-12-27)
 deptha=INT((randomL+((ZSURF-BASE_CRUST)/(HEIGHT/BASE_Y)))/2)+1-SILL_WIDTH
 depthb=randomL-INT(SILL_WIDTH/2)
 horiza=dikelocation !+PDIKE/2

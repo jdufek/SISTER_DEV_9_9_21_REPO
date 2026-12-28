@@ -400,6 +400,8 @@ INTEGER::MELT_SNAP=0
 ! the hoop stress at R1, dP/2 - (3/2) dV_s/(alpha beta_c V), and at R2, G dV_out/(2 pi R2^3), each with its share of
 ! the remote (Goodier) term. 0: the original stage 1 (cavity dV_c as the source, T = dP/2 + remote at R1).
 INTEGER::ST_SHELL=1
+! (2026-12-27) WRITEOUT_SET (INPUT, optional): 0 lean write-out (default), 1 full (write_output.f90)
+INTEGER::WO_SET=0
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;

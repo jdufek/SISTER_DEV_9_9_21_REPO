@@ -93,11 +93,14 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_11(PVAL,XVAL)+((x-.05*REAL(XVA
 !MELT_H2O(I,J,K)=2.1773E2*(x**6) - 7.8801E2*(x**5) + 1.14056E3*(x**4) -8.44526E2*(x**3) +3.40027E2*(x**2) - 7.31031E1*(x) + 8.9835E0
 
 IF (x>0.455) THEN
-density(I,J,K)= 1000.*(1.022E-1*(x**2) + 7.226E-2*(x) + 2.019E0)
+!(2026-12-27) the output routine no longer sets the model's density: these legacy formulas overwrote density for every
+!rock type at each write-out, after update_properties, so the next step's heat solve used them instead of the MELTS
+!densities (the write-out interval changed the physics). DENSITY now writes the density the model uses. Lines kept, commented.
+!density(I,J,K)= 1000.*(1.022E-1*(x**2) + 7.226E-2*(x) + 2.019E0)
 ELSE IF (x>0.0 .and. x<.455) THEN
-density(I,J,K)= 1000.*(1.3685E0*(x**2) - 5.5725E-1*(x) + 1.7798E0)
+!density(I,J,K)= 1000.*(1.3685E0*(x**2) - 5.5725E-1*(x) + 1.7798E0)
 ELSE
-density(I,J,K)=2600.0
+!density(I,J,K)=2600.0
 END IF
 
 
@@ -151,7 +154,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_6(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_NA2O(I,J,K)=-1.651E2*(x**6) + 5.168E2*(x**5) - 5.925E2*(x**4) +2.915E2*(x**3) -5.203E1*(x**2) + 4.473E0*(x) + 1.048E0
 !MELT_K2O(I,J,K)= 3.809E0*(x**2) - 9.230E0*(x) + 7.709E0
 !MELT_H2O(I,J,K)=.01
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(3.679E2*(x**2) - 2.565E-1*(x) +2.443E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(3.679E2*(x**2) - 2.565E-1*(x) +2.443E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=183.0+(1-x)*7.2
 END IF
 
@@ -197,7 +200,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_5(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_H2O(I,J,K)=.01
 
 
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(1.607E-2*(x**2) - 2.10E-1*(x) +2.540E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.0*(1.607E-2*(x**2) - 2.10E-1*(x) +2.540E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=157.+(1-x)*18.1
 END IF
 
@@ -242,7 +245,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_4(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_H2O(I,J,K)=.01
 
 
-density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.*(-2.355E-2*(x**2) - 1.949E-1*(x) +2.650E0))+(1000.0*POROSITY(I,J,K))
+!density(I,J,K)=(1.0-POROSITY(I,J,K))*(1000.*(-2.355E-2*(x**2) - 1.949E-1*(x) +2.650E0))+(1000.0*POROSITY(I,J,K))
 MELT_ZR(I,J,K)=35.+(1-x)*12.1
 END IF
 
@@ -287,7 +290,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_3(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_H2O(I,J,K)=.01
 
 
-density(I,J,K)=1000.0*(4.257E-1*(x**4) - 1.921E0*(x**3) + 2.209E0*(x**2) -1.095E0*(x) + 3.135E0)
+!density(I,J,K)=1000.0*(4.257E-1*(x**4) - 1.921E0*(x**3) + 2.209E0*(x**2) -1.095E0*(x) + 3.135E0)
 MELT_ZR(I,J,K)=151.+(1-x)*12.4
 END IF
 
@@ -330,7 +333,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_1(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_K2O(I,J,K)= 2.5804E1*(x**4) - 6.6999E1*(x**3) + 6.4173E1*(x**2) -2.8456E1*(x) +6.1668E0
 !MELT_H2O(I,J,K)=.01
 
-density(I,J,K)=1000.0*(-3.107E0*(x**5) + 1.093E1*(x**4) - 1.288E1*(x**3) +5.658E0*(x**2) - 9.759E-1*(x) + 3.174E0)
+!density(I,J,K)=1000.0*(-3.107E0*(x**5) + 1.093E1*(x**4) - 1.288E1*(x**3) +5.658E0*(x**2) - 9.759E-1*(x) + 3.174E0)
 MELT_ZR(I,J,K)=68.+(1-x)*4.5
 END IF
 
@@ -378,7 +381,7 @@ MELT_H2O(I,J,K)=((.05*REAL(XVAL1)-x)/.05)*OXIDE15_2(PVAL,XVAL)+((x-.05*REAL(XVAL
 !MELT_K2O(I,J,K)= 7.2262E0*(x**4) - 2.1008E1*(x**3) + 2.3068E1*(x**2) -1.1954E1*(x) +2.9731E0
 !MELT_H2O(I,J,K)=-3.5363E1*(x**5) + 1.0582E2*(x**4) - 1.2104E2*(x**3) +6.6449E1*(x**2) - 1.8057E1*(x) + 4.2521E0
 
-density(I,J,K)= 1000.*( 2.187E0*(x**4) - 4.564E0*(x**3) + 2.898E0*(x**2) -9.230E-1*(x) +3.229E0)
+!density(I,J,K)= 1000.*( 2.187E0*(x**4) - 4.564E0*(x**3) + 2.898E0*(x**2) -9.230E-1*(x) +3.229E0)
 MELT_ZR(I,J,K)=100.0+(1.0-x)*20.5
 END IF
 
