@@ -148,10 +148,10 @@ OPEN(987692,FILE='CHAMBER_EVENTS')
 WRITE(987692,'(A)') '# step time_yr body outcome(1 eruption 2 arrest 3 caldera) dP_MPa V_km3 Vav_km3 H_m beta_1/Pa '// &
   'Vd_km3 Pu_MPa dPmax_MPa dVe_km3 close_frac dP_after_MPa Tw_C icen kcen E0_km3 Vb_km3 H2O_out_kg CO2_out_kg '// &
   'H2O_escaped_kg CO2_escaped_kg (E0: expelled from dP to 0; out: with the erupted magma; escaped: gas left behind; '// &
-  'outcome 4: stalled, not a check step or melt below VMIN)'
+  'outcome 4: stalled, not a check step or melt below VMIN; outcome 5: external trigger, ERUPT_RULE 2)'
 OPEN(987693,FILE='CHAMBER_STEP')
 WRITE(987693,'(A)') '# step time_yr nbody Vmobile_km3 Vmax_km3 dPmax_MPa (largest body: dP_MPa Tw_C tau_yr phig) '// &
-  'erupted_km3 n_eruption n_arrest n_caldera H2O_lost_kg CO2_lost_kg n_stalled check(1 yes)'
+  'erupted_km3 n_eruption n_arrest n_caldera H2O_lost_kg CO2_lost_kg n_stalled check(1 yes) n_trigger'
 OPEN(987690,FILE='CHAMBER_DP',form='unformatted')
 OPEN(987694,FILE='CHAMBER_SETTINGS')
 WRITE(987694,'(A)') '# CHAMBER_MODE 1 (chamber.f90, 2026-12-21)'
@@ -170,6 +170,11 @@ WRITE(987694,'(A,ES12.4)') 'VISC_E (J/mol)      ',CH_VISC_E
 WRITE(987694,'(A,I6)')     'SHELL (cells)       ',CH_SHELL
 WRITE(987694,'(A,2ES12.4)') 'MU K                ',CH_MU,CH_KSHAPE
 WRITE(987694,'(A,I9)') 'CALDERA_OUTLINE     ',CH_OUTLINE   ! (2026-12-28) 0 cell faces, 1 circle, 2 convex hull
+WRITE(987694,'(A,I3,ES12.4,I12)') 'ERUPT_RULE TRIG_DT SEED',CH_ERULE,CH_TRIG_DT,CH_TSTATE   ! (2026-12-29)
+IF (CH_ERULE==2) THEN   ! (2026-12-29) each fired trigger: the body tapped (0: no body) and what it lost
+ OPEN(987723,FILE='CHAMBER_TRIGGERS')
+ WRITE(987723,'(A)') '# step time_yr body ncell Vb_km3 (ERUPT_RULE 2: external Poisson trigger; body 0: none to tap)'
+END IF
 WRITE(987694,'(A,2ES12.4)') 'RHO_ROOF RHO_COND   ',CH_RHO_ROOF,CH_RHO_COND
 WRITE(987694,'(A,2ES12.4)') 'DIKE_W DIKE_L (m)   ',CH_DIKE_W,CH_DIKE_L
 WRITE(987694,'(A,ES12.4)') 'VOUT (m3)           ',CH_VOUT
@@ -428,6 +433,7 @@ DOUBLE PRECISION::ccs,cE0,cEu,cVb,cVbu,cVbx,cEp,cVbp,c_dplo,c_lo,c_hi,cgw1,cgc1,
 DOUBLE PRECISION::c_dplin,cmass,csh,cw_out,cc_out,cw_esc,cc_esc,cwpre,ccpre,cwo,cco,cwe,cce,cwl,ccl
 INTEGER::cnerupt,cnarrest,cncal,cit
 LOGICAL::ctrig
+INTEGER::c_tb,cntrig   ! (2026-12-29) ERUPT_RULE 2: body tapped by an external trigger this step (0 none)
 ! (2026-12-25) stress S2: body center (cell index of y), tectonic s_xx of the wall shell, wall tension
 DOUBLE PRECISION::cjcen,cSx,cnSx,cst_c(3),cst_r1,cst_r2,cst_tb,cst_tr,cst_t,cst_n(3),cst_rb
 DOUBLE PRECISION::cst_tr0,cst_dv,cst_lo,cst_hi,cst_dpm,cst_sv   ! (2026-12-26) SHELL_STRESS
@@ -634,6 +640,22 @@ IF (CH_RELAX==1) THEN
 END IF
 
 cVmob=0.0; cVmax=0.0; c_dpall=-1.0D30; cbig=0.0
+! (2026-12-29) ERUPT_RULE 2: one Poisson draw per step (its own generator); a fired trigger taps the body with the
+! most cells
+c_tb=0; cntrig=0
+IF (CH_ERULE==2) THEN
+ CH_TSTATE=MOD(16807_8*CH_TSTATE,2147483647_8)
+ IF (REAL(CH_TSTATE,8)/2147483647.0D0<cdt/(CH_TRIG_DT*cyrs)) THEN
+  cntrig=1; CH_NTRIG=CH_NTRIG+1
+  cnn=0
+  DO cb=1,cnb
+   IF (c_off(cb+1)-c_off(cb)>cnn) THEN
+    cnn=c_off(cb+1)-c_off(cb); c_tb=cb
+   END IF
+  END DO
+  IF (c_tb==0) WRITE(987723,'(I8,F12.1,I6,I8,ES12.4)') ZZ,cyr,0,0,0.0D0
+ END IF
+END IF
 !---- 3. each body: budget and rules
 IF (STRESS_MODE==1) CALL st_bodies_begin(cnb)   ! (2026-12-25) this step's bodies as stress sources
 DO cb=1,cnb
@@ -869,6 +891,8 @@ DO cb=1,cnb
  END IF
  IF (ctrig .AND. (.NOT. c_chk .OR. cVm<CH_VMIN)) THEN   ! (2026-12-22) not a check step, or too little melt: stalls
   cout=4; c_dpa=0.0
+ ELSE IF (ctrig .AND. CH_ERULE/=1) THEN   ! (2026-12-29) ERUPT_RULE 0 / 2: no magma out by overpressure, the dike arrests
+  cout=2; cdVe=0.0; c_dpa=0.0
  ELSE IF (ctrig) THEN
   c_pu=0.5D0*CH_MU*CH_KSHAPE*CH_RHO_ROOF*cg*cH**2*c_perim/MAX(c_area,1.0D0)
   c_dpmax=(CH_RHO_ROOF-CH_RHO_COND)*cg*cH
@@ -903,9 +927,18 @@ DO cb=1,cnb
    cout=2; cdVe=0.0; c_dpa=0.0
   END IF
  END IF
+ ! (2026-12-29) ERUPT_RULE 2: the tapped body loses all its eruptible melt (V_b with dP going to 0), whatever its
+ ! overpressure and whatever its own failure did above; the space closes column by column (ERUPT_COLLAPSE), dP = 0
+ IF (cb==c_tb) THEN
+  CALL ch_exp(c_cnt(cb),c_list(c_off(cb)+1:c_off(cb+1)),c_dp,0.0D0,cE0,cVb)
+  WRITE(987723,'(I8,F12.1,I6,I8,ES12.4)') ZZ,cyr,cb,c_cnt(cb),cVb/1.0D9
+  IF (cVb>0.0) THEN
+   cout=5; cVbx=cVb; cdVe=cVb; c_dplo=0.0; c_dpa=0.0; cclose=1.0D0
+  END IF
+ END IF
  IF (cout==2) cnarrest=cnarrest+1
  IF (cout==4) cndef=cndef+1
- IF (cout==1 .OR. cout==3) THEN
+ IF (cout==1 .OR. cout==3 .OR. cout==5) THEN
   IF (cout==1) cnerupt=cnerupt+1
   IF (cout==3) THEN
    cncal=cncal+1
@@ -965,7 +998,7 @@ DO cb=1,cnb
   END DO
  END IF
  cwl=cwl+cwo+cwe; ccl=ccl+cco+cce
- IF (ctrig) WRITE(987692,'(I8,F12.1,I6,I3,3ES12.4,F9.1,ES11.3,4ES12.4,F7.3,ES12.4,F8.1,2F7.1,6ES12.4)') ZZ,cyr,cb,cout, &
+ IF (ctrig .OR. cout==5) WRITE(987692,'(I8,F12.1,I6,I3,3ES12.4,F9.1,ES11.3,4ES12.4,F7.3,ES12.4,F8.1,2F7.1,6ES12.4)') ZZ,cyr,cb,cout, &
    c_dp/1.0D6,cV/1.0D9,cVav/1.0D9,cH,cbet,cVd/1.0D9,c_pu/1.0D6,c_dpmax/1.0D6,cdVe/1.0D9,cclose,c_dpa/1.0D6,cTw,cicen, &
    ckcen,cE0/1.0D9,cVbx/1.0D9,cwo,cco,cwe,cce
 
@@ -1050,8 +1083,8 @@ IF (STRESS_MODE==1) THEN   ! (2026-12-25) S2: this step's bodies become the stre
  CALL FLUSH(987714)
 END IF
 IF (cnb==0) c_dpall=0.0
-WRITE(987693,'(I8,F12.1,I6,3ES12.4,ES12.4,F8.1,ES11.3,F8.4,ES12.4,3I5,2ES12.4,I5,I3)') ZZ,cyr,cnb,cVmob/1.0D9,cVmax/1.0D9, &
-  c_dpall/1.0D6,cbig(1),cbig(2),cbig(3),cbig(4),cerupted/1.0D9,cnerupt,cnarrest,cncal,cwl,ccl,cndef,MERGE(1,0,c_chk)
+WRITE(987693,'(I8,F12.1,I6,3ES12.4,ES12.4,F8.1,ES11.3,F8.4,ES12.4,3I5,2ES12.4,I5,I3,I3)') ZZ,cyr,cnb,cVmob/1.0D9,cVmax/1.0D9, &
+  c_dpall/1.0D6,cbig(1),cbig(2),cbig(3),cbig(4),cerupted/1.0D9,cnerupt,cnarrest,cncal,cwl,ccl,cndef,MERGE(1,0,c_chk),cntrig
 DEALLOCATE(c_cnt,c_off,c_list,c_cols)
 IF (ALLOCATED(chstk)) DEALLOCATE(chstk)
 IF (ALLOCATED(c_nh)) DEALLOCATE(c_nh,c_iT,c_cap)

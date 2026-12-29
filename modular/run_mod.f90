@@ -409,6 +409,15 @@ DOUBLE PRECISION::CAP_DMAX=0.0D0
 ! P_u = 1/2 mu K rho_r g H^2 L/S (chamber.f90). 0: cell faces of the footprint (as before; the staircase of a ragged
 ! footprint of scattered sills is 2-5x a smooth outline); 1: circle of the footprint area; 2: convex hull (default)
 INTEGER::CH_OUTLINE=2
+! (2026-12-29) ERUPT_RULE (INPUT, optional, after CALDERA_OUTLINE): which failures let magma out (chamber.f90).
+! 1: the overpressure rules (eruption, caldera, arrest; the default, as before); 0: none, every wall failure is an
+! arrest (non-erupting reference); 2: external trigger, wall failures are arrests and, at random with mean
+! recurrence CH_TRIG_DT (yr; Poisson, probability dt/CH_TRIG_DT each step, from its own Park-Miller generator seeded
+! by TRIG_SEED, so ran2 and the sill sequence are unchanged), the largest body (most cells) loses all its eruptible
+! melt (V_b at dP = 0), whatever its overpressure (outcome 5). CH_NTRIG: triggers fired so far.
+INTEGER::CH_ERULE=1,CH_NTRIG=0
+DOUBLE PRECISION::CH_TRIG_DT=0.0D0
+INTEGER(8)::CH_TSTATE=20261229_8
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;

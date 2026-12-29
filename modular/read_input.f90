@@ -500,6 +500,21 @@ IF (CH_OUTLINE<0 .OR. CH_OUTLINE>2) THEN
  WRITE(*,*) 'read_input: CALDERA_OUTLINE must be 0, 1 or 2:',CH_OUTLINE
  STOP
 END IF
+!(2026-12-29) ERUPT_RULE TRIG_DT(yr) TRIG_SEED, optional (run_mod CH_ERULE): 1 overpressure rules (default), 0 no
+!eruption (failures arrest), 2 external Poisson trigger with mean recurrence TRIG_DT taking the largest body's
+!eruptible melt (failures arrest). A missing line keeps 1.
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_ERULE,CH_TRIG_DT,CH_TSTATE
+IF (opt_ios/=0) THEN
+ CH_ERULE=1; CH_TRIG_DT=0.0D0; CH_TSTATE=20261229_8
+END IF
+IF (CH_ERULE<0 .OR. CH_ERULE>2 .OR. (CH_ERULE==2 .AND. CH_TRIG_DT<=0.0D0) .OR. CH_TSTATE<=0 &
+    .OR. (CH_ERULE/=1 .AND. CHAMBER_MODE/=1)) THEN
+ WRITE(*,*) 'read_input: ERUPT_RULE must be 0, 1 or 2 (0 and 2 need CHAMBER_MODE 1; 2 needs TRIG_DT > 0 yr), '// &
+    'TRIG_SEED > 0:',CH_ERULE,CH_TRIG_DT,CH_TSTATE
+ STOP
+END IF
+CH_TSTATE=MOD(CH_TSTATE,2147483646_8)+1   ! Park-Miller state in 1..2^31-2
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &
