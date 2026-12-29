@@ -143,7 +143,7 @@ END IF
 OPEN(987691,FILE='CHAMBER_INFO')
 WRITE(987691,'(A)') '# step time_yr body ncell V_km3 Vold_km3 Vin_km3 dVrho_km3 Vav_km3 H_m S_km2 L_km Tw_C beta_1/Pa '// &
   'phig w_bulk tau_yr dP0_MPa dP_MPa outcome(0 none 1 eruption 2 arrest 3 caldera) dVe_km3 icen kcen jtop c_bulk '// &
-  'dP_linear_MPa R2/R1 alpha tR_yr dVs/V Vmelt_km3 (tau_yr: t_R/(1+eps alpha) with RELAX 1)'
+  'dP_linear_MPa R2/R1 alpha tR_yr dVs/V Vmelt_km3 (tau_yr: t_R/(1+eps alpha) with RELAX 1; S, L: roof outline of CALDERA_OUTLINE)'
 OPEN(987692,FILE='CHAMBER_EVENTS')
 WRITE(987692,'(A)') '# step time_yr body outcome(1 eruption 2 arrest 3 caldera) dP_MPa V_km3 Vav_km3 H_m beta_1/Pa '// &
   'Vd_km3 Pu_MPa dPmax_MPa dVe_km3 close_frac dP_after_MPa Tw_C icen kcen E0_km3 Vb_km3 H2O_out_kg CO2_out_kg '// &
@@ -169,6 +169,7 @@ WRITE(987694,'(A,ES12.4)') 'VISC_A (Pa s)       ',CH_VISC_A
 WRITE(987694,'(A,ES12.4)') 'VISC_E (J/mol)      ',CH_VISC_E
 WRITE(987694,'(A,I6)')     'SHELL (cells)       ',CH_SHELL
 WRITE(987694,'(A,2ES12.4)') 'MU K                ',CH_MU,CH_KSHAPE
+WRITE(987694,'(A,I9)') 'CALDERA_OUTLINE     ',CH_OUTLINE   ! (2026-12-28) 0 cell faces, 1 circle, 2 convex hull
 WRITE(987694,'(A,2ES12.4)') 'RHO_ROOF RHO_COND   ',CH_RHO_ROOF,CH_RHO_COND
 WRITE(987694,'(A,2ES12.4)') 'DIKE_W DIKE_L (m)   ',CH_DIKE_W,CH_DIKE_L
 WRITE(987694,'(A,ES12.4)') 'VOUT (m3)           ',CH_VOUT
@@ -701,6 +702,12 @@ DO cb=1,cnb
   IF (CH_FPB(ci,MAX(1,ck-1))/=CH_STAMP .OR. ck==1) c_perim=c_perim+deltaX
   IF (CH_FPB(ci,MIN(BASE_Z,ck+1))/=CH_STAMP .OR. ck==BASE_Z) c_perim=c_perim+deltaX
  END DO
+ ! (2026-12-28) CALDERA_OUTLINE: the ring fault follows a smooth outline, not the cell faces of the footprint
+ IF (CH_OUTLINE==1) THEN
+  c_perim=2.0D0*SQRT(3.14159265358979D0*c_area)
+ ELSE IF (CH_OUTLINE==2) THEN
+  CALL ch_hull(ncol,c_cols,c_area,c_perim)
+ END IF
  IF (cnsh>0.0) THEN
   cTw=cTw/cnsh
  ELSE
@@ -1049,3 +1056,56 @@ DEALLOCATE(c_cnt,c_off,c_list,c_cols)
 IF (ALLOCATED(chstk)) DEALLOCATE(chstk)
 IF (ALLOCATED(c_nh)) DEALLOCATE(c_nh,c_iT,c_cap)
 END SUBROUTINE chamber_step
+!----------------------------------------------------------------------------!
+! ch_hull (2026-12-28, CALDERA_OUTLINE 2): area (m2) and perimeter (m) of the convex hull of a footprint, the n
+!   columns cols (i + BASE_X (k - 1)) taken as deltaX x deltaZ squares. At each x node (cell edge) the lowest and
+!   highest z of the columns on either side; Andrew's monotone chain over those (lower chain left to right, upper
+!   right to left); gaps between columns are bridged.
+!----------------------------------------------------------------------------!
+SUBROUTINE ch_hull(n,cols,area,perim)
+USE run, ONLY: BASE_X,deltaX,deltaZ   ! ONLY: run has n, m, i, j, k
+IMPLICIT NONE
+INTEGER,INTENT(IN)::n,cols(n)
+DOUBLE PRECISION,INTENT(OUT)::area,perim
+INTEGER::kmin(BASE_X),kmax(BASE_X),zlo(0:BASE_X),zhi(0:BASE_X),m,i,k,j,nh,nl
+DOUBLE PRECISION::hx(2*BASE_X+4),hz(2*BASE_X+4),cr
+kmin=HUGE(1); kmax=0
+DO m=1,n
+ i=MOD(cols(m)-1,BASE_X)+1; k=(cols(m)-1)/BASE_X+1
+ kmin(i)=MIN(kmin(i),k); kmax(i)=MAX(kmax(i),k)
+END DO
+zlo=HUGE(1); zhi=-1                          ! in cell edges: column i spans x nodes i-1..i, z nodes kmin-1..kmax
+DO i=1,BASE_X
+ IF (kmax(i)==0) CYCLE
+ DO j=i-1,i
+  zlo(j)=MIN(zlo(j),kmin(i)-1); zhi(j)=MAX(zhi(j),kmax(i))
+ END DO
+END DO
+nh=0
+DO j=0,BASE_X                                ! lower chain
+ IF (zhi(j)<0) CYCLE
+ DO WHILE (nh>=2)
+  cr=(hx(nh)-hx(nh-1))*(zlo(j)*deltaZ-hz(nh-1))-(hz(nh)-hz(nh-1))*(j*deltaX-hx(nh-1))
+  IF (cr>0.0D0) EXIT
+  nh=nh-1
+ END DO
+ nh=nh+1; hx(nh)=j*deltaX; hz(nh)=zlo(j)*deltaZ
+END DO
+nl=nh
+DO j=BASE_X,0,-1                             ! upper chain
+ IF (zhi(j)<0) CYCLE
+ DO WHILE (nh>=nl+2)
+  cr=(hx(nh)-hx(nh-1))*(zhi(j)*deltaZ-hz(nh-1))-(hz(nh)-hz(nh-1))*(j*deltaX-hx(nh-1))
+  IF (cr>0.0D0) EXIT
+  nh=nh-1
+ END DO
+ nh=nh+1; hx(nh)=j*deltaX; hz(nh)=zhi(j)*deltaZ
+END DO
+area=0.0D0; perim=0.0D0
+DO m=1,nh
+ j=MOD(m,nh)+1
+ area=area+hx(m)*hz(j)-hx(j)*hz(m)
+ perim=perim+SQRT((hx(j)-hx(m))**2+(hz(j)-hz(m))**2)
+END DO
+area=0.5D0*ABS(area)
+END SUBROUTINE ch_hull

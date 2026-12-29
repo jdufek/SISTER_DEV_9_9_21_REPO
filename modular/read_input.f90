@@ -491,6 +491,15 @@ IF (opt_ios/=0) CAP_DMAX=0.0D0
 OPEN(987718,FILE='CAPTURE_INFO',POSITION='APPEND')
 WRITE(987718,'(A,F10.1)') 'CAPTURE_DEPTH (m; <= 0 everywhere): capture and steering only down to',CAP_DMAX
 CLOSE(987718)
+!(2026-12-28) CALDERA_OUTLINE: roof outline for the caldera test (0 cell faces, as before; 1 circle of the footprint
+!area; 2 convex hull, default), optional. In the 100 kyr v5 runs the cell-face perimeter made P_u 6-7x dP_max.
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) CH_OUTLINE
+IF (opt_ios/=0) CH_OUTLINE=2
+IF (CH_OUTLINE<0 .OR. CH_OUTLINE>2) THEN
+ WRITE(*,*) 'read_input: CALDERA_OUTLINE must be 0, 1 or 2:',CH_OUTLINE
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &

@@ -405,6 +405,10 @@ INTEGER::WO_SET=0
 ! (2026-12-28) CAPTURE_DEPTH (INPUT, optional, m): rising dikes are captured by melt, and steered to mush, only where the
 ! cell is at most this deep below the local ground; deeper melt is crossed. <= 0: everywhere (the default, as before)
 DOUBLE PRECISION::CAP_DMAX=0.0D0
+! (2026-12-28) CALDERA_OUTLINE (INPUT, optional): roof outline whose area S and perimeter L set the caldera test
+! P_u = 1/2 mu K rho_r g H^2 L/S (chamber.f90). 0: cell faces of the footprint (as before; the staircase of a ragged
+! footprint of scattered sills is 2-5x a smooth outline); 1: circle of the footprint area; 2: convex hull (default)
+INTEGER::CH_OUTLINE=2
 INTEGER::CH_SOLUB=1,VT_NP=0,VT_NF=0,VT_NX=0
 ! (2026-12-22) CH_RELAX 1 (default): wall relaxation by a Maxwell shell inside elastic crust (Dragoni & Magnanensi 1989,
 ! as in Segall 2016): the shell is the connected rock at or above CH_TVE (C) around the body, CH_NU Poisson's ratio;
