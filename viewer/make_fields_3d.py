@@ -110,7 +110,11 @@ for s in snaps:
     Fv = np.clip(np.rint(sub(s['F']) * 250), 0, 250).astype(np.uint8); Fv[air] = 255
     Mv = np.clip(Cv, 0, 255).astype(np.uint8)
     data.append({'rec': s['rec'], 'step': s['step'], 't_kyr': s['t_kyr'], 'cells': s['cells'], 'nfaces': len(s['fc']),
-                 'faces': b64(s['fc']), 'ff': b64(s['ff']), 'ft': b64(s['ft']), 'top': b64(s['top'].astype(np.int16)),
+                 # (2026-12-30) faces, ff, ft gzip-compressed like the volume (pages from the 300 x 421 x 300 grid
+                 # were too large); j0, j1: the faces' row range, so the page need not unpack them to set the depth ramp
+                 # 'faces': b64(s['fc']), 'ff': b64(s['ff']), 'ft': b64(s['ft']), 'top': b64(s['top'].astype(np.int16)),
+                 'faces': b64z(s['fc']), 'ff': b64z(s['ff']), 'ft': b64z(s['ft']), 'top': b64(s['top'].astype(np.int16)),
+                 'j0': int(s['fc'][:, 1].min()) if len(s['fc']) else -1, 'j1': int(s['fc'][:, 1].max()) if len(s['fc']) else -1,
                  'layers': s['layers'], 'T': b64z(Tv), 'F': b64z(Fv), 'M': b64z(Mv),
                  'Tmax': float(s['T'].max()), 'Fcells': int((s['F'][s['C'] != AIR] >= 0.4).sum())})
 grid = {'NX': NX, 'NY': NY, 'NZ': NZ, 'DX': DX, 'DY': DY, 'DZ': DZ, 'JS': JS, 'ST': st, 'NXV': nxv, 'NYV': nyv, 'NZV': nzv,

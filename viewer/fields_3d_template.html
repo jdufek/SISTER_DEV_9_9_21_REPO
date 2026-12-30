@@ -114,7 +114,9 @@ const snaps = {};      // per record: decoded arrays and built meshes
 async function snap(n) {
   if (snaps[n]) return snaps[n];
   const d = DATA[n], s = { d, mesh: {} };
-  s.faces = new Uint16Array(bytes(d.faces).buffer); s.ff = bytes(d.ff); s.ft = bytes(d.ft);
+  // (2026-12-30) faces, ff, ft now come gzip-compressed (make_fields_3d.py)
+  // s.faces = new Uint16Array(bytes(d.faces).buffer); s.ff = bytes(d.ff); s.ft = bytes(d.ft);
+  let fb; [fb, s.ff, s.ft] = await Promise.all([unz(d.faces), unz(d.ff), unz(d.ft)]); s.faces = new Uint16Array(fb.buffer);
   s.top = new Int16Array(bytes(d.top).buffer);
   s.layers = {}; s.mode = {}; for (const m in d.layers) { s.layers[m] = new Int16Array(bytes(d.layers[m].b64).buffer); s.mode[m] = modeOf(s.layers[m]); }
   [s.T, s.F, s.M] = await Promise.all([unz(d.T), unz(d.F), unz(d.M)]);
@@ -429,7 +431,8 @@ window.addEventListener('resize', draw);
 for (const d of DATA) {
   for (const v of new Int16Array(bytes(d.top).buffer)) GMAX = Math.max(GMAX, Math.abs(v - (G.JS - 1)));
   for (const m in d.layers) { const t = new Int16Array(bytes(d.layers[m].b64).buffer), md = modeOf(t); for (const v of t) if (v >= 0) GMAX = Math.max(GMAX, Math.abs(v - md)); }
-  const F = new Uint16Array(bytes(d.faces).buffer); for (let f = 1; f < F.length; f += 4) { IJ0 = Math.min(IJ0, F[f]); IJ1 = Math.max(IJ1, F[f]); }
+  // const F = new Uint16Array(bytes(d.faces).buffer); for (let f = 1; f < F.length; f += 4) { IJ0 = Math.min(IJ0, F[f]); IJ1 = Math.max(IJ1, F[f]); }
+  if (d.j1 >= 0) { IJ0 = Math.min(IJ0, d.j0); IJ1 = Math.max(IJ1, d.j1); }     // (2026-12-30) row range from the generator
 }
 if (IJ1 < 0) { IJ0 = G.JS - 1; IJ1 = G.JS - 1; }
 if (gl) { vals(); marks(); update(); }
