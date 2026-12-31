@@ -384,6 +384,22 @@ DOUBLE PRECISION::CREEP_ETA=0.0,CREEP_TMIN=600.0,CREEP_TOP=15000.0
 LOGICAL::CREEP_ON=.FALSE.
 INTEGER::CREEP_NSUB=1,CREEP_GAINED=0,CREEP_LOST=0,CREEP_TOP_OUT=0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::CREEP_ACC
+! (2026-12-31) fast runs (fastrun.f90; INPUT after CREEP): OUT_TIER 0 as before, 1 trend (3-D write-out only at the
+! last step; no GEOTHERM_SIDE, CHAMBER_INFO, STRESS_BODIES), 2 as 1 with no 3-D files at all; TH_DT / TH_SDT (yr) between THERMAL_PROFILES records and
+! THERMAL_SLICES (0 off), TH_EVERY / TH_SLICE the same in steps; TH_REG(I,K) region 1 footprint, 2 ring, 3 far.
+INTEGER::OUT_TIER=0,TH_EVERY=0,TH_SLICE=0
+DOUBLE PRECISION::TH_DT=250.0,TH_SDT=2500.0,TH_RING=5000.0
+INTEGER,PARAMETER::TH_NISO=4
+DOUBLE PRECISION::TH_ISO(TH_NISO)=(/ 400.0D0,600.0D0,750.0D0,850.0D0 /)
+INTEGER,ALLOCATABLE,DIMENSION(:,:)::TH_REG
+! step timers (TIMING)
+INTEGER,PARAMETER::TM_N=12
+DOUBLE PRECISION::TM_ACC(TM_N)=0.0
+INTEGER(8)::TM_LAST=0,TM_RATE=1
+! (2026-12-31) SUPPLY_FLUX (km3/kyr; 0: FREQUENCY steps between sills): SUP_VMEAN mean sill volume (km3), SUP_TAU mean
+! interval (yr), SUP_NEXT time of the next sill (yr)
+DOUBLE PRECISION::SUPPLY_FLUX=0.0,SUP_VMEAN=0.0,SUP_TAU=0.0,SUP_NEXT=0.0
+INTEGER(8)::SUP_STATE=1   ! own generator for the sill intervals (sup_rand in fastrun.f90)
 ! (2026-12-21) chamber overpressure budget and eruption rules (chamber.f90; DESIGN section 3.5, step 10).
 ! CHAMBER_MODE 0: the melt-volume trigger of eruption.f90 (default); 1: bodies with an overpressure budget.
 ! CH_DP_CRIT (Pa) trigger, CH_W0 bulk water of sill magma (mass fraction), CH_BETA_MELT (1/Pa), CH_SHEAR (Pa, wall

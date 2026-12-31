@@ -35,8 +35,10 @@ SedWidth=2
 Volume=0.0
 
 WRITE(1111,*) TRATE,TectonicZone
+IF (OUT_TIER<2) THEN   ! (2026-12-31) OUTPUT_TIER 2: no 3-D files
 WRITE(7001050) density  !Initial Density0 file
 WRITE(7001051) POROSITY
+END IF
 
 !Porosity/temp check
 I=BASE_X/2

@@ -186,8 +186,12 @@ write(999909,300) W
 bottom_mark=term1
 !write(998,*) W
 !write(999,*) E
+!write(11) newA
+!write(11100) newA
+IF (OUT_TIER<2) THEN   ! (2026-12-31) OUTPUT_TIER 2: no 3-D files
 write(11) newA
 write(11100) newA
+END IF
 
 !Initialize Material Switch (all is country rock)
 DO I=1,BASE_X

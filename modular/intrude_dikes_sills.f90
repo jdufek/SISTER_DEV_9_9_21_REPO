@@ -7,6 +7,7 @@ USE run
 USE melt_curve, ONLY: mc_temp,mc_frac,mc_cp,mc_lavg,mc_rho   ! table melting curves; MELTS cp and latent heat (2026-12-19)
 USE utilities
 IMPLICIT NONE
+DOUBLE PRECISION::sup_u   ! (2026-12-31) SUPPLY_FLUX
 DOUBLE PRECISION::IN_TLIQ,IN_TSILL   ! mush sill and sill temperatures (2026-12-19)
 INTEGER::SH_SRC(BASE_Y)   ! (2026-12-18) source row of each row, for shift_column
 INTEGER::SILL_ROW_TOP,SILL_ROW_N   ! (2026-12-18) sill depth draw
@@ -93,7 +94,16 @@ FREQUENCYADJUST1=Int(2.*ran2(random_input)*FREQUENCY)
  END IF
 
 
+IF (SUPPLY_FLUX>0.0) THEN
+ !(2026-12-31) SUPPLY_FLUX: the next sill 0..2 tau years after this one, whatever the time step (fastrun.f90); a sill
+ !still due within this step keeps FREQUENCYADJUST=ZZ, so the DO WHILE places it in this step too. Own generator:
+ !ran2 is reseeded 22 apart for each sill in a step, and those draws are correlated (short intervals cluster)
+ CALL sup_rand(sup_u)
+ SUP_NEXT=SUP_NEXT+2.0D0*sup_u*SUP_TAU
+ FREQUENCYADJUST=MAX(ZZ,CEILING(SUP_NEXT/(DeltaTime/(86400.0D0*365.0D0))-1.0D-9))
+ELSE
 FREQUENCYADJUST=FREQUENCYADJUST+FREQUENCYADJUST1
+END IF
 !write(12,*) ZZ, FREQUENCYADJUST1, FREQUENCYADJUST
 
 !FREQUENCYADJUST=9

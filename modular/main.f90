@@ -42,20 +42,26 @@ CALL spinup_geotherm     ! SPINUP_YEARS>0: conduction before step 1 (2026-12-19)
 CALL init_diking
 CALL init_chamber       ! CHAMBER_MODE 1: overpressure bodies, CHAMBER_* files (2026-12-21)
 CALL init_stress        ! STRESS_MODE 1: tectonic stress SIGT, STRESS_* files (2026-12-24)
+CALL init_fastrun       ! supply flux, thermal output regions and files (2026-12-31)
 
 !---------------------------- time steps -----------------------------------!
 DO ZZ=1,TIMESTEPS
+  CALL tm_lap(0)          ! (2026-12-31) step timers, TIMING (fastrun.f90)
   CALL step_random_numbers
   CALL tectonics          ! extension/compression along x (2026-12-19); also in the sphere test (no intrusions)
   CALL stress_step        ! STRESS_MODE 1: tectonic stress, Maxwell relaxation and frictional cap (2026-12-24)
+  CALL tm_lap(1)
   CALL update_surface
   IF (.NOT. SPHERE) THEN   ! the sphere-cooling test has no intrusion, eruption or tectonics
   CALL tectonic_adjustment
   CALL update_surface     ! Moho row and top rock row of each column after tectonics (2026-12-18)
+  CALL tm_lap(2)
   CALL intrude_dikes_sills
   CALL update_surface     ! after sills made room: Moho pushed down, ground pushed up (2026-12-18)
+  CALL tm_lap(3)
   CALL eruption
   CALL update_surface     ! Moho row (and ground) after eruption moved material (2026-12-18)
+  CALL tm_lap(4)
   END IF
   CALL erosion            ! EROSION_KAPPA>0: diffusion of the ground surface (2026-12-30)
   CALL update_surface
@@ -63,19 +69,30 @@ DO ZZ=1,TIMESTEPS
   CALL update_surface
   CALL creep              ! CREEP_ETA>0: lower-crust flow, columns exchange cells at the base (2026-12-30)
   CALL update_surface
+  CALL tm_lap(5)
   CALL update_pressure    ! pressure from the current materials (2026-12-18)
   CALL record_intrusion_flux
+  CALL tm_lap(6)
   CALL prepare_heat_solve
+  CALL tm_lap(7)
   CALL heat_solve_x
   CALL heat_solve_y
   CALL heat_solve_z
+  CALL tm_lap(8)
   CALL set_edges          ! edge cells with SIDE_BC>0 (2026-12-18)
   CALL update_properties
+  CALL tm_lap(9)
   CALL write_output
+  CALL tm_lap(10)
   CALL melt_statistics
   CALL hf_output
   IF (SPHERE) CALL sphere_output(ZZ)
+  CALL tm_lap(11)
+  CALL thermal_output     ! THERMAL_DT / SLICE_DT > 0: compact thermal output (2026-12-31)
+  CALL tm_lap(12)
+  IF (MOD(ZZ,1000)==0) CALL tm_write
 END DO
+CALL tm_write
 
 CALL finalize_run
 

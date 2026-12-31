@@ -8,7 +8,9 @@ IMPLICIT NONE
 IF (MELT_SNAP>0) THEN   ! (2026-12-26) melt snapshots, output only
  IF (MOD(ZZ,MELT_SNAP)==0) CALL melt_snapshot
 END IF
-if (mod(ZZ,FREQ_WRITEOUT)==0.0) then
+!(2026-12-31) OUTPUT_TIER 1: the 3-D write-out only at the last step; 2: none
+!if (mod(ZZ,FREQ_WRITEOUT)==0.0) then
+if ((OUT_TIER==0 .AND. mod(ZZ,FREQ_WRITEOUT)==0) .OR. (OUT_TIER==1 .AND. ZZ==TIMESTEPS)) then
 write(11) newA
 write(111) MaterialSwitchReal
 IF (SED_ON) write(987679) DBLE(SEDMARK)   ! (2026-12-20) sediment marker, file SEDIMENT

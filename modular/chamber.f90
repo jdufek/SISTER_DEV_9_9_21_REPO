@@ -144,6 +144,10 @@ OPEN(987691,FILE='CHAMBER_INFO')
 WRITE(987691,'(A)') '# step time_yr body ncell V_km3 Vold_km3 Vin_km3 dVrho_km3 Vav_km3 H_m S_km2 L_km Tw_C beta_1/Pa '// &
   'phig w_bulk tau_yr dP0_MPa dP_MPa outcome(0 none 1 eruption 2 arrest 3 caldera) dVe_km3 icen kcen jtop c_bulk '// &
   'dP_linear_MPa R2/R1 alpha tR_yr dVs/V Vmelt_km3 (tau_yr: t_R/(1+eps alpha) with RELAX 1; S, L: roof outline of CALDERA_OUTLINE)'
+OPEN(987804,FILE='ERUPTIONS')   ! (2026-12-31) one line per eruption, caldera or external trigger
+WRITE(987804,'(A)') '# step time_yr body outcome(1 eruption 3 caldera 5 external trigger) dVe_km3 Vmelt_erupted_km3 '// &
+  'V_body_km3 SiO2_melt_wt% H2O_melt_wt% H2O_bulk_wt% T_C f depth_m H2O_out_kg CO2_out_kg (melt-volume weighted '// &
+  'over the erupted cells; H2O_melt dissolved at the pre-eruption pressure; depth below the local ground)'
 OPEN(987692,FILE='CHAMBER_EVENTS')
 WRITE(987692,'(A)') '# step time_yr body outcome(1 eruption 2 arrest 3 caldera) dP_MPa V_km3 Vav_km3 H_m beta_1/Pa '// &
   'Vd_km3 Pu_MPa dPmax_MPa dVe_km3 close_frac dP_after_MPa Tw_C icen kcen E0_km3 Vb_km3 H2O_out_kg CO2_out_kg '// &
@@ -431,6 +435,8 @@ DOUBLE PRECISION::c_pu,c_dpmax,cVd,cdVe,cclose,c_dpa,cicen,ckcen,cerupted,cVmob,
 DOUBLE PRECISION::cbig(4)
 DOUBLE PRECISION::ccs,cE0,cEu,cVb,cVbu,cVbx,cEp,cVbp,c_dplo,c_lo,c_hi,cgw1,cgc1,chw1,chc1,cgw2,cgc2,chw2,chc2,cvg
 DOUBLE PRECISION::c_dplin,cmass,csh,cw_out,cc_out,cw_esc,cc_esc,cwpre,ccpre,cwo,cco,cwe,cce,cwl,ccl
+DOUBLE PRECISION::ce_w,ce_si,ce_hw,ce_hb,ce_t,ce_f,ce_z   ! (2026-12-31) ERUPTIONS: sums weighted by erupted melt volume
+DOUBLE PRECISION,EXTERNAL::melt_ox
 INTEGER::cnerupt,cnarrest,cncal,cit
 LOGICAL::ctrig
 INTEGER::c_tb,cntrig   ! (2026-12-29) ERUPT_RULE 2: body tapped by an external trigger this step (0 none)
@@ -947,6 +953,7 @@ DO cb=1,cnb
   ch_any=.TRUE.
   cerupted=cerupted+cdVe
   cq_e=MIN(1.0D0,cdVe/MAX(cVbx,1.0D0))      ! share of each cell's eruptible melt (and of its gas)
+  ce_w=0.0; ce_si=0.0; ce_hw=0.0; ce_hb=0.0; ce_t=0.0; ce_f=0.0; ce_z=0.0
   DO cm=c_off(cb)+1,c_off(cb+1)
    cq=c_list(cm)
    ck=(cq-1)/(BASE_X*BASE_Y)+1; cj=MOD((cq-1)/BASE_X,BASE_Y)+1; ci=MOD(cq-1,BASE_X)+1
@@ -963,6 +970,15 @@ DO cb=1,cnb
    ! pressure; the gas exsolved during the eruption in the magma that stays escapes afterwards
    CALL ch_eq(cf,CHW(ci,cj,ck),CHC(ci,cj,ck),LITHO_P(ci,cj,ck)+c_dp,newA(ci,cj,ck),cgw1,cgc1,chw1,chc1,cvg)
    CALL ch_eq(cf,CHW(ci,cj,ck),CHC(ci,cj,ck),LITHO_P(ci,cj,ck)+c_dplo,newA(ci,cj,ck),cgw2,cgc2,chw2,chc2,cvg)
+   ! (2026-12-31) ERUPTIONS: the erupted melt (before this cell is changed below), weighted by its volume cdf*cdv:
+   ! melt SiO2 from the MELTS tables, dissolved H2O at the pre-eruption pressure, bulk H2O, T, f and depth
+   ce_w=ce_w+cdf*cdv
+   ce_si=ce_si+cdf*cdv*melt_ox(cmat,1,LITHO_P(ci,cj,ck)/1.0D8,cf)
+   ce_hw=ce_hw+cdf*cdv*chw1
+   ce_hb=ce_hb+cdf*cdv*CHW(ci,cj,ck)
+   ce_t=ce_t+cdf*cdv*newA(ci,cj,ck)
+   ce_f=ce_f+cdf*cdv*cf
+   ce_z=ce_z+cdf*cdv*(DBLE(JSRF(ci,ck)-cj)+0.5D0)*deltaY
    csh=cdf/cf
    cw_out=cdf*chw2+csh*cgw2; cc_out=cdf*chc2+csh*cgc2
    cw_esc=(1.0D0-csh)*MAX(0.0D0,cgw2-cgw1); cc_esc=(1.0D0-csh)*MAX(0.0D0,cgc2-cgc1)
@@ -997,6 +1013,10 @@ DO cb=1,cnb
    END IF
   END DO
  END IF
+ IF ((cout==1 .OR. cout==3 .OR. cout==5) .AND. ce_w>0.0) THEN   ! (2026-12-31) one line per eruption
+  WRITE(987804,'(I8,F12.1,I6,I3,3ES12.4,2F8.3,F8.3,F8.1,F7.3,F9.1,2ES12.4)') ZZ,cyr,cb,cout,cdVe/1.0D9,ce_w/1.0D9, &
+    cV/1.0D9,ce_si/ce_w,100.0D0*ce_hw/ce_w,100.0D0*ce_hb/ce_w,ce_t/ce_w,ce_f/ce_w,ce_z/ce_w,cwo,cco
+ END IF
  cwl=cwl+cwo+cwe; ccl=ccl+cco+cce
  IF (ctrig .OR. cout==5) WRITE(987692,'(I8,F12.1,I6,I3,3ES12.4,F9.1,ES11.3,4ES12.4,F7.3,ES12.4,F8.1,2F7.1,6ES12.4)') ZZ,cyr,cb,cout, &
    c_dp/1.0D6,cV/1.0D9,cVav/1.0D9,cH,cbet,cVd/1.0D9,c_pu/1.0D6,c_dpmax/1.0D6,cdVe/1.0D9,cclose,c_dpa/1.0D6,cTw,cicen, &
@@ -1027,7 +1047,7 @@ DO cb=1,cnb
     END DO
    END DO
   END IF
-  IF (cV>=CH_VOUT .OR. ctrig) WRITE(987714,'(I8,F12.1,I6,3F9.3,2F9.1,F10.4,ES12.4,4F10.4,3F7.3,2I3)') ZZ,cyr,cb, &
+  IF ((cV>=CH_VOUT .OR. ctrig) .AND. OUT_TIER==0) WRITE(987714,'(I8,F12.1,I6,3F9.3,2F9.1,F10.4,ES12.4,4F10.4,3F7.3,2I3)') ZZ,cyr,cb, &
     cst_c/1.0D3,cst_r1,cst_r2,c_dp/1.0D6,cst_dv,cSx/1.0D6,cst_tb/1.0D6,cst_tr/1.0D6, &
     cst_t/1.0D6,cst_n,MERGE(1,0,ctrig),cout
  END IF
@@ -1049,7 +1069,7 @@ DO cb=1,cnb
   CHRHO(ci,cj,ck)=crho
  END DO
 
- IF (cV>=CH_VOUT .OR. cout>0) WRITE(987691,'(I8,F12.1,I6,I8,5ES12.4,F9.1,2ES11.3,F8.1,ES11.3,2F8.4,3ES12.4,I3,ES12.4,2F7.1,I5,2ES12.4,F8.3,4ES12.4)') &
+ IF ((cV>=CH_VOUT .OR. cout>0) .AND. OUT_TIER==0) WRITE(987691,'(I8,F12.1,I6,I8,5ES12.4,F9.1,2ES11.3,F8.1,ES11.3,2F8.4,3ES12.4,I3,ES12.4,2F7.1,I5,2ES12.4,F8.3,4ES12.4)') &
    ZZ,cyr,cb,c_cnt(cb),cV/1.0D9,cVold/1.0D9,cVin/1.0D9,cdVr/1.0D9,cVav/1.0D9,cH,c_area/1.0D6,c_perim/1.0D3,cTw,cbet,cphis/cV, &
    cws/cV,MIN(ctau,1.0D30)/(86400.0D0*365.0D0),c_dp0/1.0D6,c_dp/1.0D6,cout,cdVe/1.0D9,cicen,ckcen,ctop,ccs/cV,c_dplin/1.0D6, &
    cr3**(1.0D0/3.0D0),calp,ctR/cyrs,cSVn/cV,cVm/1.0D9

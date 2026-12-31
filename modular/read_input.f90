@@ -557,6 +557,40 @@ IF (CREEP_ETA<0.0 .OR. CREEP_TOP<0.0) THEN
  WRITE(*,*) 'read_input: CREEP viscosity and top depth must not be negative:',CREEP_ETA,CREEP_TOP
  STOP
 END IF
+!(2026-12-31) OUTPUT_TIER THERMAL_DT SLICE_DT RING, optional (fastrun.f90); values left out keep 0, 250 yr, 2500 yr,
+!5000 m
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) opt_line
+IF (opt_ios==0) THEN
+ READ(opt_line,*,IOSTAT=opt_ios) OUT_TIER,TH_DT,TH_SDT,TH_RING
+ IF (opt_ios/=0) THEN
+  TH_RING=5000.0
+  READ(opt_line,*,IOSTAT=opt_ios) OUT_TIER,TH_DT,TH_SDT
+ END IF
+ IF (opt_ios/=0) THEN
+  TH_DT=250.0; TH_SDT=2500.0
+  READ(opt_line,*,IOSTAT=opt_ios) OUT_TIER,TH_DT
+  IF (opt_ios/=0) THEN
+   TH_DT=250.0
+   READ(opt_line,*,IOSTAT=opt_ios) OUT_TIER
+  END IF
+ END IF
+END IF
+IF (opt_ios/=0) THEN
+ OUT_TIER=0; TH_DT=0.0; TH_SDT=0.0   ! no line: output as before, no thermal output
+END IF
+IF (OUT_TIER<0 .OR. OUT_TIER>2 .OR. TH_DT<0.0 .OR. TH_SDT<0.0 .OR. TH_RING<0.0) THEN
+ WRITE(*,*) 'read_input: OUTPUT_TIER must be 0, 1 or 2, THERMAL_DT, SLICE_DT and RING >= 0:',OUT_TIER,TH_DT,TH_SDT,TH_RING
+ STOP
+END IF
+!(2026-12-31) SUPPLY_FLUX (km3/kyr), optional (fastrun.f90, intrude_dikes_sills.f90); 0 or missing: FREQUENCY
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) SUPPLY_FLUX
+IF (opt_ios/=0) SUPPLY_FLUX=0.0
+IF (SUPPLY_FLUX<0.0) THEN
+ WRITE(*,*) 'read_input: SUPPLY_FLUX must not be negative:',SUPPLY_FLUX
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &
