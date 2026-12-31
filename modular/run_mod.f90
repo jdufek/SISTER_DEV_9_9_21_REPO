@@ -376,6 +376,14 @@ DOUBLE PRECISION::EROS_KAPPA=0.0
 LOGICAL::EROS_ON=.FALSE.
 INTEGER::EROS_NSUB=1,EROS_CELLS_OUT=0,EROS_CELLS_IN=0,EROS_LOST=0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::EROS_ACC
+! (2026-12-30) lower-crust creep (creep.f90; INPUT after EROSION_KAPPA): CREEP_ETA (Pa s, 0 off), CREEP_TMIN (C),
+! CREEP_TOP (m below the local ground) bound the ductile channel. CREEP_ACC(I,K): carried fraction of a cell at the
+! base of each column; CREEP_NSUB: sub-steps of the last step; CREEP_GAINED / CREEP_LOST: cells added / removed at
+! the base; CREEP_TOP_OUT: rock cells pushed out the top.
+DOUBLE PRECISION::CREEP_ETA=0.0,CREEP_TMIN=600.0,CREEP_TOP=15000.0
+LOGICAL::CREEP_ON=.FALSE.
+INTEGER::CREEP_NSUB=1,CREEP_GAINED=0,CREEP_LOST=0,CREEP_TOP_OUT=0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::CREEP_ACC
 ! (2026-12-21) chamber overpressure budget and eruption rules (chamber.f90; DESIGN section 3.5, step 10).
 ! CHAMBER_MODE 0: the melt-volume trigger of eruption.f90 (default); 1: bodies with an overpressure budget.
 ! CH_DP_CRIT (Pa) trigger, CH_W0 bulk water of sill magma (mass fraction), CH_BETA_MELT (1/Pa), CH_SHEAR (Pa, wall

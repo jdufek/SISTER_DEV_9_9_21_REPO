@@ -12,6 +12,7 @@
 !   former air cells (uplift, sill room up, column moves) took the air's porosity 1 (water density) before.
 !   shift_row (below) moves the same arrays along x: keep the two lists in step.
 !   (2026-12-30) shift_zrow (below) moves them along z: keep all three in step.
+!   (2026-12-30) copy_cell (end of file, lower-crust creep) copies one cell: keep all four in step.
 !----------------------------------------------------------------------------!
 SUBROUTINE shift_column(sI,sK,SRC)
 USE run
@@ -103,3 +104,33 @@ IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
 END IF
 IF (STRESS_MODE==1) SIGT(sI,sJ,:)=SIGT(sI,sJ,SRC)   ! (2026-12-24) tectonic stress moves with the rock
 END SUBROUTINE shift_zrow
+
+
+!----------------------------------------------------------------------------!
+! copy_cell (added 2026-12-30, creep.f90): copy every array that moves with the material (the list of
+!   shift_column) from cell (fI,fJ,fK) to cell (tI,tJ,tK).
+!----------------------------------------------------------------------------!
+SUBROUTINE copy_cell(fI,fJ,fK,tI,tJ,tK)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::fI,fJ,fK,tI,tJ,tK
+MaterialSwitch(tI,tJ,tK)=MaterialSwitch(fI,fJ,fK)
+oldA(tI,tJ,tK)=oldA(fI,fJ,fK)
+newA(tI,tJ,tK)=newA(fI,fJ,fK)
+Temp(tI,tJ,tK)=Temp(fI,fJ,fK)
+MAXTEMP(tI,tJ,tK)=MAXTEMP(fI,fJ,fK)
+MeltFracDikeN1(tI,tJ,tK)=MeltFracDikeN1(fI,fJ,fK)
+MeltFracDikeN2(tI,tJ,tK)=MeltFracDikeN2(fI,fJ,fK)
+MeltFracDikeN3(tI,tJ,tK)=MeltFracDikeN3(fI,fJ,fK)
+MeltFracCrockN1(tI,tJ,tK)=MeltFracCrockN1(fI,fJ,fK)
+MeltFracCrockN2(tI,tJ,tK)=MeltFracCrockN2(fI,fJ,fK)
+MeltFracCrockN3(tI,tJ,tK)=MeltFracCrockN3(fI,fJ,fK)
+UCMARK(tI,tJ,tK)=UCMARK(fI,fJ,fK)
+SEDMARK(tI,tJ,tK)=SEDMARK(fI,fJ,fK)
+POROSITY(tI,tJ,tK)=POROSITY(fI,fJ,fK)
+IF (CHAMBER_MODE==1) THEN
+ PEX(tI,tJ,tK)=PEX(fI,fJ,fK); CHW(tI,tJ,tK)=CHW(fI,fJ,fK); CHC(tI,tJ,tK)=CHC(fI,fJ,fK); CHRHO(tI,tJ,tK)=CHRHO(fI,fJ,fK)
+ CHPREV(tI,tJ,tK)=CHPREV(fI,fJ,fK); CHNEW(tI,tJ,tK)=CHNEW(fI,fJ,fK); CHSV(tI,tJ,tK)=CHSV(fI,fJ,fK)
+END IF
+IF (STRESS_MODE==1) SIGT(tI,tJ,tK)=SIGT(fI,fJ,fK)
+END SUBROUTINE copy_cell

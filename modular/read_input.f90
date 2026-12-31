@@ -537,6 +537,26 @@ IF (EROS_KAPPA<0.0) THEN
  WRITE(*,*) 'read_input: EROSION_KAPPA must not be negative:',EROS_KAPPA
  STOP
 END IF
+!(2026-12-30) CREEP line, optional (creep.f90): CREEP_ETA (Pa s; 0 or a missing line: off) [CREEP_TMIN (C)
+! [CREEP_TOP (m)]]; values left out keep the defaults 600 C and 15000 m
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) opt_line
+IF (opt_ios==0) THEN
+ READ(opt_line,*,IOSTAT=opt_ios) CREEP_ETA,CREEP_TMIN,CREEP_TOP
+ IF (opt_ios/=0) THEN
+  CREEP_TMIN=600.0; CREEP_TOP=15000.0
+  READ(opt_line,*,IOSTAT=opt_ios) CREEP_ETA,CREEP_TMIN
+  IF (opt_ios/=0) THEN
+   CREEP_TMIN=600.0
+   READ(opt_line,*,IOSTAT=opt_ios) CREEP_ETA
+  END IF
+ END IF
+END IF
+IF (opt_ios/=0) CREEP_ETA=0.0
+IF (CREEP_ETA<0.0 .OR. CREEP_TOP<0.0) THEN
+ WRITE(*,*) 'read_input: CREEP viscosity and top depth must not be negative:',CREEP_ETA,CREEP_TOP
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &
