@@ -369,6 +369,13 @@ DOUBLE PRECISION::SEDIMENT_TE_MIN=1000.0,SED_ALPHA=0.0
 LOGICAL::SED_FLEX=.FALSE.
 DOUBLE PRECISION,ALLOCATABLE::SED_Q(:,:),SED_FKX(:),SED_FLX(:),SED_FRX(:),SED_FKZ(:),SED_FLZ(:),SED_FRZ(:)
 LOGICAL::SED_ON=.FALSE.
+! (2026-12-30) erosion (erosion.f90; INPUT after ERUPT_RULE): EROSION_KAPPA (m2/yr, 0 off) diffuses the ground surface.
+! EROS_ACC(I,K): carried fraction of a cell of each column's height; EROS_NSUB: sub-steps per time step;
+! EROS_CELLS_OUT / EROS_CELLS_IN: rock cells eroded / sediment cells deposited; EROS_LOST: deposits lost at the grid top.
+DOUBLE PRECISION::EROS_KAPPA=0.0
+LOGICAL::EROS_ON=.FALSE.
+INTEGER::EROS_NSUB=1,EROS_CELLS_OUT=0,EROS_CELLS_IN=0,EROS_LOST=0
+DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::EROS_ACC
 ! (2026-12-21) chamber overpressure budget and eruption rules (chamber.f90; DESIGN section 3.5, step 10).
 ! CHAMBER_MODE 0: the melt-volume trigger of eruption.f90 (default); 1: bodies with an overpressure budget.
 ! CH_DP_CRIT (Pa) trigger, CH_W0 bulk water of sill magma (mass fraction), CH_BETA_MELT (1/Pa), CH_SHEAR (Pa, wall

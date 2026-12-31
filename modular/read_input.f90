@@ -529,6 +529,14 @@ IF (CH_ERULE<0 .OR. CH_ERULE>2 .OR. (CH_ERULE==2 .AND. CH_TRIG_DT<=0.0D0) .OR. C
  STOP
 END IF
 CH_TSTATE=MOD(CH_TSTATE,2147483646_8)+1   ! Park-Miller state in 1..2^31-2
+!(2026-12-30) EROSION_KAPPA (m2/yr), optional (erosion.f90): diffusion of the ground surface; 0 or a missing line: off
+IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
+IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) EROS_KAPPA
+IF (opt_ios/=0) EROS_KAPPA=0.0
+IF (EROS_KAPPA<0.0) THEN
+ WRITE(*,*) 'read_input: EROSION_KAPPA must not be negative:',EROS_KAPPA
+ STOP
+END IF
 IF (MELT_SNAP>0) THEN
  OPEN(987721,FILE='MELT_SNAPS')
  WRITE(987721,'(A,I6,A)') '# every',MELT_SNAP,' steps: a line "step time_yr n", then n cells with melt fraction > 0.005: '// &

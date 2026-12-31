@@ -35,6 +35,7 @@ CALL init_sphere         ! sphere-cooling test, only if a file SPHERE exists (20
 CALL init_coefficients
 CALL init_tectonics      ! extension/compression, TECTONICS_INFO (2026-12-19)
 CALL init_sediment       ! sedimentation, SEDIMENT_INFO (2026-12-20)
+CALL init_erosion        ! surface diffusion, EROSION_INFO (2026-12-30)
 CALL init_boundaries     ! boundary options (2026-12-18); the original boundaries unless INPUT sets them
 CALL spinup_geotherm     ! SPINUP_YEARS>0: conduction before step 1 (2026-12-19)
 CALL init_diking
@@ -55,6 +56,8 @@ DO ZZ=1,TIMESTEPS
   CALL eruption
   CALL update_surface     ! Moho row (and ground) after eruption moved material (2026-12-18)
   END IF
+  CALL erosion            ! EROSION_KAPPA>0: diffusion of the ground surface (2026-12-30)
+  CALL update_surface
   CALL sedimentation      ! SEDIMENT_FILL>0: basins and calderas partly filled, with their load (2026-12-20)
   CALL update_surface
   CALL update_pressure    ! pressure from the current materials (2026-12-18)
