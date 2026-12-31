@@ -11,6 +11,7 @@
 !   composition fields, ERUPT_MARK, ... (2026-12-20) POROSITY now moves with the rock: rock moved into
 !   former air cells (uplift, sill room up, column moves) took the air's porosity 1 (water density) before.
 !   shift_row (below) moves the same arrays along x: keep the two lists in step.
+!   (2026-12-30) shift_zrow (below) moves them along z: keep all three in step.
 !----------------------------------------------------------------------------!
 SUBROUTINE shift_column(sI,sK,SRC)
 USE run
@@ -69,3 +70,36 @@ IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
 END IF
 IF (STRESS_MODE==1) SIGT(:,sJ,sK)=SIGT(SRC,sJ,sK)   ! (2026-12-24) tectonic stress moves with the rock
 END SUBROUTINE shift_row
+
+
+!----------------------------------------------------------------------------!
+! shift_zrow (added 2026-12-30): move material along z within one row
+!   (sI,sJ), for the z share of the sill side room. SRC(K) is the cell whose
+!   contents end up in cell K, as in shift_column. Same array list as
+!   shift_column and shift_row: keep the three in step.
+!----------------------------------------------------------------------------!
+SUBROUTINE shift_zrow(sI,sJ,SRC)
+USE run
+IMPLICIT NONE
+INTEGER,INTENT(IN)::sI,sJ
+INTEGER,INTENT(IN)::SRC(BASE_Z)
+MaterialSwitch(sI,sJ,:)=MaterialSwitch(sI,sJ,SRC)
+oldA(sI,sJ,:)=oldA(sI,sJ,SRC)
+newA(sI,sJ,:)=newA(sI,sJ,SRC)
+Temp(sI,sJ,:)=Temp(sI,sJ,SRC)
+MAXTEMP(sI,sJ,:)=MAXTEMP(sI,sJ,SRC)
+MeltFracDikeN1(sI,sJ,:)=MeltFracDikeN1(sI,sJ,SRC)
+MeltFracDikeN2(sI,sJ,:)=MeltFracDikeN2(sI,sJ,SRC)
+MeltFracDikeN3(sI,sJ,:)=MeltFracDikeN3(sI,sJ,SRC)
+MeltFracCrockN1(sI,sJ,:)=MeltFracCrockN1(sI,sJ,SRC)
+MeltFracCrockN2(sI,sJ,:)=MeltFracCrockN2(sI,sJ,SRC)
+MeltFracCrockN3(sI,sJ,:)=MeltFracCrockN3(sI,sJ,SRC)
+UCMARK(sI,sJ,:)=UCMARK(sI,sJ,SRC)   ! (2026-12-19) upper-crust marker
+SEDMARK(sI,sJ,:)=SEDMARK(sI,sJ,SRC)   ! (2026-12-20) sediment marker
+POROSITY(sI,sJ,:)=POROSITY(sI,sJ,SRC)   ! (2026-12-20) moves with the rock (it stayed in place before)
+IF (CHAMBER_MODE==1) THEN   ! (2026-12-21) chamber fields move with the rock
+ PEX(sI,sJ,:)=PEX(sI,sJ,SRC); CHW(sI,sJ,:)=CHW(sI,sJ,SRC); CHC(sI,sJ,:)=CHC(sI,sJ,SRC); CHRHO(sI,sJ,:)=CHRHO(sI,sJ,SRC)
+ CHPREV(sI,sJ,:)=CHPREV(sI,sJ,SRC); CHNEW(sI,sJ,:)=CHNEW(sI,sJ,SRC); CHSV(sI,sJ,:)=CHSV(sI,sJ,SRC)   ! CHSV 2026-12-22
+END IF
+IF (STRESS_MODE==1) SIGT(sI,sJ,:)=SIGT(sI,sJ,SRC)   ! (2026-12-24) tectonic stress moves with the rock
+END SUBROUTINE shift_zrow

@@ -14,6 +14,8 @@ INTEGER::DK_I0,DK_K0,DK_J0,DK_JTOP,DK_JCOL   ! (2026-12-18) dike start column an
 INTEGER::RM_I1,RM_I2,RM_K1,RM_K2,RM_NS,RM_NW,RM_NE,RM_M,RM_NUP,RM_NDN,RM_PLANE,RM_SB   ! (2026-12-18) sill room
 INTEGER::RM_SRCX(BASE_X),RM_JLO
 LOGICAL::RM_OK
+INTEGER::RM_SRCZ(BASE_Z),RM_NSX,RM_NSZ,RM_NSS,RM_NSN   ! (2026-12-30) side rows along x / z; cells south / north
+LOGICAL::RM_OKX,RM_OKZ
 INTEGER::Icen,Kcen,Jsill,leanX,leanZ
 INTEGER::FD_NZ,FD_SEED   ! (2026-12-20) feeder dike z length (cells) and its random seed
 !(2026-12-25, S3) dike path (DIKE_PATH 1): column of each row, sill top row, ending, drawn depth and its form
@@ -554,14 +556,64 @@ IF (ROOM_SIDE>0.0 .AND. RM_I1<=RM_I2 .AND. RM_K1<=RM_K2) THEN
  RM_NS=MIN(SILL_WIDTH,INT(ROOM_SIDE_ACC+1.0D-9))
  ROOM_SIDE_ACC=ROOM_SIDE_ACC-REAL(RM_NS)
  RM_OK=(J-RM_NS+1>=1 .AND. J>=RM_JLO)   ! side rows: one band, above the Moho of the whole footprint
+!(2026-12-30) x and z judged apart: x needs the band below the ground across each x-row of the footprint, z across
+!each z-row. A share ROOM_SIDE_Z of the side rows goes along z (remainder carried in ROOM_SIDEZ_ACC); with
+!ROOM_SIDE_Z > 0, rows that one direction cannot take go the other way; rows neither can take are made up/down.
+! DO KK=RM_K1,RM_K2
+!  IF (J>MINVAL(JSRF(:,KK))) RM_OK=.FALSE.
+! END DO
+! IF (RM_NS>0 .AND. .NOT. RM_OK) THEN
+!  ROOM_SIDE_LOST=ROOM_SIDE_LOST+RM_NS
+!  RM_NS=0
+! END IF
+ RM_OKX=RM_OK
  DO KK=RM_K1,RM_K2
-  IF (J>MINVAL(JSRF(:,KK))) RM_OK=.FALSE.
+  IF (J>MINVAL(JSRF(:,KK))) RM_OKX=.FALSE.
  END DO
- IF (RM_NS>0 .AND. .NOT. RM_OK) THEN
+ RM_OKZ=RM_OK .AND. ROOM_SIDE_Z>0.0
+ DO II=RM_I1,RM_I2
+  IF (J>MINVAL(JSRF(II,:))) RM_OKZ=.FALSE.
+ END DO
+ RM_NSZ=0
+ IF (ROOM_SIDE_Z>0.0 .AND. RM_NS>0) THEN
+  ROOM_SIDEZ_ACC=ROOM_SIDEZ_ACC+ROOM_SIDE_Z*REAL(RM_NS)
+  RM_NSZ=MIN(RM_NS,INT(ROOM_SIDEZ_ACC+1.0D-9))
+  ROOM_SIDEZ_ACC=ROOM_SIDEZ_ACC-REAL(RM_NSZ)
+ END IF
+ IF (RM_NS>0 .AND. .NOT. RM_OKX .AND. .NOT. RM_OKZ) THEN
   ROOM_SIDE_LOST=ROOM_SIDE_LOST+RM_NS
   RM_NS=0
+  RM_NSZ=0
+ ELSE IF (.NOT. RM_OKZ) THEN
+  ROOM_SIDEZ_MOVED=ROOM_SIDEZ_MOVED+RM_NSZ
+  RM_NSZ=0
+ ELSE IF (.NOT. RM_OKX) THEN
+  RM_NSZ=RM_NS
  END IF
- IF (RM_NS>0) THEN
+ RM_NSX=RM_NS-RM_NSZ
+ ROOM_SIDEZ_N=ROOM_SIDEZ_N+RM_NSZ
+ !z rows: the lower RM_NSZ rows of the band, J-RM_NS+1..J-RM_NSX, pushed RM_NSS cells south and RM_NSN north out
+ !of the footprint, leaving through the z boundaries (as the x rows below)
+ IF (RM_NSZ>0) THEN
+  RM_NSS=(RM_K2-RM_K1+1)/2
+  RM_NSN=(RM_K2-RM_K1+1)-RM_NSS
+  DO KK=1,BASE_Z
+   RM_SRCZ(KK)=KK
+  END DO
+  DO KK=1,RM_K1-1
+   RM_SRCZ(KK)=KK+RM_NSS         ! south of the sill: everything moves RM_NSS cells south
+  END DO
+  DO KK=RM_K2+1,BASE_Z
+   RM_SRCZ(KK)=KK-RM_NSN         ! north of the sill: RM_NSN cells north
+  END DO
+  DO II=RM_I1,RM_I2
+   DO JJ=J-RM_NS+1,J-RM_NSX
+    CALL shift_zrow(II,JJ,RM_SRCZ)
+   END DO
+  END DO
+ END IF
+ !x rows: the upper RM_NSX rows of the band, J-RM_NSX+1..J (all RM_NS rows before 2026-12-30)
+ IF (RM_NSX>0) THEN
   RM_NW=(RM_I2-RM_I1+1)/2
   RM_NE=(RM_I2-RM_I1+1)-RM_NW
   DO II=1,BASE_X
@@ -574,7 +626,8 @@ IF (ROOM_SIDE>0.0 .AND. RM_I1<=RM_I2 .AND. RM_K1<=RM_K2) THEN
    RM_SRCX(II)=II-RM_NE          ! east of the sill: RM_NE cells east
   END DO
   DO KK=RM_K1,RM_K2
-   DO JJ=J-RM_NS+1,J
+   ! DO JJ=J-RM_NS+1,J
+   DO JJ=J-RM_NSX+1,J   ! (2026-12-30) the x rows only
     CALL shift_row(JJ,KK,RM_SRCX)
    END DO
   END DO
@@ -606,7 +659,8 @@ IF (DK_JCOL>JSRF(II,KK)) THEN
  CYCLE
 END IF
 !Up / down shares of the remaining RM_M rows in this column (remainder carried in ROOM_ACC). Up rows that
-!would lift the ground past the top of the grid are made down instead.
+!would lift the ground past the top of the grid are made down instead. ((2026-12-30) now: the top rock rows leave the
+!grid; only rows that would put the sill itself above the top row are made down.)
 RM_M=SILL_WIDTH-RM_NS
 RM_NUP=0
 IF (ROOM_UP>0.0 .AND. RM_M>0) THEN
@@ -617,10 +671,18 @@ IF (ROOM_UP>0.0 .AND. RM_M>0) THEN
  ELSE
   RM_NUP=RM_M
  END IF
- IF (JSRF(II,KK)+RM_NUP>BASE_Y) THEN
-  ROOM_UP_LOST=ROOM_UP_LOST+JSRF(II,KK)+RM_NUP-BASE_Y
-  RM_NUP=BASE_Y-JSRF(II,KK)
+!(2026-12-30) the ground is no longer capped at the grid top: rock pushed past the top row leaves the grid, as rock
+!pushed past the base does (counted in ROOM_TOP_OUT). Only a sill that would itself reach above the top row has its up
+!rows made down (ROOM_UP_LOST). Before, every up cell that would lift the ground past the top was made down:
+! IF (JSRF(II,KK)+RM_NUP>BASE_Y) THEN
+!  ROOM_UP_LOST=ROOM_UP_LOST+JSRF(II,KK)+RM_NUP-BASE_Y
+!  RM_NUP=BASE_Y-JSRF(II,KK)
+! END IF
+ IF (DK_JCOL+RM_NUP>BASE_Y) THEN
+  ROOM_UP_LOST=ROOM_UP_LOST+DK_JCOL+RM_NUP-BASE_Y
+  RM_NUP=BASE_Y-DK_JCOL
  END IF
+ IF (JSRF(II,KK)+RM_NUP>BASE_Y) ROOM_TOP_OUT=ROOM_TOP_OUT+JSRF(II,KK)+RM_NUP-BASE_Y   ! rock rows of BASE_Y-RM_NUP+1..BASE_Y
 END IF
 RM_NDN=RM_M-RM_NUP
 !Rows 1..RM_PLANE are pushed down by RM_NDN (the lowest rows leave the domain), rows above RM_PLANE up by

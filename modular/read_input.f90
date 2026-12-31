@@ -193,11 +193,25 @@ IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) PRESSURE_MODE
 IF (opt_ios/=0) PRESSURE_MODE=1
 ! (2026-12-18, step 5) SILL_ROOM: weights up, down, side for the room a sill makes (default 0 1 0, push down)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR
-IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ROOM_UP,ROOM_DOWN,ROOM_SIDE
+!(2026-12-30) optional 4th value: the share of the side rows pushed along z (ROOM_SIDE_Z); the line is read whole first
+!IF (opt_ios==0) READ(1000,*,IOSTAT=opt_ios) ROOM_UP,ROOM_DOWN,ROOM_SIDE
+IF (opt_ios==0) READ(1000,'(A)',IOSTAT=opt_ios) opt_line
+IF (opt_ios==0) THEN
+ READ(opt_line,*,IOSTAT=opt_ios) ROOM_UP,ROOM_DOWN,ROOM_SIDE,ROOM_SIDE_Z
+ IF (opt_ios/=0) THEN
+  ROOM_SIDE_Z=-1.0
+  READ(opt_line,*,IOSTAT=opt_ios) ROOM_UP,ROOM_DOWN,ROOM_SIDE
+ END IF
+END IF
 IF (opt_ios/=0) THEN
  ROOM_UP=0.0
  ROOM_DOWN=1.0
  ROOM_SIDE=0.0
+ ROOM_SIDE_Z=-1.0
+END IF
+IF (ROOM_SIDE_Z>1.0) THEN
+ WRITE(*,*) 'read_input: SILL_ROOM side share along z must be 0-1 (negative or left out: the default); INPUT has',ROOM_SIDE_Z
+ STOP 1
 END IF
 ! (2026-12-18, step 6) ERUPT_ROOM: weights floor up, roof down, sides in for eruptions (default 0 1 0, roof down)
 IF (opt_ios==0) READ(1000,400,IOSTAT=opt_ios) DUMMY_CHAR

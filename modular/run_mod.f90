@@ -262,6 +262,12 @@ DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:,:)::LITHO_P
 ! ROOM_UP_LOST: up cells sent down because the ground would pass the grid top; ROOM_SIDE_LOST: side rows sent
 ! up/down because a sill row reached above the ground of some column in its x-row.
 DOUBLE PRECISION::ROOM_UP=0.0,ROOM_DOWN=1.0,ROOM_SIDE=0.0,ROOM_SIDE_ACC=0.0
+! (2026-12-30) ROOM_SIDE_Z: share of the side rows pushed along z instead of x (optional 4th value of SILL_ROOM; not
+! given: 0.5 without tectonics, 0 with, set in init_tectonics). ROOM_SIDEZ_ACC: carried fraction of a z row;
+! ROOM_SIDEZ_N: side rows made along z (whole run); ROOM_SIDEZ_MOVED: z rows made along x (or up/down) because a sill
+! row reached above the ground of some column in its z-row.
+DOUBLE PRECISION::ROOM_SIDE_Z=-1.0,ROOM_SIDEZ_ACC=0.0
+INTEGER::ROOM_SIDEZ_N=0,ROOM_SIDEZ_MOVED=0
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::ROOM_ACC
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::ROOM_UP_MAP,ROOM_DOWN_MAP,ROOM_SIDE_MAP
 ! (2026-12-18, step 6) ERUPT_ROOM after SILL_ROOM: weights floor up, roof down, sides in for the cells removed by
@@ -473,6 +479,7 @@ LOGICAL::ERUPT_CLOSE=.TRUE.
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::EROOM_F_MAP,EROOM_R_MAP,EROOM_S_MAP,EROOM_DEP_MAP
 DOUBLE PRECISION,ALLOCATABLE,DIMENSION(:,:)::DEP_ACC
 INTEGER::EROOM_SIDE_LOST=0,EROOM_DEP_LOST=0
+INTEGER::ROOM_TOP_OUT=0   ! (2026-12-30) rock cells pushed out through the grid top by the up room
 INTEGER::ROOM_UP_LOST=0,ROOM_SIDE_LOST=0,ROOM_COL_SKIP=0   ! ROOM_COL_SKIP: sill columns whose crust is thinner than a sill
 INTEGER,ALLOCATABLE,DIMENSION(:,:)::JSRF,JLOFF,JMOHO
 ! (2026-12-18) JMOHO(I,K) is the top of the mantle (material MANTLE_MAT) joined to the bottom of each column, found

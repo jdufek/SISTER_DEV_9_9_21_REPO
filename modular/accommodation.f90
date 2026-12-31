@@ -10,11 +10,22 @@
 !         air and the top air rows leave the grid. Needs air above the
 !         ground: cells that would lift the ground past the top row of the
 !         grid are made down instead (counted in ROOM_UP_LOST).
+!         (2026-12-30) Now the ground is not capped: once the air of a
+!         column is used up, the top rock rows leave the grid, as the
+!         lowest rows do for room made down (ROOM_TOP_OUT; the top row is
+!         held at the air temperature). Only up rows that would put the
+!         sill itself above the top row are made down (ROOM_UP_LOST).
 !   side: the rock in the sill's rows is pushed along x, half to the west
 !         and half to the east of the footprint, out through the x
 !         boundaries (whole x-rows move; z does not). Only where the sill
 !         rows lie below the ground across the whole x-row; otherwise those
 !         rows are made up/down instead (ROOM_SIDE_LOST).
+!         (2026-12-30) A share ROOM_SIDE_Z of the side rows (optional 4th
+!         value of SILL_ROOM; default 0.5 without tectonics, 0 with) is
+!         pushed along z instead, half south and half north, out through
+!         the z boundaries (whole z-rows move), under the same rule for the
+!         ground across each z-row; z rows that fail it go along x if x is
+!         allowed (ROOM_SIDEZ_MOVED), else up/down.
 ! A mix splits the SILL_WIDTH rows: the side share is the same for every
 ! column of a sill (a remainder of a cell is carried from sill to sill in
 ! ROOM_SIDE_ACC); the rest is split up/down in each column with the
@@ -104,7 +115,11 @@ OPEN(987666,FILE='SILL_ROOM_SUMMARY')
 WRITE(987666,'(A,3F8.4)') 'weights up down side      ',ROOM_UP,ROOM_DOWN,ROOM_SIDE
 WRITE(987666,'(A,3I12)')  'cells up down side        ',w_up,w_dn,w_sd
 WRITE(987666,'(A,I12)')   'up cells made down (top)  ',ROOM_UP_LOST
+WRITE(987666,'(A,I12)')   'rock cells out the top    ',ROOM_TOP_OUT   ! (2026-12-30)
 WRITE(987666,'(A,I12)')   'side rows made up/down    ',ROOM_SIDE_LOST
+WRITE(987666,'(A,F8.4)')  'side share along z (input)',ROOM_SIDE_Z          ! (2026-12-30)
+WRITE(987666,'(A,I12)')   'side rows along z         ',ROOM_SIDEZ_N
+WRITE(987666,'(A,I12)')   'z side rows made along x  ',ROOM_SIDEZ_MOVED
 WRITE(987666,'(A,I12)')   'sill columns skipped      ',ROOM_COL_SKIP
 IF (FEEDER_ON) THEN   ! (2026-12-20)
  WRITE(987666,'(A,I12)')  'feeder dike cells placed  ',FEEDER_CELLS

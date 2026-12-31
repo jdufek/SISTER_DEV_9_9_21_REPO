@@ -111,6 +111,15 @@ IF (t_ios==0) THEN
  TH_N=t_n
 END IF
 TECT_ON=(ANY(TECTONIC_RATES/=0.0) .OR. TH_N>0)
+!(2026-12-30) SILL_ROOM side share along z not given: half along z without tectonics (no preferred horizontal
+!direction), none with tectonics (the side room goes along x, the direction of extension or compression)
+IF (ROOM_SIDE_Z<0.0) THEN
+ IF (TECT_ON) THEN
+  ROOM_SIDE_Z=0.0
+ ELSE
+  ROOM_SIDE_Z=0.5
+ END IF
+END IF
 ! strain weight of each column for each layer (1/m; uniform, or a Gaussian of width TECTONIC_WIDTHS centered in x)
 ALLOCATE(TECT_GW(BASE_X,3),TECT_RC(BASE_X,BASE_Z,3),TECT_SC(BASE_X,BASE_Z),TECT_NC(BASE_X,BASE_Z,3))
 ALLOCATE(TECT_BAND(BASE_Y,BASE_Z,2))

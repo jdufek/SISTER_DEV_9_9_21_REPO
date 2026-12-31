@@ -126,7 +126,7 @@ async function snap(n) {
 function modeOf(t) { const c = new Map(); let b = -1, n = 0; for (const v of t) if (v >= 0) { const k = (c.get(v) || 0) + 1; c.set(v, k); if (k > n) { n = k; b = v; } } return b; }
 // change range over all times (rows; ground from its start, layer tops from their most common row), at least one row;
 // intrusion depth range over all times (rows), for the depth colors
-let GMAX = 1, IJ0 = 1e9, IJ1 = -1;
+let GMAX = 1, LMAX = 1, IJ0 = 1e9, IJ1 = -1;   // LMAX: largest layer-top displacement (2026-12-30)
 
 // ---- meshes: one quad per face (dir 0..5: -x +x -y +y -z +z) ----
 const NRM = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
@@ -430,10 +430,14 @@ window.addEventListener('resize', draw);
 // ground change scale from every time's ground (rows)
 for (const d of DATA) {
   for (const v of new Int16Array(bytes(d.top).buffer)) GMAX = Math.max(GMAX, Math.abs(v - (G.JS - 1)));
-  for (const m in d.layers) { const t = new Int16Array(bytes(d.layers[m].b64).buffer), md = modeOf(t); for (const v of t) if (v >= 0) GMAX = Math.max(GMAX, Math.abs(v - md)); }
+  // (2026-12-30) the scale follows the ground; layer tops pushed farther (e.g. intrusions driven down into the lower
+  // crust) show at full color. LMAX is used only when the ground has not changed.
+  // for (const m in d.layers) { const t = new Int16Array(bytes(d.layers[m].b64).buffer), md = modeOf(t); for (const v of t) if (v >= 0) GMAX = Math.max(GMAX, Math.abs(v - md)); }
+  for (const m in d.layers) { const t = new Int16Array(bytes(d.layers[m].b64).buffer), md = modeOf(t); for (const v of t) if (v >= 0) LMAX = Math.max(LMAX, Math.abs(v - md)); }
   // const F = new Uint16Array(bytes(d.faces).buffer); for (let f = 1; f < F.length; f += 4) { IJ0 = Math.min(IJ0, F[f]); IJ1 = Math.max(IJ1, F[f]); }
   if (d.j1 >= 0) { IJ0 = Math.min(IJ0, d.j0); IJ1 = Math.max(IJ1, d.j1); }     // (2026-12-30) row range from the generator
 }
+if (GMAX <= 1) GMAX = Math.max(GMAX, LMAX);   // (2026-12-30)
 if (IJ1 < 0) { IJ0 = G.JS - 1; IJ1 = G.JS - 1; }
 if (gl) { vals(); marks(); update(); }
 </script>
